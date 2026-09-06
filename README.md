@@ -70,7 +70,7 @@ npm run dev
 | `npm run test` | 単体テスト |
 | `npm run check:rls` | **RLS の設定漏れを検出**（`DATABASE_URL` が必要） |
 | `bash scripts/verify-db.sh` | migration 適用 + RLS + 不変性の全検証 |
-| `npm run db:types` | DB スキーマから TypeScript の型を生成 |
+| `npm run db:types` | DB スキーマから TypeScript の型を生成（`DATABASE_URL` が必要） |
 
 ---
 
@@ -100,6 +100,7 @@ scripts/       seed・移行・RLS 検証
 | `docs/security.md` | RLS・権限・監査ログ |
 | `docs/deployment.md` | **新規顧客の環境構築手順** |
 | `docs/operations.md` | 運用・障害対応 |
+| `docs/line-verification.md` | **LINE 経由ログインの実機検証手順（Phase 2 の前に必須）** |
 
 ---
 

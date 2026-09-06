@@ -1,0 +1,124 @@
+/**
+ * 監査ログの記録（要件 10-1）。
+ *
+ * 【記録漏れを構造的に防ぐ】
+ *   監査ログの書き込み経路をこの 1 ファイルに集約する。
+ *   authenticated には audit_logs への INSERT 権限を与えていないため、
+ *   ここ以外から記録することはできない。
+ *
+ * 【必ず記録する操作】
+ *   請求書の送信 / 予約承認 / 破棄
+ *   経費の承認 / 差戻し / 却下
+ *   精算の実行
+ *   組織設定の変更
+ *   メンバーの追加・削除・ロール変更
+ */
+
+import 'server-only'
+
+import { headers } from 'next/headers'
+
+import { createAdminClient } from '@/lib/supabase/admin'
+import type { Json } from '@/lib/supabase/database.types'
+import type { AuthContext } from '@/modules/auth/context'
+
+/**
+ * 記録する操作。文字列リテラルで固定し、typo で記録が散らばるのを防ぐ。
+ * 新しい操作を追加するときは、必ずここに定義を足す。
+ */
+export const AUDIT_ACTIONS = [
+  'invoice.created',
+  'invoice.approved',
+  'invoice.scheduled',
+  'invoice.sent',
+  'invoice.send_failed',
+  'invoice.discarded',
+  'expense.submitted',
+  'expense.approved',
+  'expense.returned',
+  'expense.rejected',
+  'settlement.executed',
+  'settlement.reversed',
+  'received_invoice.confirmed',
+  'received_invoice.paid',
+  'organization.settings_changed',
+  'member.added',
+  'member.removed',
+  'member.role_changed',
+] as const
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number]
+
+export interface AuditInput {
+  action: AuditAction
+  targetType: string
+  targetId?: string | null
+  before?: unknown
+  after?: unknown
+}
+
+/**
+ * 監査ログを 1 件記録する。
+ *
+ * 【失敗しても業務処理を止めない】
+ *   監査ログの記録に失敗しても、既に完了した業務処理は巻き戻せない。
+ *   例外を投げると「請求書は送信されたのにエラー画面が出る」状態になり、
+ *   利用者が二重送信を試みる原因になる。
+ *   そのため、ここでは失敗をログに出すだけにとどめる。
+ *
+ *   逆に「記録が必須で、失敗したら操作を中止すべき」場合は、
+ *   業務処理と同じトランザクションに含めること（精算・請求書送信）。
+ */
+export async function recordAudit(context: AuthContext, input: AuditInput): Promise<void> {
+  try {
+    const requestHeaders = await headers()
+    const supabase = createAdminClient()
+
+    const { error } = await supabase.from('audit_logs').insert({
+      organization_id: context.organizationId,
+      actor_user_id: context.userId,
+      action: input.action,
+      target_type: input.targetType,
+      target_id: input.targetId ?? null,
+      before: toJson(input.before),
+      after: toJson(input.after),
+      ip: clientIp(requestHeaders),
+      user_agent: requestHeaders.get('user-agent'),
+    })
+
+    if (error) {
+      console.error('[audit] 監査ログの記録に失敗しました', {
+        action: input.action,
+        targetId: input.targetId,
+        message: error.message,
+      })
+    }
+  } catch (cause) {
+    console.error('[audit] 監査ログの記録に失敗しました', cause)
+  }
+}
+
+/**
+ * 監査ログに保存できる形へ変換する。
+ *
+ * Date や undefined、循環参照を含む値をそのまま渡しても記録が壊れないよう、
+ * JSON へ一度通してから保存する。変換できない値は null にする。
+ */
+function toJson(value: unknown): Json | null {
+  if (value === undefined || value === null) return null
+  try {
+    return JSON.parse(JSON.stringify(value)) as Json
+  } catch {
+    return null
+  }
+}
+
+function clientIp(requestHeaders: Headers): string | null {
+  // Vercel は x-forwarded-for に「クライアント, プロキシ1, プロキシ2」の順で入れる
+  const forwarded = requestHeaders.get('x-forwarded-for')
+  if (forwarded) {
+    const first = forwarded.split(',')[0]?.trim()
+    if (first) return first
+  }
+  return requestHeaders.get('x-real-ip')
+}

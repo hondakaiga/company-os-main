@@ -27,6 +27,19 @@ Company OS の変更履歴。
   - 集計ビューと電子帳簿保存法の検索ビュー
 - 全テーブルの RLS と、組織分離の自動検証（`supabase/test-harness/020_assert_rls.sql`）
 - RLS の設定漏れ検出スクリプト（`scripts/check-rls.ts`）
+- 認証（ステップ2）
+  - Google OAuth。スコープは openid / email / profile のみ（審査不要）
+  - middleware でセッション更新と未ログインの遮断
+  - 業務画面のレイアウトでメンバー登録を確認し、未登録は /no-access へ
+  - 招待済み（invited_email）のメンバーに初回ログインで user_id を紐付け
+  - LINE 内蔵ブラウザのエラーを検知して外部ブラウザで開く案内を表示
+- 監査ログ基盤（ステップ3）
+  - 記録経路を modules/audit/record.ts の 1 箇所に集約
+  - 記録可能な操作を文字列リテラルで固定
+- ESLint による層の境界の強制
+  - service_role クライアントは画面から import できない
+  - ドメイン層は DB・環境変数・現在時刻に触れない
+- DB スキーマからの型生成（scripts/gen-db-types.ts、supabase CLI 不要）
 - ドメイン純粋関数と単体テスト
   - 消費税計算（税率ごとに 1 回だけ端数処理）
   - 明細のテキスト一括入力パーサ
@@ -35,8 +48,10 @@ Company OS の変更履歴。
   - 宛名と敬称
   - 保存ファイル名・保存パス
   - 会社設定の型付きアクセサ
+  - ログイン可否とロール権限の判定
 
 ### Notes
 
-- Phase 1（基盤 + 経費モジュール）の実装途中です。
+- Phase 1 のステップ 0〜3（雛形 / スキーマ+RLS / 認証 / 監査ログ）まで完了しています。
+- **LINE 経由ログインの実機検証が未実施です**（docs/line-verification.md）。
 - 請求書モジュールはスキーマとドメインロジックのみ実装済み。UI は Phase 3。

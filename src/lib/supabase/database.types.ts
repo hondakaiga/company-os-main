@@ -1,0 +1,1215 @@
+/**
+ * このファイルは自動生成されます。手で編集しないでください。
+ *
+ *   DATABASE_URL=postgres://... npm run db:types
+ *
+ * スキーマ（supabase/migrations）を変更したら再生成してください。
+ */
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export interface Database {
+  public: {
+    Tables: {
+      ai_reviews: {
+        Row: {
+          organization_id: string
+          id: string
+          target_type: string
+          target_id: string
+          provider: string
+          model: string
+          raw_response: Json | null
+          extracted: Json
+          accepted: Json | null
+          confidence: number | null
+          created_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          target_type: string
+          target_id: string
+          provider: string
+          model: string
+          raw_response?: Json | null
+          extracted: Json
+          accepted?: Json | null
+          confidence?: number | null
+          created_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          target_type?: string
+          target_id?: string
+          provider?: string
+          model?: string
+          raw_response?: Json | null
+          extracted?: Json
+          accepted?: Json | null
+          confidence?: number | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      approvals: {
+        Row: {
+          organization_id: string
+          id: number
+          target_type: string
+          target_id: string
+          step_no: number
+          approver_id: string
+          action: Database['app']['Enums']['approval_action']
+          comment: string | null
+          acted_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: number
+          target_type: string
+          target_id: string
+          step_no?: number
+          approver_id: string
+          action: Database['app']['Enums']['approval_action']
+          comment?: string | null
+          acted_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: number
+          target_type?: string
+          target_id?: string
+          step_no?: number
+          approver_id?: string
+          action?: Database['app']['Enums']['approval_action']
+          comment?: string | null
+          acted_at?: string
+        }
+        Relationships: []
+      }
+      audit_logs: {
+        Row: {
+          organization_id: string
+          id: number
+          actor_user_id: string | null
+          action: string
+          target_type: string
+          target_id: string | null
+          before: Json | null
+          after: Json | null
+          ip: string | null
+          user_agent: string | null
+          created_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: number
+          actor_user_id?: string | null
+          action: string
+          target_type: string
+          target_id?: string | null
+          before?: Json | null
+          after?: Json | null
+          ip?: string | null
+          user_agent?: string | null
+          created_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: number
+          actor_user_id?: string | null
+          action?: string
+          target_type?: string
+          target_id?: string | null
+          before?: Json | null
+          after?: Json | null
+          ip?: string | null
+          user_agent?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      departments: {
+        Row: {
+          organization_id: string
+          id: string
+          name: string
+          parent_id: string | null
+          sort_order: number
+          deleted_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          name: string
+          parent_id?: string | null
+          sort_order?: number
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          name?: string
+          parent_id?: string | null
+          sort_order?: number
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      email_events: {
+        Row: {
+          organization_id: string
+          id: number
+          email_message_id: string
+          event: string
+          payload: Json | null
+          occurred_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: number
+          email_message_id: string
+          event: string
+          payload?: Json | null
+          occurred_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: number
+          email_message_id?: string
+          event?: string
+          payload?: Json | null
+          occurred_at?: string
+        }
+        Relationships: []
+      }
+      email_messages: {
+        Row: {
+          organization_id: string
+          id: string
+          provider: string
+          provider_message_id: string | null
+          to_addresses: string[]
+          cc_addresses: string[]
+          bcc_addresses: string[]
+          subject: string
+          body: string | null
+          related_type: string | null
+          related_id: string | null
+          status: Database['app']['Enums']['email_status']
+          error: string | null
+          attempt: number
+          sent_at: string | null
+          created_at: string
+          created_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          provider?: string
+          provider_message_id?: string | null
+          to_addresses: string[]
+          cc_addresses?: string[]
+          bcc_addresses?: string[]
+          subject: string
+          body?: string | null
+          related_type?: string | null
+          related_id?: string | null
+          status?: Database['app']['Enums']['email_status']
+          error?: string | null
+          attempt?: number
+          sent_at?: string | null
+          created_at?: string
+          created_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          provider?: string
+          provider_message_id?: string | null
+          to_addresses?: string[]
+          cc_addresses?: string[]
+          bcc_addresses?: string[]
+          subject?: string
+          body?: string | null
+          related_type?: string | null
+          related_id?: string | null
+          status?: Database['app']['Enums']['email_status']
+          error?: string | null
+          attempt?: number
+          sent_at?: string | null
+          created_at?: string
+          created_by?: string | null
+        }
+        Relationships: []
+      }
+      expense_categories: {
+        Row: {
+          organization_id: string
+          id: string
+          code: string
+          name: string
+          is_unknown: boolean
+          sort_order: number
+          is_active: boolean
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          code: string
+          name: string
+          is_unknown?: boolean
+          sort_order?: number
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          code?: string
+          name?: string
+          is_unknown?: boolean
+          sort_order?: number
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      expenses: {
+        Row: {
+          organization_id: string
+          id: string
+          payer_member_id: string | null
+          payer_name_other: string | null
+          used_on: string | null
+          category_id: string
+          amount: number
+          tax_rate_type: Database['app']['Enums']['tax_rate_type']
+          payment_method: Database['app']['Enums']['payment_method']
+          description: string
+          partner_id: string | null
+          partner_name_raw: string | null
+          has_receipt: boolean
+          note: string | null
+          status: Database['app']['Enums']['expense_status']
+          submitted_at: string | null
+          approved_by: string | null
+          approved_at: string | null
+          settlement_id: string | null
+          deleted_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          payer_member_id?: string | null
+          payer_name_other?: string | null
+          used_on?: string | null
+          category_id: string
+          amount: number
+          tax_rate_type: Database['app']['Enums']['tax_rate_type']
+          payment_method: Database['app']['Enums']['payment_method']
+          description: string
+          partner_id?: string | null
+          partner_name_raw?: string | null
+          has_receipt: boolean
+          note?: string | null
+          status?: Database['app']['Enums']['expense_status']
+          submitted_at?: string | null
+          approved_by?: string | null
+          approved_at?: string | null
+          settlement_id?: string | null
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          payer_member_id?: string | null
+          payer_name_other?: string | null
+          used_on?: string | null
+          category_id?: string
+          amount?: number
+          tax_rate_type?: Database['app']['Enums']['tax_rate_type']
+          payment_method?: Database['app']['Enums']['payment_method']
+          description?: string
+          partner_id?: string | null
+          partner_name_raw?: string | null
+          has_receipt?: boolean
+          note?: string | null
+          status?: Database['app']['Enums']['expense_status']
+          submitted_at?: string | null
+          approved_by?: string | null
+          approved_at?: string | null
+          settlement_id?: string | null
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      files: {
+        Row: {
+          organization_id: string
+          id: string
+          provider: Database['app']['Enums']['storage_provider']
+          bucket: string | null
+          path: string | null
+          google_drive_file_id: string | null
+          filename: string
+          mime_type: string
+          size_bytes: number
+          sha256: string | null
+          width_px: number | null
+          height_px: number | null
+          color_depth: number | null
+          is_color: boolean | null
+          dpi_estimated: number | null
+          captured_at: string | null
+          uploaded_by: string | null
+          uploaded_at: string
+          created_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          provider: Database['app']['Enums']['storage_provider']
+          bucket?: string | null
+          path?: string | null
+          google_drive_file_id?: string | null
+          filename: string
+          mime_type: string
+          size_bytes: number
+          sha256?: string | null
+          width_px?: number | null
+          height_px?: number | null
+          color_depth?: number | null
+          is_color?: boolean | null
+          dpi_estimated?: number | null
+          captured_at?: string | null
+          uploaded_by?: string | null
+          uploaded_at?: string
+          created_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          provider?: Database['app']['Enums']['storage_provider']
+          bucket?: string | null
+          path?: string | null
+          google_drive_file_id?: string | null
+          filename?: string
+          mime_type?: string
+          size_bytes?: number
+          sha256?: string | null
+          width_px?: number | null
+          height_px?: number | null
+          color_depth?: number | null
+          is_color?: boolean | null
+          dpi_estimated?: number | null
+          captured_at?: string | null
+          uploaded_by?: string | null
+          uploaded_at?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      integrations: {
+        Row: {
+          organization_id: string
+          id: string
+          provider: string
+          is_enabled: boolean
+          config: Json
+          secret_ref: string | null
+          created_at: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          provider: string
+          is_enabled?: boolean
+          config?: Json
+          secret_ref?: string | null
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          provider?: string
+          is_enabled?: boolean
+          config?: Json
+          secret_ref?: string | null
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      invoice_counters: {
+        Row: {
+          organization_id: string
+          year: number
+          doc_type: string
+          last_number: number
+          updated_at: string
+        }
+        Insert: {
+          organization_id: string
+          year: number
+          doc_type?: string
+          last_number?: number
+          updated_at?: string
+        }
+        Update: {
+          organization_id?: string
+          year?: number
+          doc_type?: string
+          last_number?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      invoice_items: {
+        Row: {
+          organization_id: string
+          id: string
+          invoice_id: string
+          line_no: number
+          name: string
+          quantity: number
+          unit_price: number
+          tax_rate: number
+          line_amount: number
+          created_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          invoice_id: string
+          line_no: number
+          name: string
+          quantity: number
+          unit_price: number
+          tax_rate: number
+          line_amount: number
+          created_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          invoice_id?: string
+          line_no?: number
+          name?: string
+          quantity?: number
+          unit_price?: number
+          tax_rate?: number
+          line_amount?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
+      invoices: {
+        Row: {
+          organization_id: string
+          id: string
+          invoice_number: string
+          sequence_number: number
+          issue_year: number
+          partner_id: string
+          bill_to_snapshot: Json
+          issue_date: string
+          due_date: string
+          subject: string
+          status: Database['app']['Enums']['invoice_status']
+          subtotal_10: number
+          tax_10: number
+          subtotal_8: number
+          tax_8: number
+          subtotal_exempt: number
+          total: number
+          tax_round: string
+          scheduled_at: string | null
+          approved_by: string | null
+          approved_at: string | null
+          sent_at: string | null
+          sent_by: string | null
+          pdf_file_id: string | null
+          corrects_invoice_id: string | null
+          discarded_at: string | null
+          discard_reason: string | null
+          note: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          invoice_number: string
+          sequence_number: number
+          issue_year: number
+          partner_id: string
+          bill_to_snapshot: Json
+          issue_date: string
+          due_date: string
+          subject: string
+          status?: Database['app']['Enums']['invoice_status']
+          subtotal_10?: number
+          tax_10?: number
+          subtotal_8?: number
+          tax_8?: number
+          subtotal_exempt?: number
+          total?: number
+          tax_round: string
+          scheduled_at?: string | null
+          approved_by?: string | null
+          approved_at?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          pdf_file_id?: string | null
+          corrects_invoice_id?: string | null
+          discarded_at?: string | null
+          discard_reason?: string | null
+          note?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          invoice_number?: string
+          sequence_number?: number
+          issue_year?: number
+          partner_id?: string
+          bill_to_snapshot?: Json
+          issue_date?: string
+          due_date?: string
+          subject?: string
+          status?: Database['app']['Enums']['invoice_status']
+          subtotal_10?: number
+          tax_10?: number
+          subtotal_8?: number
+          tax_8?: number
+          subtotal_exempt?: number
+          total?: number
+          tax_round?: string
+          scheduled_at?: string | null
+          approved_by?: string | null
+          approved_at?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          pdf_file_id?: string | null
+          corrects_invoice_id?: string | null
+          discarded_at?: string | null
+          discard_reason?: string | null
+          note?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      organization_members: {
+        Row: {
+          organization_id: string
+          id: string
+          user_id: string | null
+          invited_email: string
+          display_name: string | null
+          role: Database['app']['Enums']['member_role']
+          department_id: string | null
+          employee_code: string | null
+          is_active: boolean
+          deleted_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          user_id?: string | null
+          invited_email: string
+          display_name?: string | null
+          role?: Database['app']['Enums']['member_role']
+          department_id?: string | null
+          employee_code?: string | null
+          is_active?: boolean
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          user_id?: string | null
+          invited_email?: string
+          display_name?: string | null
+          role?: Database['app']['Enums']['member_role']
+          department_id?: string | null
+          employee_code?: string | null
+          is_active?: boolean
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      organization_settings: {
+        Row: {
+          organization_id: string
+          key: string
+          value: Json
+          created_at: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          key: string
+          value: Json
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          key?: string
+          value?: Json
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      organizations: {
+        Row: {
+          id: string
+          slug: string
+          name: string
+          legal_name: string | null
+          is_active: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          slug: string
+          name: string
+          legal_name?: string | null
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          slug?: string
+          name?: string
+          legal_name?: string | null
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      partners: {
+        Row: {
+          organization_id: string
+          id: string
+          name: string
+          kana: string | null
+          category: string | null
+          department: string | null
+          contact_name: string | null
+          email: string | null
+          postal_code: string | null
+          address: string | null
+          tel: string | null
+          invoice_registration_number: string | null
+          payment_term_id: string | null
+          is_customer: boolean
+          is_vendor: boolean
+          note: string | null
+          deleted_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          name: string
+          kana?: string | null
+          category?: string | null
+          department?: string | null
+          contact_name?: string | null
+          email?: string | null
+          postal_code?: string | null
+          address?: string | null
+          tel?: string | null
+          invoice_registration_number?: string | null
+          payment_term_id?: string | null
+          is_customer?: boolean
+          is_vendor?: boolean
+          note?: string | null
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          name?: string
+          kana?: string | null
+          category?: string | null
+          department?: string | null
+          contact_name?: string | null
+          email?: string | null
+          postal_code?: string | null
+          address?: string | null
+          tel?: string | null
+          invoice_registration_number?: string | null
+          payment_term_id?: string | null
+          is_customer?: boolean
+          is_vendor?: boolean
+          note?: string | null
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      payment_terms: {
+        Row: {
+          organization_id: string
+          id: string
+          code: string
+          label: string
+          rule: Json
+          sort_order: number
+          is_active: boolean
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          code: string
+          label: string
+          rule: Json
+          sort_order?: number
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          code?: string
+          label?: string
+          rule?: Json
+          sort_order?: number
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      receipts: {
+        Row: {
+          organization_id: string
+          id: string
+          expense_id: string
+          file_id: string
+          thumbnail_file_id: string | null
+          sort_order: number
+          created_at: string
+          created_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          expense_id: string
+          file_id: string
+          thumbnail_file_id?: string | null
+          sort_order?: number
+          created_at?: string
+          created_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          expense_id?: string
+          file_id?: string
+          thumbnail_file_id?: string | null
+          sort_order?: number
+          created_at?: string
+          created_by?: string | null
+        }
+        Relationships: []
+      }
+      received_invoices: {
+        Row: {
+          organization_id: string
+          id: string
+          partner_id: string | null
+          issuer_name_raw: string | null
+          invoice_number_raw: string | null
+          amount: number | null
+          issue_date: string | null
+          due_date: string | null
+          file_id: string | null
+          status: Database['app']['Enums']['received_invoice_status']
+          paid_on: string | null
+          payment_method: string | null
+          received_at: string
+          source: string
+          raw_email: Json | null
+          confirmed_by: string | null
+          confirmed_at: string | null
+          note: string | null
+          created_at: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          partner_id?: string | null
+          issuer_name_raw?: string | null
+          invoice_number_raw?: string | null
+          amount?: number | null
+          issue_date?: string | null
+          due_date?: string | null
+          file_id?: string | null
+          status?: Database['app']['Enums']['received_invoice_status']
+          paid_on?: string | null
+          payment_method?: string | null
+          received_at?: string
+          source?: string
+          raw_email?: Json | null
+          confirmed_by?: string | null
+          confirmed_at?: string | null
+          note?: string | null
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          partner_id?: string | null
+          issuer_name_raw?: string | null
+          invoice_number_raw?: string | null
+          amount?: number | null
+          issue_date?: string | null
+          due_date?: string | null
+          file_id?: string | null
+          status?: Database['app']['Enums']['received_invoice_status']
+          paid_on?: string | null
+          payment_method?: string | null
+          received_at?: string
+          source?: string
+          raw_email?: Json | null
+          confirmed_by?: string | null
+          confirmed_at?: string | null
+          note?: string | null
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      settlement_items: {
+        Row: {
+          organization_id: string
+          id: string
+          settlement_id: string
+          expense_id: string
+          amount: number
+          created_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          settlement_id: string
+          expense_id: string
+          amount: number
+          created_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          settlement_id?: string
+          expense_id?: string
+          amount?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
+      settlements: {
+        Row: {
+          organization_id: string
+          id: string
+          member_id: string
+          amount: number
+          settled_at: string
+          settled_by: string
+          method: string | null
+          note: string | null
+          reversal_of_settlement_id: string | null
+          created_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          member_id: string
+          amount: number
+          settled_at?: string
+          settled_by: string
+          method?: string | null
+          note?: string | null
+          reversal_of_settlement_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          member_id?: string
+          amount?: number
+          settled_at?: string
+          settled_by?: string
+          method?: string | null
+          note?: string | null
+          reversal_of_settlement_id?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      users: {
+        Row: {
+          id: string
+          email: string
+          display_name: string | null
+          avatar_url: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          email: string
+          display_name?: string | null
+          avatar_url?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          email?: string
+          display_name?: string | null
+          avatar_url?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      workflow_steps: {
+        Row: {
+          organization_id: string
+          id: string
+          workflow_id: string
+          step_no: number
+          name: string
+          required_role: Database['app']['Enums']['member_role']
+          created_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          workflow_id: string
+          step_no: number
+          name: string
+          required_role?: Database['app']['Enums']['member_role']
+          created_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          workflow_id?: string
+          step_no?: number
+          name?: string
+          required_role?: Database['app']['Enums']['member_role']
+          created_at?: string
+        }
+        Relationships: []
+      }
+      workflows: {
+        Row: {
+          organization_id: string
+          id: string
+          target_type: string
+          name: string
+          is_active: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          target_type: string
+          name: string
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          target_type?: string
+          name?: string
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      v_ebook_documents: {
+        Row: {
+          doc_type: string | null
+          doc_id: string | null
+          organization_id: string | null
+          transaction_date: string | null
+          amount: number | null
+          partner_id: string | null
+          partner_name: string | null
+          document_number: string | null
+          file_id: string | null
+          created_at: string | null
+        }
+        Relationships: []
+      }
+      v_expense_dashboard: {
+        Row: {
+          organization_id: string | null
+          personal_advance_this_month: number | null
+          unsettled_total: number | null
+          awaiting_approval_total: number | null
+          awaiting_payment_total: number | null
+          settled_total: number | null
+          review_tax_rate_count: number | null
+          review_no_receipt_count: number | null
+        }
+        Relationships: []
+      }
+      v_expense_settlement_status: {
+        Row: {
+          organization_id: string | null
+          expense_id: string | null
+          payer_member_id: string | null
+          amount: number | null
+          status: Database['app']['Enums']['expense_status'] | null
+          payment_method: Database['app']['Enums']['payment_method'] | null
+          used_on: string | null
+          category_id: string | null
+          settlement_id: string | null
+          is_settleable: boolean | null
+          is_awaiting_approval: boolean | null
+          is_unsettled: boolean | null
+          needs_review_tax_rate: boolean | null
+          needs_review_receipt: boolean | null
+          needs_review_category: boolean | null
+        }
+        Relationships: []
+      }
+      v_unsettled_by_member: {
+        Row: {
+          organization_id: string | null
+          member_id: string | null
+          expense_count: number | null
+          unsettled_amount: number | null
+          oldest_used_on: string | null
+        }
+        Relationships: []
+      }
+    }
+    Functions: Record<string, never>
+    Enums: Record<string, never>
+    CompositeTypes: Record<string, never>
+  }
+  app: {
+    Tables: Record<string, never>
+    Views: Record<string, never>
+    Functions: Record<string, never>
+    Enums: {
+      approval_action: 'approved' | 'returned' | 'rejected'
+      email_status: 'queued' | 'sent' | 'failed'
+      expense_status: 'draft' | 'submitted' | 'approved' | 'awaiting_settlement' | 'settled' | 'returned' | 'rejected'
+      invoice_status: 'draft' | 'pending_approval' | 'approved' | 'scheduled' | 'sending' | 'sent' | 'discarded'
+      member_role: 'viewer' | 'member' | 'admin' | 'owner'
+      payment_method: 'personal_advance' | 'corporate_card' | 'petty_cash'
+      received_invoice_status: 'unconfirmed' | 'confirmed' | 'paid'
+      storage_provider: 'supabase' | 'google_drive'
+      tax_rate_type: 'rate_10' | 'rate_8' | 'exempt' | 'unknown'
+    }
+    CompositeTypes: Record<string, never>
+  }
+}
