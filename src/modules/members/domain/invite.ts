@@ -1,0 +1,129 @@
+/**
+ * メンバー招待の検証（純粋関数）。
+ *
+ * 【ここで守ること】
+ *   「誰を入れるか」と「誰を締め出すか」の判定。
+ *   特に、最後の owner を失って組織が管理不能になることを防ぐ。
+ */
+
+import { isMemberRole, type MemberRole } from '@/modules/auth/domain/roles'
+
+/** メールアドレスとして最低限の形か。厳密な検証はしない（実在確認はできないため）。 */
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+
+export interface InviteInput {
+  email: string
+  displayName: string | null
+  role: string
+}
+
+export interface Invite {
+  email: string
+  displayName: string | null
+  role: MemberRole
+}
+
+export type InviteValidation =
+  | { ok: true; invite: Invite }
+  | { ok: false; field: 'email' | 'role'; message: string }
+
+export function validateInvite(
+  input: InviteInput,
+  existingEmails: readonly string[],
+): InviteValidation {
+  const email = input.email.trim().toLowerCase()
+
+  if (email === '') {
+    return { ok: false, field: 'email', message: 'メールアドレスを入力してください。' }
+  }
+
+  if (!EMAIL_PATTERN.test(email)) {
+    return { ok: false, field: 'email', message: 'メールアドレスの形式が正しくありません。' }
+  }
+
+  if (existingEmails.some((existing) => existing.trim().toLowerCase() === email)) {
+    return {
+      ok: false,
+      field: 'email',
+      message: 'このメールアドレスは既に登録されています。ロールを変更する場合は一覧から操作してください。',
+    }
+  }
+
+  if (!isMemberRole(input.role)) {
+    return { ok: false, field: 'role', message: 'ロールを選択してください。' }
+  }
+
+  const displayName = input.displayName?.trim()
+
+  return {
+    ok: true,
+    invite: {
+      email,
+      displayName: displayName === undefined || displayName === '' ? null : displayName,
+      role: input.role,
+    },
+  }
+}
+
+/** 一覧に出すための、判定に必要な情報だけを持つメンバー。 */
+export interface MemberSummary {
+  id: string
+  role: MemberRole
+  isActive: boolean
+}
+
+export type MemberChangeValidation = { ok: true } | { ok: false; message: string }
+
+/**
+ * ロール変更が許されるか。
+ *
+ * 【最後の owner を降格させない】
+ *   owner が 0 人になると、組織設定もメンバー管理もできなくなり復旧できない。
+ *   DB からの手作業が必要になるため、アプリ側で止める。
+ */
+export function validateRoleChange(
+  members: readonly MemberSummary[],
+  targetId: string,
+  newRole: MemberRole,
+): MemberChangeValidation {
+  const target = members.find((member) => member.id === targetId)
+  if (!target) return { ok: false, message: '対象のメンバーが見つかりません。' }
+
+  if (target.role === 'owner' && newRole !== 'owner' && countActiveOwners(members) <= 1) {
+    return {
+      ok: false,
+      message:
+        '最後のオーナーを降格できません。先に別のメンバーをオーナーにしてください。オーナーが 0 人になると組織設定を変更できなくなります。',
+    }
+  }
+
+  return { ok: true }
+}
+
+/**
+ * 無効化（アカウント停止）が許されるか。
+ * ロール変更と同じ理由で、最後の owner は止められない。
+ */
+export function validateDeactivation(
+  members: readonly MemberSummary[],
+  targetId: string,
+): MemberChangeValidation {
+  const target = members.find((member) => member.id === targetId)
+  if (!target) return { ok: false, message: '対象のメンバーが見つかりません。' }
+
+  if (!target.isActive) return { ok: false, message: 'このメンバーは既に停止されています。' }
+
+  if (target.role === 'owner' && countActiveOwners(members) <= 1) {
+    return {
+      ok: false,
+      message:
+        '最後のオーナーを停止できません。先に別のメンバーをオーナーにしてください。',
+    }
+  }
+
+  return { ok: true }
+}
+
+function countActiveOwners(members: readonly MemberSummary[]): number {
+  return members.filter((member) => member.role === 'owner' && member.isActive).length
+}

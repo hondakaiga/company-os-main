@@ -127,3 +127,145 @@ a { color: var(--accent); }
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
 dl.kv dt { color: var(--text-muted); font-size: 0.9rem; }
 dl.kv dd { margin: 0; }
+
+/* ---------------------------------------------------------------------------
+   ナビゲーション
+--------------------------------------------------------------------------- */
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 16px 0 24px;
+}
+
+.nav a {
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.nav a:hover { background: var(--surface); }
+
+/* ---------------------------------------------------------------------------
+   設定画面
+--------------------------------------------------------------------------- */
+.panel {
+  margin: 24px 0;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.panel h2 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+
+.stack { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
+.stack > .button { align-self: flex-start; width: auto; min-width: 160px; }
+
+.field { display: flex; flex-direction: column; gap: 4px; }
+
+.field label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.field.checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.field.checkbox label { font-weight: 400; }
+
+.required { color: var(--danger); font-weight: 400; font-size: 0.8rem; }
+
+.hint { margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+
+.warning { font-size: 0.82rem; color: var(--warning); }
+
+input[type='text'],
+input[type='email'],
+input[type='tel'],
+input[type='number'],
+input[type='date'],
+textarea,
+select {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+textarea { resize: vertical; }
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.notice.success { border-color: var(--success); color: var(--success); }
+
+ul.notice { padding-left: 32px; }
+
+/* ---------------------------------------------------------------------------
+   一覧表
+--------------------------------------------------------------------------- */
+.table-scroll { overflow-x: auto; margin: 16px 0; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th, td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+tr.inactive { opacity: 0.55; }
+
+td .badge { margin-right: 4px; }
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.row-actions form { gap: 6px; min-width: 180px; }
+.row-actions .button { padding: 6px 12px; font-size: 0.85rem; min-width: 0; }
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+/* 金額は必ず右揃えにする（桁を目で比較できるようにするため） */
+td.amount, th.amount { text-align: right; font-variant-numeric: tabular-nums; }

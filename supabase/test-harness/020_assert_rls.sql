@@ -416,6 +416,131 @@ begin
 end
 $$;
 
+
+-- -----------------------------------------------------------------------------
+-- 11. 書き込み権限（要件 4-3 の表）
+--
+--   読み取りの分離だけでなく、「誰が変更できるか」も検証する。
+--   ここが緩いと、一般社員が会社設定や自分のロールを書き換えられてしまう。
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  changed integer;
+begin
+  perform set_config('role', 'authenticated', true);
+
+  -- member は会社設定を変更できない
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+  update public.organization_settings set value = '"floor"'::jsonb
+   where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and key = 'tax_round';
+  get diagnostics changed = row_count;
+  perform pg_temp.assert(changed = 0, 'memberは会社設定を変更できない');
+
+  -- admin も会社設定を変更できない（組織設定は owner のみ）
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  update public.organization_settings set value = '"floor"'::jsonb
+   where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and key = 'tax_round';
+  get diagnostics changed = row_count;
+  perform pg_temp.assert(changed = 0, 'adminは会社設定を変更できない');
+
+  -- owner は変更できる
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
+  update public.organization_settings set value = '"floor"'::jsonb
+   where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and key = 'tax_round';
+  get diagnostics changed = row_count;
+  perform pg_temp.assert(changed = 1, 'ownerは会社設定を変更できる');
+
+  -- 元に戻す
+  update public.organization_settings set value = '"ceil"'::jsonb
+   where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and key = 'tax_round';
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+do $$
+declare
+  changed integer;
+  blocked boolean := false;
+begin
+  perform set_config('role', 'authenticated', true);
+
+  -- member は自分のロールを昇格できない
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+  update public.organization_members set role = 'owner'
+   where id = 'a0000000-0000-4000-8000-000000000003';
+  get diagnostics changed = row_count;
+  perform pg_temp.assert(changed = 0, 'memberは自分のロールを昇格できない');
+
+  -- admin もメンバーのロールを変更できない（メンバー管理は owner のみ）
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  update public.organization_members set role = 'admin'
+   where id = 'a0000000-0000-4000-8000-000000000003';
+  get diagnostics changed = row_count;
+  perform pg_temp.assert(changed = 0, 'adminはメンバーのロールを変更できない');
+
+  -- member はマスタを追加できない（member に戻してから確認する）
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+  begin
+    insert into public.expense_categories (organization_id, code, name)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'sneaky', '勝手に追加');
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, 'memberは勘定科目を追加できない');
+
+  -- admin はマスタを追加できる
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  insert into public.expense_categories (organization_id, code, name)
+  values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'supplies', '消耗品費');
+  perform pg_temp.assert(true, 'adminは勘定科目を追加できる');
+
+  -- admin が他組織へ書き込もうとしても弾かれる
+  blocked := false;
+  begin
+    insert into public.expense_categories (organization_id, code, name)
+    values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'invade', '他社へ書き込み');
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '他組織へマスタを追加できない');
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+do $$
+declare
+  blocked boolean := false;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112'); -- admin
+
+  -- 監査ログはアプリ（service_role）経由でのみ記録する。
+  -- authenticated から直接書けると、操作していない記録を残せてしまう。
+  begin
+    insert into public.audit_logs (organization_id, actor_user_id, action, target_type)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            '11111111-1111-4111-8111-111111111112', 'fake.action', 'expense');
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, 'クライアントから監査ログを直接書き込めない');
+
+  -- 経費の物理削除ができない（電子帳簿保存法）
+  blocked := false;
+  begin
+    delete from public.expenses where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '経費を物理削除できない');
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
 \echo ''
 \echo '================================================'
 \echo ' すべての RLS / 不変性チェックに合格しました'

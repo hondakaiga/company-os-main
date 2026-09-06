@@ -1,0 +1,311 @@
+import { redirect } from 'next/navigation'
+
+import { Checkbox, Field, Form, Select, TextArea, TextInput } from '@/components/form'
+import { requireMember } from '@/modules/auth/context'
+import { can } from '@/modules/auth/domain/roles'
+import {
+  updateAuthSettings,
+  updateBankInfo,
+  updateCompanyInfo,
+  updateExpenseSettings,
+  updateFileCategories,
+  updateInvoiceSettings,
+  updateMailSettings,
+} from '@/modules/organizations/actions'
+import { getOrganization, getSettings } from '@/modules/organizations/repository'
+import { listToText } from '@/modules/shared/form-data'
+
+export const metadata = { title: '会社設定 | Company OS' }
+
+export default async function SettingsPage() {
+  const context = await requireMember()
+
+  // 組織設定は owner のみ。RLS でも守られるが、画面に出さないほうが親切。
+  if (!can(context.role, 'organization.manage')) redirect('/settings/no-permission')
+
+  const [organization, { settings, warnings }] = await Promise.all([
+    getOrganization(context.organizationId),
+    getSettings(context.organizationId),
+  ])
+
+  const fileCategoriesText = Object.entries(settings.file_categories)
+    .map(([key, folder]) => `${key}=${folder}`)
+    .join('\n')
+
+  return (
+    <main>
+      <h1>会社設定</h1>
+
+      <p className="muted">
+        ここで設定した値は DB に保存され、請求書 PDF・メール・集計に使われます。
+        コードには一切書かれていないため、別の会社でも同じシステムをそのまま使えます。
+      </p>
+
+      {warnings.length > 0 && (
+        <ul className="notice error">
+          {warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
+
+      {/* ── 会社情報 ─────────────────────────────────────── */}
+      <section className="panel">
+        <h2>会社情報</h2>
+        <Form action={updateCompanyInfo} description="請求書 PDF の発行者欄に印字されます。">
+          <Field label="会社名" name="name" required>
+            <TextInput name="name" defaultValue={organization.name} required />
+          </Field>
+
+          <Field label="正式名称" name="legal_name" hint="登記上の名称が通称と異なる場合に入力します。">
+            <TextInput name="legal_name" defaultValue={organization.legal_name} hint />
+          </Field>
+
+          <Field
+            label="登録番号"
+            name="invoice_registration_number"
+            hint="インボイス制度の必須項目です。T に続く 13 桁（例: T1234567890123）。"
+          >
+            <TextInput
+              name="invoice_registration_number"
+              defaultValue={settings.invoice_registration_number}
+              placeholder="T1234567890123"
+              hint
+            />
+          </Field>
+
+          <Field label="郵便番号" name="postal_code">
+            <TextInput name="postal_code" defaultValue={settings.postal_code} />
+          </Field>
+
+          <Field label="住所" name="address">
+            <TextInput name="address" defaultValue={settings.address} />
+          </Field>
+
+          <Field label="電話番号" name="tel">
+            <TextInput name="tel" type="tel" defaultValue={settings.tel} />
+          </Field>
+
+          <Field label="問い合わせ先メール" name="contact_email">
+            <TextInput name="contact_email" type="email" defaultValue={settings.contact_email} />
+          </Field>
+        </Form>
+      </section>
+
+      {/* ── 振込先 ───────────────────────────────────────── */}
+      <section className="panel">
+        <h2>振込先</h2>
+        <Form action={updateBankInfo} description="請求書 PDF の下部に印字されます。">
+          <Field label="銀行名" name="bank_name">
+            <TextInput name="bank_name" defaultValue={settings.bank_name} />
+          </Field>
+
+          <Field label="支店名" name="bank_branch">
+            <TextInput name="bank_branch" defaultValue={settings.bank_branch} />
+          </Field>
+
+          <Field label="口座種別" name="bank_account_type">
+            <Select
+              name="bank_account_type"
+              defaultValue={settings.bank_account_type}
+              options={[
+                { value: '', label: '未設定' },
+                { value: 'ordinary', label: '普通' },
+                { value: 'checking', label: '当座' },
+              ]}
+            />
+          </Field>
+
+          <Field label="口座番号" name="bank_account_number">
+            <TextInput name="bank_account_number" defaultValue={settings.bank_account_number} />
+          </Field>
+
+          <Field label="口座名義" name="bank_account_holder">
+            <TextInput name="bank_account_holder" defaultValue={settings.bank_account_holder} />
+          </Field>
+        </Form>
+      </section>
+
+      {/* ── 請求書 ───────────────────────────────────────── */}
+      <section className="panel">
+        <h2>請求書</h2>
+        <Form action={updateInvoiceSettings}>
+          <Field
+            label="請求書番号の接頭辞"
+            name="invoice_number_prefix"
+            required
+            hint={`「${settings.invoice_number_prefix}-2026-0001」のような番号になります。年の途中で変えると同じ年に別々の接頭辞が混在します。`}
+          >
+            <TextInput
+              name="invoice_number_prefix"
+              defaultValue={settings.invoice_number_prefix}
+              required
+              hint
+            />
+          </Field>
+
+          <Field
+            label="消費税の端数処理"
+            name="tax_round"
+            required
+            hint="税率ごとに集計してから、1 回だけこの方法で端数処理します。行ごとに計算して合算する方式はインボイス制度の要件違反になるため採用していません。"
+          >
+            <Select
+              name="tax_round"
+              defaultValue={settings.tax_round}
+              options={[
+                { value: 'round', label: '四捨五入' },
+                { value: 'ceil', label: '切り上げ' },
+                { value: 'floor', label: '切り捨て' },
+              ]}
+            />
+          </Field>
+
+          <Field
+            label="メール件名のテンプレート"
+            name="invoice_mail_subject_template"
+            hint="{{subject}} は請求概要、{{company_name}} は自社名に置き換わります。"
+          >
+            <TextInput
+              name="invoice_mail_subject_template"
+              defaultValue={settings.invoice_mail_subject_template}
+              hint
+            />
+          </Field>
+
+          <Field
+            label="メール本文のテンプレート"
+            name="invoice_mail_body_template"
+            hint="金額・請求書番号・支払期限は本文に書きません。詳細は添付 PDF に記載します。"
+          >
+            <TextArea
+              name="invoice_mail_body_template"
+              rows={8}
+              defaultValue={settings.invoice_mail_body_template}
+            />
+          </Field>
+        </Form>
+      </section>
+
+      {/* ── メール ───────────────────────────────────────── */}
+      <section className="panel">
+        <h2>メール</h2>
+        <Form
+          action={updateMailSettings}
+          description="送信ドメインの SPF / DKIM / DMARC を DNS に登録していないと、迷惑メールに振り分けられます。"
+        >
+          <Field label="差出人アドレス" name="mail_from_address">
+            <TextInput name="mail_from_address" type="email" defaultValue={settings.mail_from_address} />
+          </Field>
+
+          <Field label="差出人の表示名" name="mail_from_name">
+            <TextInput name="mail_from_name" defaultValue={settings.mail_from_name} />
+          </Field>
+
+          <Field label="控えの BCC 先" name="mail_bcc" hint="1 行に 1 件。送信の控えを残すために設定します。">
+            <TextArea name="mail_bcc" rows={3} defaultValue={listToText(settings.mail_bcc)} />
+          </Field>
+
+          <Field
+            label="受領請求書の転送先"
+            name="inbound_address"
+            hint="取引先からの請求書メールをこのアドレスへ転送すると、自動で取り込まれます。"
+          >
+            <TextInput name="inbound_address" type="email" defaultValue={settings.inbound_address} hint />
+          </Field>
+        </Form>
+      </section>
+
+      {/* ── 経費・精算 ───────────────────────────────────── */}
+      <section className="panel">
+        <h2>経費・精算</h2>
+        <Form action={updateExpenseSettings}>
+          <Field label="月次集計メールの送信日" name="monthly_report_day" hint="1〜28 日。前月分を集計して送ります。">
+            <TextInput
+              name="monthly_report_day"
+              type="number"
+              defaultValue={settings.monthly_report_day}
+              hint
+            />
+          </Field>
+
+          <Field label="月次集計メールの宛先" name="monthly_report_recipients" hint="1 行に 1 件。">
+            <TextArea
+              name="monthly_report_recipients"
+              rows={3}
+              defaultValue={listToText(settings.monthly_report_recipients)}
+            />
+          </Field>
+
+          <Field
+            label="領収書の入力期限（日数）"
+            name="receipt_input_limit_days"
+            hint="使用日からこの日数を超えた申請に警告を表示します。電子帳簿保存法のスキャナ保存における入力期間の制限に対応するためのものです。"
+          >
+            <TextInput
+              name="receipt_input_limit_days"
+              type="number"
+              defaultValue={settings.receipt_input_limit_days}
+              hint
+            />
+          </Field>
+
+          <Checkbox
+            name="allow_self_approval"
+            label="自分が申請した経費を自分で承認できるようにする"
+            defaultChecked={settings.allow_self_approval}
+          />
+        </Form>
+      </section>
+
+      {/* ── ファイル区分 ─────────────────────────────────── */}
+      <section className="panel">
+        <h2>ファイル区分</h2>
+        <Form
+          action={updateFileCategories}
+          description="取引先の区分から、請求書 PDF の保存フォルダを自動で決めます。入力者に選ばせないための設定です。"
+        >
+          <Field
+            label="区分とフォルダ名"
+            name="file_categories"
+            hint="1 行に 1 件、「区分=フォルダ名」の形式で入力します（例: 売上=01_発行_売上）。3 つ以上に増やせます。"
+          >
+            <TextArea
+              name="file_categories"
+              rows={5}
+              defaultValue={fileCategoriesText}
+              placeholder={'売上=01_発行_売上\nアライアンス=02_発行_アライアンス'}
+            />
+          </Field>
+        </Form>
+      </section>
+
+      {/* ── 認証 ─────────────────────────────────────────── */}
+      <section className="panel">
+        <h2>認証</h2>
+        <Form
+          action={updateAuthSettings}
+          description="ドメイン制限を設定しても、メンバー登録は別途必要です。登録されていない人は入れません。"
+        >
+          <Field
+            label="許可するメールドメイン"
+            name="allowed_email_domains"
+            hint="1 行に 1 件（例: example.co.jp）。空欄なら制限しません。サブドメインも許可されます。"
+          >
+            <TextArea
+              name="allowed_email_domains"
+              rows={3}
+              defaultValue={listToText(settings.allowed_email_domains)}
+            />
+          </Field>
+
+          <Checkbox
+            name="google_login_enabled"
+            label="Google ログインを有効にする"
+            defaultChecked={settings.google_login_enabled}
+          />
+        </Form>
+      </section>
+    </main>
+  )
+}

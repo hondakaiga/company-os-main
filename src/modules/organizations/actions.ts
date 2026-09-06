@@ -1,0 +1,295 @@
+'use server'
+
+/**
+ * 会社設定の更新（Server Action）。
+ *
+ * すべての Action は次の 5 ステップを守る（docs/coding-rules.md 7）。
+ *   1. 認証とメンバーシップ
+ *   2. 権限（RLS だけに頼らない）
+ *   3. 入力検証
+ *   4. 業務処理
+ *   5. 監査ログ
+ *
+ * 【会社設定はすべてここを通る】
+ *   要件 0-4「会社固有ロジックをコードにハードコードしない」を実現するための
+ *   入口がこの Action。会社名・登録番号・振込先・端数処理などは
+ *   ここから DB に入り、コードには一切現れない。
+ */
+
+import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+
+import { recordAudit } from '@/modules/audit/record'
+import { requireCapability, requireMember } from '@/modules/auth/context'
+import {
+  failure,
+  fieldErrorsFromZod,
+  success,
+  type ActionResult,
+} from '@/modules/shared/action-result'
+import { checkbox, integer, list, requiredText, text } from '@/modules/shared/form-data'
+
+import { getSettings, updateOrganization, upsertSettings } from './repository'
+import { organizationSettingsSchema } from './settings'
+
+const SETTINGS_PATH = '/settings'
+
+/**
+ * Action の共通処理。
+ * 検証に成功したら値を保存し、変更前後を監査ログに記録する。
+ */
+async function saveSettings(
+  input: Record<string, unknown>,
+  organizationName: { name: string; legalName: string | null } | null,
+  successMessage: string,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'organization.manage')
+
+  // 該当する key だけを取り出して検証する
+  const partialSchema = organizationSettingsSchema.partial()
+  const parsed = partialSchema.safeParse(input)
+
+  if (!parsed.success) {
+    return failure('入力内容を確認してください。', fieldErrorsFromZod(parsed.error.issues))
+  }
+
+  const { settings: before } = await getSettings(context.organizationId)
+
+  if (organizationName !== null) {
+    await updateOrganization(context.organizationId, {
+      name: organizationName.name,
+      legal_name: organizationName.legalName,
+    })
+  }
+
+  await upsertSettings(context.organizationId, context.userId, parsed.data)
+
+  const changedKeys = Object.keys(parsed.data)
+  await recordAudit(context, {
+    action: 'organization.settings_changed',
+    targetType: 'organization',
+    targetId: context.organizationId,
+    before: Object.fromEntries(
+      changedKeys.map((key) => [key, before[key as keyof typeof before] ?? null]),
+    ),
+    after: parsed.data,
+  })
+
+  revalidatePath(SETTINGS_PATH)
+  return success(successMessage)
+}
+
+// ---------------------------------------------------------------------------
+// 会社情報（PDF・メールに印字される）
+// ---------------------------------------------------------------------------
+
+export async function updateCompanyInfo(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const name = requiredText(formData, 'name')
+  if (name === '') {
+    return failure('会社名を入力してください。', { name: '会社名は必須です。' })
+  }
+
+  const registrationNumber = text(formData, 'invoice_registration_number')
+  if (registrationNumber !== null && !/^T\d{13}$/.test(registrationNumber)) {
+    return failure('登録番号の形式が正しくありません。', {
+      invoice_registration_number: '登録番号は T に続く 13 桁の数字です（例: T1234567890123）。',
+    })
+  }
+
+  return saveSettings(
+    {
+      invoice_registration_number: registrationNumber,
+      postal_code: text(formData, 'postal_code'),
+      address: text(formData, 'address'),
+      tel: text(formData, 'tel'),
+      contact_email: text(formData, 'contact_email'),
+    },
+    { name, legalName: text(formData, 'legal_name') },
+    '会社情報を保存しました。',
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 振込先
+// ---------------------------------------------------------------------------
+
+export async function updateBankInfo(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const accountType = text(formData, 'bank_account_type')
+
+  return saveSettings(
+    {
+      bank_name: text(formData, 'bank_name'),
+      bank_branch: text(formData, 'bank_branch'),
+      bank_account_type: accountType,
+      bank_account_number: text(formData, 'bank_account_number'),
+      bank_account_holder: text(formData, 'bank_account_holder'),
+    },
+    null,
+    '振込先を保存しました。',
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 請求書
+// ---------------------------------------------------------------------------
+
+const invoiceSettingsSchema = z.object({
+  invoice_number_prefix: z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/, '接頭辞は英数字・ハイフン・アンダースコアのみです。'),
+  tax_round: z.enum(['ceil', 'floor', 'round']),
+})
+
+export async function updateInvoiceSettings(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const parsed = invoiceSettingsSchema.safeParse({
+    invoice_number_prefix: requiredText(formData, 'invoice_number_prefix'),
+    tax_round: requiredText(formData, 'tax_round'),
+  })
+
+  if (!parsed.success) {
+    return failure('入力内容を確認してください。', fieldErrorsFromZod(parsed.error.issues))
+  }
+
+  return saveSettings(
+    {
+      ...parsed.data,
+      invoice_mail_subject_template: text(formData, 'invoice_mail_subject_template') ?? undefined,
+      invoice_mail_body_template: formData.get('invoice_mail_body_template') ?? undefined,
+    },
+    null,
+    '請求書の設定を保存しました。年の途中で接頭辞を変えると、同じ年に別々の接頭辞が混在します。',
+  )
+}
+
+// ---------------------------------------------------------------------------
+// メール
+// ---------------------------------------------------------------------------
+
+export async function updateMailSettings(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  return saveSettings(
+    {
+      mail_from_address: text(formData, 'mail_from_address'),
+      mail_from_name: text(formData, 'mail_from_name'),
+      mail_bcc: list(formData, 'mail_bcc'),
+      inbound_address: text(formData, 'inbound_address'),
+    },
+    null,
+    'メール設定を保存しました。',
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 経費・精算
+// ---------------------------------------------------------------------------
+
+export async function updateExpenseSettings(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const reportDay = integer(formData, 'monthly_report_day')
+  const limitDays = integer(formData, 'receipt_input_limit_days')
+
+  return saveSettings(
+    {
+      monthly_report_day: reportDay ?? undefined,
+      monthly_report_recipients: list(formData, 'monthly_report_recipients'),
+      receipt_input_limit_days: limitDays ?? undefined,
+      allow_self_approval: checkbox(formData, 'allow_self_approval'),
+    },
+    null,
+    '経費の設定を保存しました。',
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 認証
+// ---------------------------------------------------------------------------
+
+export async function updateAuthSettings(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const domains = list(formData, 'allowed_email_domains').map((domain) =>
+    domain.toLowerCase().replace(/^@/, ''),
+  )
+
+  const invalid = domains.find((domain) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain))
+  if (invalid !== undefined) {
+    return failure('許可ドメインの形式が正しくありません。', {
+      allowed_email_domains: `「${invalid}」はドメインとして認識できません（例: example.co.jp）。`,
+    })
+  }
+
+  const googleLoginEnabled = checkbox(formData, 'google_login_enabled')
+
+  // Google ログインしか実装していないため、無効にすると誰もログインできなくなる。
+  // 自分自身を締め出す操作なので、ここで止める。
+  if (!googleLoginEnabled) {
+    return failure(
+      'Google ログインを無効にすると、誰もログインできなくなります。他のログイン方法が実装されるまで無効にできません。',
+      { google_login_enabled: 'Google ログインは有効のままにしてください。' },
+    )
+  }
+
+  return saveSettings(
+    {
+      allowed_email_domains: domains,
+      google_login_enabled: googleLoginEnabled,
+    },
+    null,
+    '認証の設定を保存しました。',
+  )
+}
+
+// ---------------------------------------------------------------------------
+// ファイル区分
+// ---------------------------------------------------------------------------
+
+/**
+ * 取引先の区分 → 保存フォルダ名の対応。
+ *
+ * 「区分=フォルダ名」を 1 行ずつ入力する形式にしている。
+ * 3 つ以上に増やせることが要件 6-7 の条件。
+ */
+export async function updateFileCategories(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const lines = list(formData, 'file_categories')
+  const map: Record<string, string> = {}
+
+  for (const line of lines) {
+    const separator = line.indexOf('=')
+    if (separator <= 0) {
+      return failure('ファイル区分の形式が正しくありません。', {
+        file_categories: `「${line}」は「区分=フォルダ名」の形式で入力してください（例: 売上=01_発行_売上）。`,
+      })
+    }
+
+    const key = line.slice(0, separator).trim()
+    const folder = line.slice(separator + 1).trim()
+
+    if (key === '' || folder === '') {
+      return failure('ファイル区分の形式が正しくありません。', {
+        file_categories: `「${line}」の区分名かフォルダ名が空です。`,
+      })
+    }
+
+    map[key] = folder
+  }
+
+  return saveSettings({ file_categories: map }, null, 'ファイル区分を保存しました。')
+}

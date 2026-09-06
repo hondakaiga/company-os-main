@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 
 import { SignOutButton } from '@/app/no-access/sign-out-button'
+import { Nav } from '@/components/nav'
 import { resolveAuth } from '@/modules/auth/context'
 
 /**
@@ -37,6 +38,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </span>
         </div>
       </header>
+
+      <Nav role={context.role} />
 
       {children}
     </div>

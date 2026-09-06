@@ -41,16 +41,29 @@ describe('divideAndRound: 浮動小数点との差分（リグレッション）
   // 設計提案書 9 章で検証したとおり、現実的な金額範囲では
   // Math.ceil(base * 0.08) と整数演算の結果は一致する。
   // 将来この前提が崩れたら、このテストが先に落ちる。
-  it('1 円〜100 万円で Math.ceil(base * 0.08) と一致する', () => {
-    for (let base = 1; base <= 1_000_000; base += 1) {
-      expect(divideAndRound(base * 8, 100, 'ceil')).toBe(Math.ceil(base * 0.08))
+  //
+  // 100 万件を 1 件ずつ expect すると遅すぎるため、
+  // 不一致だけを集めて最後に 1 回だけ検証する。
+  function findMismatches(rate: 8 | 10, upTo: number): number[] {
+    const factor = rate / 100
+    const mismatches: number[] = []
+
+    for (let base = 1; base <= upTo; base += 1) {
+      if (divideAndRound(base * rate, 100, 'ceil') !== Math.ceil(base * factor)) {
+        mismatches.push(base)
+        if (mismatches.length >= 5) break // 最初の 5 件あれば原因調査には十分
+      }
     }
+
+    return mismatches
+  }
+
+  it('1 円〜100 万円で 8% の切上げが浮動小数点計算と一致する', () => {
+    expect(findMismatches(8, 1_000_000)).toEqual([])
   })
 
-  it('1 円〜100 万円で Math.ceil(base * 0.10) と一致する', () => {
-    for (let base = 1; base <= 1_000_000; base += 1) {
-      expect(divideAndRound(base * 10, 100, 'ceil')).toBe(Math.ceil(base * 0.1))
-    }
+  it('1 円〜100 万円で 10% の切上げが浮動小数点計算と一致する', () => {
+    expect(findMismatches(10, 1_000_000)).toEqual([])
   })
 })
 
