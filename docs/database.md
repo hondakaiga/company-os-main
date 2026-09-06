@@ -1,0 +1,260 @@
+# データベース設計
+
+`supabase/migrations/` の内容と、そこに至った設計意図をまとめます。
+SQL の正本は migration ファイルです。矛盾があれば migration が正しいものとします。
+
+---
+
+## 1. 全テーブルに共通する規約
+
+| 規約 | 内容 | 理由 |
+|---|---|---|
+| `organization_id` | 全業務テーブルに NOT NULL + FK | マルチテナント分離。RLS の判定軸 |
+| 主キー | `uuid`（`gen_random_uuid()`）。監査ログのみ `bigint` の連番 | URL に出しても推測されない。監査ログは順序が意味を持つ |
+| 金額 | `bigint`（円単位の整数） | `integer` は約 21.4 億円で溢れる。浮動小数点は使わない |
+| 時刻 | `timestamptz` | タイムゾーンのずれを防ぐ |
+| 日付 | `date`（暦日として扱う） | 締め日・支払期日は時刻を持たない |
+| 共通列 | `created_at` / `updated_at` / `created_by` / `updated_by` | 監査 |
+| 削除 | `deleted_at` による論理削除 | 電子帳簿保存法（7 年保存） |
+| RLS | 全テーブルで `enable` + `force` | 1 つの漏れが情報漏洩になる |
+
+`force row level security` を付けているのは、**テーブル所有者にも RLS を適用する**ためです。
+これがないと、所有者権限で接続した処理が全組織のデータを見られてしまいます。
+
+---
+
+## 2. マイグレーションの構成
+
+| ファイル | 内容 |
+|---|---|
+| `001_base.sql` | 拡張機能・`app` スキーマ・列挙型・共通トリガ関数 |
+| `002_organizations.sql` | 組織・ユーザー・所属・部署・会社設定・**RLS 判定関数** |
+| `003_masters.sql` | 取引先・支払サイト・勘定科目・ファイル・外部連携 |
+| `004_audit.sql` | 監査ログ（追記のみ） |
+| `005_workflow.sql` | 承認基盤 |
+| `006_expenses.sql` | 経費・領収書・AI 読取結果 |
+| `007_settlements.sql` | 精算（追記のみ） |
+| `008_invoices.sql` | 請求書・明細・採番 |
+| `009_received_invoices_and_mail.sql` | 受領請求書・メール送信記録 |
+| `010_views.sql` | 集計ビュー・電子帳簿保存法の検索ビュー |
+
+**既存の migration ファイルは書き換えません。** 変更は必ず新しい番号のファイルで行います。
+
+---
+
+## 3. ER 図
+
+```mermaid
+erDiagram
+    organizations ||--o{ organization_settings : has
+    organizations ||--o{ organization_members : has
+    organizations ||--o{ departments : has
+    organizations ||--o{ partners : has
+    organizations ||--o{ expense_categories : has
+    organizations ||--o{ payment_terms : has
+    organizations ||--o{ integrations : has
+    organizations ||--o{ audit_logs : has
+
+    users ||--o{ organization_members : links
+    departments ||--o{ organization_members : assigned
+
+    organization_members ||--o{ expenses : pays
+    expense_categories ||--o{ expenses : classifies
+    partners ||--o{ expenses : "paid to"
+    expenses ||--o{ receipts : has
+    receipts }o--|| files : stores
+
+    settlements ||--|{ settlement_items : contains
+    expenses ||--o| settlement_items : "settled in"
+    settlements }o--o| settlements : reverses
+
+    partners ||--o{ invoices : "billed to"
+    payment_terms ||--o{ partners : defines
+    invoices ||--|{ invoice_items : contains
+    invoices }o--o| invoices : corrects
+    invoices ||--o{ email_messages : "sent via"
+    email_messages ||--o{ email_events : tracks
+
+    partners ||--o{ received_invoices : "issued by"
+    received_invoices }o--|| files : stores
+```
+
+---
+
+## 4. 重要な設計判断
+
+### 4-1. `organization_settings` は key-value 方式
+
+会社固有の値を 1 つの JSONB 列にまとめる案もありましたが、key-value を選びました。
+
+| 理由 |
+|---|
+| 設定を 1 件だけ更新でき、更新の競合が起きにくい |
+| `updated_by` / `updated_at` を設定ごとに持てる（監査に有利） |
+| 新しい設定を追加しても既存行に影響しない |
+
+型の正本は `src/modules/organizations/settings.ts` の Zod スキーマです。
+DB 側は `jsonb` で受け、アプリ側で検証します。
+
+**未知の key は無視し、不正な値は既定値へフォールバック**します。
+これにより、新しいバージョンの設定が古いコードを壊すことも、
+1 件の壊れた設定で画面全体が落ちることもありません。
+
+### 4-2. `organization_members.user_id` は NULL を許す
+
+「先にメンバー登録、後からログイン」を実現するためです。
+
+```
+管理者が invited_email でメンバーを登録（user_id は NULL）
+        ↓
+本人が初めて Google ログイン
+        ↓
+auth.users への INSERT トリガが invited_email の一致を見て user_id を紐付ける
+```
+
+これにより「Google アカウントを持っていれば誰でも入れる」状態を防ぎます（要件 4-1）。
+未登録ユーザーは認証に成功しても、RLS によりどのテーブルも 0 行しか返りません。
+
+### 4-3. 経費の「その他（自由入力）」立替者は精算対象外
+
+要件 5-3 は立替者に「その他」の自由入力を許していますが、
+自由入力の立替者は**ログインできず、振込先も特定できない**ため精算できません。
+
+DB 制約でこれを保証しています。
+
+```sql
+constraint expenses_other_payer_not_settleable check (
+  payer_name_other is null or payment_method <> 'personal_advance'
+)
+```
+
+自由入力の立替者は法人カード・現金（記帳のみ）でのみ使えます。
+振込が必要な場合は、非メンバーとしてマスタ登録する運用にします。
+
+### 4-4. 精算の取消は逆仕訳レコード
+
+`settlements` は UPDATE / DELETE をトリガで拒否します。取消は
+`reversal_of_settlement_id` を持つ**負の金額のレコード**を追加して表現します。
+
+```sql
+constraint settlements_reversal_sign check (
+  (reversal_of_settlement_id is null and amount > 0)
+  or
+  (reversal_of_settlement_id is not null and amount < 0)
+)
+```
+
+さらに部分ユニークインデックスで、1 つの精算を二重に取り消せないようにしています。
+
+### 4-5. 精算対象の条件を DB でも保証する
+
+アプリ側にバグがあっても、対象外の経費が精算に混ざらないよう
+`app.guard_settlement_item()` トリガで以下を検査します。
+
+- 個人立替（`personal_advance`）であること
+- 承認済み（`approved` / `awaiting_settlement`）であること
+- 精算の対象社員と経費の立替者が一致すること
+- 組織をまたいでいないこと
+- 金額が経費の金額と一致すること
+
+### 4-6. 請求書番号は作成時に採番する
+
+要件 6-3 は「欠番を作らない」かつ「破棄しても番号は消費したまま記録を残す」としています。
+これを満たすには、**承認時ではなく作成時**に採番する必要があります。
+
+```sql
+update public.invoice_counters
+   set last_number = last_number + 1
+ where organization_id = $1 and year = $2 and doc_type = $3
+returning last_number;
+```
+
+**単一の UPDATE 文**なので、同時実行時は片方が行ロックを待ち、番号は重複しません。
+「最大値を SELECT してから INSERT する」実装は絶対に採用しません。
+
+破棄された請求書は `status = 'discarded'` で行が残るため、欠番になりません。
+
+### 4-7. `invoices.tax_round` を保存する理由
+
+会社設定の `tax_round` を後から変更しても、**過去に発行した請求書を再現できる**ようにするためです。
+設定を参照して都度計算する実装だと、設定変更で過去の請求書の金額が変わってしまいます。
+
+同じ理由で `bill_to_snapshot` に宛名を凍結保存しています。
+
+### 4-8. 送信済み請求書の不変性
+
+`app.guard_invoice_update()` トリガが、`status = 'sent'` の請求書の
+金額・宛名・番号・ステータスの変更を拒否します。訂正は
+`corrects_invoice_id` を持つ**新しい番号の請求書**で行います（要件 6-1 絶対要件 3）。
+
+破棄済み（`discarded`）の請求書を復活させることもできません。番号の再利用を防ぐためです。
+
+### 4-9. 追記のみのテーブルは 3 重に守る
+
+`audit_logs` / `settlements` / `settlement_items` / `approvals` / `email_events` は
+以下の 3 つで更新・削除を禁止します。
+
+1. **権限**: `authenticated` に UPDATE / DELETE を GRANT しない
+2. **RLS**: UPDATE / DELETE のポリシーを作らない
+3. **トリガ**: `app.reject_mutation()` が例外を投げる
+
+トリガがあるため、`service_role` や `postgres` 権限でも変更できません。
+これは電子帳簿保存法の真実性確保（要件 11-2 案 A）の実装です。
+
+### 4-10. ビューには必ず `security_invoker = true`
+
+指定しないと、ビュー作成者の権限で下位テーブルの RLS が評価され、
+**組織分離が完全に無効になります**。`scripts/check-rls.ts` が指定漏れを検出します。
+
+---
+
+## 5. 列挙型
+
+| 型 | 値 |
+|---|---|
+| `app.member_role` | `viewer` / `member` / `admin` / `owner` |
+| `app.expense_status` | `draft` / `submitted` / `approved` / `awaiting_settlement` / `settled` / `returned` / `rejected` |
+| `app.payment_method` | `personal_advance` / `corporate_card` / `petty_cash` |
+| `app.tax_rate_type` | `rate_10` / `rate_8` / `exempt` / `unknown` |
+| `app.invoice_status` | `draft` / `pending_approval` / `approved` / `scheduled` / `sending` / `sent` / `discarded` |
+| `app.received_invoice_status` | `unconfirmed` / `confirmed` / `paid` |
+| `app.storage_provider` | `supabase` / `google_drive` |
+| `app.approval_action` | `approved` / `returned` / `rejected` |
+| `app.email_status` | `queued` / `sent` / `failed` |
+
+`tax_rate_type` に `unknown` があるのは、**判断に迷う入力者を止めないため**です（要件 5-3）。
+不明な経費は月次集計で「要確認」として警告表示します。
+
+---
+
+## 6. ビュー
+
+| ビュー | 用途 |
+|---|---|
+| `v_ebook_documents` | 電子帳簿保存法の検索要件（取引年月日・取引金額・取引先）を発行請求書・受領請求書・経費で横断的に満たす |
+| `v_expense_settlement_status` | 経費 1 件ごとの精算状況と要確認フラグ |
+| `v_unsettled_by_member` | 社員別の未精算額（要件 5-6） |
+| `v_expense_dashboard` | 管理画面の指標を 1 行で返す |
+
+検索 UI は `v_ebook_documents` **1 本だけ**を参照します。
+テーブルごとに検索画面を作ると、必ずどれかが要件を満たさなくなるためです。
+
+---
+
+## 7. 検証
+
+DB 変更後は必ず以下を実行してください。
+
+```bash
+bash scripts/verify-db.sh
+```
+
+このスクリプトは以下を行います。
+
+1. 全 migration をクリーンな DB へ適用
+2. `scripts/check-rls.ts` で RLS の設定漏れを検出
+3. 2 組織のテストデータを投入
+4. `020_assert_rls.sql` で組織分離・権限・不変性を検証
+
+`020_assert_rls.sql` は `organization_id` を持つテーブルを**自動列挙**するため、
+新しいテーブルを追加しても検証対象に自動で含まれます。

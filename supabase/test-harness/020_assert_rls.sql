@@ -1,0 +1,422 @@
+-- =============================================================================
+-- 020_assert_rls.sql
+--   RLS の組織分離を全テーブルで検証する。
+--
+-- 【このテストが Company OS の生命線】
+--   要件 19-1「RLS の設定漏れ: 1 テーブルでも漏れると他組織のデータが見える」への回答。
+--   organization_id を持つ全テーブルを自動列挙し、他組織の行が 1 行でも見えたら失敗する。
+--   新しいテーブルを追加しても、このテストは自動でそれを対象に含める。
+-- =============================================================================
+
+\set ON_ERROR_STOP on
+
+create or replace function pg_temp.assert(condition boolean, message text)
+returns void
+language plpgsql
+as $$
+begin
+  if not condition then
+    raise exception 'ASSERTION FAILED: %', message;
+  end if;
+  raise notice 'ok  %', message;
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 1. 他組織の行が 1 行も見えないこと（organization_id を持つ全テーブル）
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  t record;
+  leaked bigint;
+  checked integer := 0;
+begin
+  -- A 社の owner（自組織では最も強い権限）として検証する。
+  -- 最も強い権限で漏れないなら、弱い権限でも漏れない。
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
+
+  for t in
+    select c.relname
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public'
+       and c.relkind = 'r'
+       and exists (
+         select 1 from information_schema.columns col
+          where col.table_schema = 'public'
+            and col.table_name = c.relname
+            and col.column_name = 'organization_id'
+       )
+     order by c.relname
+  loop
+    execute format(
+      'select count(*) from public.%I where organization_id = %L',
+      t.relname, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    ) into leaked;
+
+    if leaked > 0 then
+      raise exception 'RLS LEAK: A社ユーザーが % テーブルで B社の行を % 件参照できました', t.relname, leaked;
+    end if;
+
+    checked := checked + 1;
+  end loop;
+
+  raise notice 'ok  組織分離: % テーブルで他組織の行が 0 件', checked;
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 2. どこにも所属しないユーザーは何も見えないこと（要件 4-1）
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  t record;
+  visible bigint;
+  checked integer := 0;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('33333333-3333-4333-8333-333333333331');
+
+  for t in
+    select c.relname
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and c.relkind = 'r'
+       and c.relname <> 'users'   -- users は自分自身のプロフィールが見える
+       and exists (
+         select 1 from information_schema.columns col
+          where col.table_schema = 'public' and col.table_name = c.relname
+            and col.column_name = 'organization_id'
+       )
+     order by c.relname
+  loop
+    execute format('select count(*) from public.%I', t.relname) into visible;
+    if visible > 0 then
+      raise exception '未登録ユーザーが % テーブルで % 件参照できました', t.relname, visible;
+    end if;
+    checked := checked + 1;
+  end loop;
+
+  raise notice 'ok  未登録ユーザー: % テーブルで 0 件', checked;
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 3. 自組織のデータは見えること（分離しすぎていないこと）
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  own_expenses bigint;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
+
+  select count(*) into own_expenses from public.expenses;
+  perform pg_temp.assert(own_expenses = 3, format('A社ownerはA社の経費3件を参照できる（実際: %s）', own_expenses));
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 4. member は自分の経費のみ、viewer は全件（要件 4-3）
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  n bigint;
+begin
+  perform set_config('role', 'authenticated', true);
+
+  -- member: 自分が立て替えた 2 件のみ
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+  select count(*) into n from public.expenses;
+  perform pg_temp.assert(n = 2, format('memberは自分の経費のみ参照できる（実際: %s件）', n));
+
+  -- viewer: 閲覧専用ロールなので全件
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111114');
+  select count(*) into n from public.expenses;
+  perform pg_temp.assert(n = 3, format('viewerは全件を参照できる（実際: %s件）', n));
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 5. 監査ログは admin 以上のみ閲覧でき、更新・削除できないこと
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  n bigint;
+  blocked boolean := false;
+begin
+  perform set_config('role', 'authenticated', true);
+
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113'); -- member
+  select count(*) into n from public.audit_logs;
+  perform pg_temp.assert(n = 0, 'memberは監査ログを参照できない');
+
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112'); -- admin
+  select count(*) into n from public.audit_logs;
+  perform pg_temp.assert(n = 1, format('adminは自組織の監査ログのみ参照できる（実際: %s件）', n));
+
+  perform set_config('role', 'postgres', true);
+
+  -- 追記のみ: 最強権限でも更新・削除できない
+  begin
+    update public.audit_logs set action = 'tampered';
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '監査ログは更新できない（postgres 権限でも拒否される）');
+
+  blocked := false;
+  begin
+    delete from public.audit_logs;
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '監査ログは削除できない（postgres 権限でも拒否される）');
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 6. 精算の不変性と、精算対象の条件（要件 5-3 / 5-5）
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  blocked boolean := false;
+  settlement uuid := 'a4000000-0000-4000-8000-000000000001';
+begin
+  -- 正常系: A社社員の承認済み個人立替 2 件をまとめて精算する
+  insert into public.settlements (id, organization_id, member_id, amount, settled_by)
+  values (settlement, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          'a0000000-0000-4000-8000-000000000003', 36280,
+          'a0000000-0000-4000-8000-000000000002');
+
+  insert into public.settlement_items (organization_id, settlement_id, expense_id, amount) values
+    ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', settlement, 'a3000000-0000-4000-8000-000000000001', 14280),
+    ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', settlement, 'a3000000-0000-4000-8000-000000000002', 22000);
+
+  perform pg_temp.assert(true, '承認済みの個人立替を社員単位でまとめて精算できる');
+
+  -- 法人カードの経費は精算できない
+  blocked := false;
+  begin
+    insert into public.settlement_items (organization_id, settlement_id, expense_id, amount)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', settlement, 'a3000000-0000-4000-8000-000000000003', 5000);
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '法人カードの経費は精算対象にできない');
+
+  -- 同じ経費を二重に精算できない
+  blocked := false;
+  begin
+    insert into public.settlement_items (organization_id, settlement_id, expense_id, amount)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', settlement, 'a3000000-0000-4000-8000-000000000001', 14280);
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '同じ経費を二重に精算できない');
+
+  -- 他組織の経費を混ぜられない
+  blocked := false;
+  begin
+    insert into public.settlement_items (organization_id, settlement_id, expense_id, amount)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', settlement, 'b3000000-0000-4000-8000-000000000001', 9800);
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '他組織の経費を精算に混ぜられない');
+
+  -- 精算レコードは更新・削除できない
+  blocked := false;
+  begin
+    update public.settlements set amount = 1 where id = settlement;
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '精算レコードは更新できない');
+
+  blocked := false;
+  begin
+    delete from public.settlements where id = settlement;
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '精算レコードは削除できない');
+
+  -- 取消は逆仕訳レコードで表現する
+  insert into public.settlements (organization_id, member_id, amount, settled_by, reversal_of_settlement_id)
+  values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a0000000-0000-4000-8000-000000000003',
+          -36280, 'a0000000-0000-4000-8000-000000000002', settlement);
+  perform pg_temp.assert(true, '精算の取消を逆仕訳レコードで表現できる');
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 7. 請求書番号の採番（重複しない・欠番を作らない）
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  a1 integer; a2 integer; a3 integer; b1 integer;
+begin
+  a1 := app.next_invoice_sequence('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 2026);
+  a2 := app.next_invoice_sequence('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 2026);
+  a3 := app.next_invoice_sequence('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 2026);
+  b1 := app.next_invoice_sequence('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 2026);
+
+  perform pg_temp.assert(a1 = 1 and a2 = 2 and a3 = 3, '連番が 1 ずつ増える');
+  perform pg_temp.assert(b1 = 1, '組織ごとに連番が独立している');
+  perform pg_temp.assert(
+    app.next_invoice_sequence('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 2027) = 1,
+    '年ごとに連番がリセットされる'
+  );
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 8. 送信済み請求書の不変性（要件 6-1 絶対要件 3）
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  blocked boolean := false;
+  inv uuid := 'a5000000-0000-4000-8000-000000000001';
+begin
+  insert into public.invoices
+    (id, organization_id, invoice_number, sequence_number, issue_year, partner_id, bill_to_snapshot,
+     issue_date, due_date, subject, status, total, tax_round, approved_by, approved_at, sent_at)
+  values
+    (inv, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'OrgA-2026-0001', 1, 2026,
+     'a2000000-0000-4000-8000-000000000001', '{"companyName":"A社の取引先"}'::jsonb,
+     '2026-08-27', '2026-09-30', '8月分業務委託', 'sent', 330000, 'ceil',
+     'a0000000-0000-4000-8000-000000000002', now(), now());
+
+  begin
+    update public.invoices set total = 1 where id = inv;
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '送信済み請求書の金額を変更できない');
+
+  blocked := false;
+  begin
+    update public.invoices set status = 'draft' where id = inv;
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '送信済み請求書のステータスを戻せない');
+
+  -- 番号の重複を許さない
+  blocked := false;
+  begin
+    insert into public.invoices
+      (organization_id, invoice_number, sequence_number, issue_year, partner_id, bill_to_snapshot,
+       issue_date, due_date, subject, tax_round)
+    values
+      ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'OrgA-2026-0001', 99, 2026,
+       'a2000000-0000-4000-8000-000000000001', '{}'::jsonb, '2026-08-27', '2026-09-30', '重複', 'ceil');
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '同じ請求書番号を二重に発行できない');
+
+  -- 承認なしの予約送信を作れない（要件 6-1 絶対要件 2）
+  blocked := false;
+  begin
+    insert into public.invoices
+      (organization_id, invoice_number, sequence_number, issue_year, partner_id, bill_to_snapshot,
+       issue_date, due_date, subject, status, scheduled_at, tax_round)
+    values
+      ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'OrgA-2026-0002', 2, 2026,
+       'a2000000-0000-4000-8000-000000000001', '{}'::jsonb, '2026-08-27', '2026-09-30',
+       '未承認の予約', 'scheduled', now() + interval '1 day', 'ceil');
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '承認していない請求書を予約送信状態にできない');
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 9. 電子帳簿保存法の検索ビューが 3 項目で引けること（要件 11-1）
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  n bigint;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
+
+  -- 取引年月日で引ける
+  select count(*) into n from public.v_ebook_documents
+   where transaction_date between '2026-08-01' and '2026-08-02';
+  perform pg_temp.assert(n = 2, format('取引年月日で検索できる（実際: %s件）', n));
+
+  -- 取引金額で引ける
+  select count(*) into n from public.v_ebook_documents
+   where amount between 14000 and 23000;
+  perform pg_temp.assert(n = 2, format('取引金額で検索できる（実際: %s件）', n));
+
+  -- 取引先で引ける
+  select count(*) into n from public.v_ebook_documents
+   where partner_name = 'A社の取引先';
+  perform pg_temp.assert(n = 1, format('取引先で検索できる（実際: %s件）', n));
+
+  -- 3 項目の組み合わせ検索
+  select count(*) into n from public.v_ebook_documents
+   where transaction_date between '2026-08-01' and '2026-08-31'
+     and amount = 14280
+     and partner_name is null;
+  perform pg_temp.assert(n = 1, format('3 項目を組み合わせて検索できる（実際: %s件）', n));
+
+  select count(*) into n from public.v_ebook_documents
+   where organization_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  perform pg_temp.assert(n = 0, '検索ビューでも他組織の文書は見えない');
+
+  select count(*) into n from public.v_ebook_documents;
+  perform pg_temp.assert(n = 4, format('A社の文書（経費3 + 送信済み請求書1）が引ける（実際: %s件）', n));
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 10. 未精算額の集計（要件 5-6）
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  amount bigint;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112'); -- admin
+
+  select unsettled_amount into amount
+    from public.v_unsettled_by_member
+   where member_id = 'a0000000-0000-4000-8000-000000000003';
+
+  -- 経費 2 件は精算済みステータスへ更新していないため、まだ未精算として集計される。
+  -- （精算処理は Server Action がステータス更新まで 1 トランザクションで行う）
+  perform pg_temp.assert(amount = 36280, format('社員別の未精算額が集計される（実際: %s）', amount));
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+\echo ''
+\echo '================================================'
+\echo ' すべての RLS / 不変性チェックに合格しました'
+\echo '================================================'

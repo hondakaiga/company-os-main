@@ -1,0 +1,228 @@
+# 新規顧客の環境構築手順
+
+**この手順にコード修正は一切含まれません。** 含める必要が生じた場合は設計に問題があります。
+その場合は手順を回避せず、元本の設計を直してください（要件 15）。
+
+所要時間の目安: 半日（DNS の反映待ちを除く）
+
+---
+
+## 事前に用意するもの
+
+| # | 項目 | 誰が |
+|---|---|---|
+| 1 | GitHub アカウント（組織推奨） | 顧客 |
+| 2 | Vercel アカウント（**Pro プラン**） | 顧客 |
+| 3 | Supabase アカウント（**Pro プラン**） | 顧客 |
+| 4 | Google Workspace の管理者権限 | 顧客 |
+| 5 | 送信に使うドメインの DNS 設定権限 | 顧客 |
+| 6 | Resend アカウント | 顧客 |
+| 7 | OpenAI または Anthropic の API キー | 顧客 |
+
+> **Pro プランが必須な理由**: Vercel Cron の分単位実行（予約送信）と
+> `maxDuration = 60`（PDF 生成・AI 読取）に必要です。無料プランでは予約送信が機能しません。
+
+---
+
+## 1. リポジトリを用意する
+
+元本リポジトリの GitHub Template から、**顧客の GitHub organization に**新しいリポジトリを作成します。
+
+```
+元本リポジトリ → [Use this template] → 顧客の org に作成
+```
+
+- **fork ではなく template を使ってください。** fork は上流との履歴リンクが残り、
+  意図しない同期経路になります。
+- 作成後、`VERSION` の値を控えてください。この顧客がどの世代から始まったかの記録になります。
+- 以後、このリポジトリは顧客が管理します。開発元は権限を持ちません。
+
+---
+
+## 2. Supabase プロジェクトを作る
+
+1. **顧客名義**で Supabase プロジェクトを作成（リージョン: `Northeast Asia (Tokyo)`）
+2. Settings → Database から接続文字列を控える
+3. Settings → API から以下を控える
+   - `Project URL`
+   - `anon public` キー
+   - `service_role` キー（**取り扱い注意**）
+
+---
+
+## 3. マイグレーションを適用する
+
+```bash
+git clone <顧客のリポジトリ>
+cd company-os
+npm install
+
+export DATABASE_URL="<Supabase の接続文字列>"
+
+for f in supabase/migrations/*.sql; do
+  echo "applying $f"
+  psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f "$f"
+done
+
+# RLS の設定漏れがないことを確認する
+npm run check:rls
+```
+
+`check:rls` が合格しない状態で先に進まないでください。
+
+---
+
+## 4. Vercel プロジェクトを作る
+
+1. **顧客名義**で Vercel プロジェクトを作成
+2. 手順 1 で作った GitHub リポジトリを連携
+3. Framework Preset: Next.js（自動検出されます）
+4. まだデプロイしない（環境変数の設定が先）
+
+---
+
+## 5. 環境変数を設定する
+
+`.env.example` の全項目を Vercel の Environment Variables に設定します。
+
+| 変数 | 値 |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | 手順 2 の Project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 手順 2 の anon キー |
+| `SUPABASE_SERVICE_ROLE_KEY` | 手順 2 の service_role キー |
+| `NEXT_PUBLIC_APP_URL` | 本番の公開 URL |
+| `CRON_SECRET` | ランダムな 32 文字以上（`openssl rand -base64 32`） |
+| `RESEND_API_KEY` | 手順 7 で取得 |
+| `RESEND_WEBHOOK_SECRET` | 手順 7 で取得 |
+| `MAIL_SAFE_MODE` | 本番は `false`、それ以外は `true` |
+| `AI_PROVIDER` | `openai` または `anthropic` |
+| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | 使用するほうだけ |
+| `GOOGLE_OAUTH_CLIENT_ID` / `_SECRET` | 手順 6 で取得 |
+| `ENCRYPTION_KEY` | `openssl rand -base64 32` |
+
+> **Preview 環境では必ず `MAIL_SAFE_MODE=true`** にしてください。
+> 本番以外から顧客の取引先へ請求書が飛ぶ事故を防ぎます。
+
+---
+
+## 6. Google Cloud を設定する
+
+### 6-1. ログイン用の OAuth クライアント
+
+1. Google Cloud Console で**顧客名義**のプロジェクトを作成
+2. APIs & Services → OAuth consent screen
+   - User Type: 社内利用のみなら `Internal`、社外も使うなら `External`
+   - スコープは `openid` / `email` / `profile` **のみ**（これ以外を追加すると審査対象になります）
+3. Credentials → Create Credentials → OAuth client ID
+   - Application type: Web application
+   - Authorized redirect URI: `https://<Supabase の Project URL>/auth/v1/callback`
+4. Client ID と Client Secret を控える
+5. Supabase の Authentication → Providers → Google に貼り付けて有効化
+
+### 6-2. Drive / Sheets 用のサービスアカウント（連携する場合のみ）
+
+1. 同じ Google Cloud プロジェクトで、Google Drive API と Google Sheets API を有効化
+2. IAM → Service Accounts → サービスアカウントを作成
+3. 鍵を作成（JSON）してダウンロード
+4. **Google Workspace の共有ドライブ**を作成し、
+   サービスアカウントのメールアドレスを**編集者**として追加
+   - 個人の My Drive ではなく共有ドライブを使ってください
+5. 共有ドライブのフォルダ ID を控える
+
+> サービスアカウント方式なので、Google の OAuth 審査は不要です。
+> 詳細は `docs/decisions/0005-google-service-account.md` を参照。
+
+---
+
+## 7. Resend でドメイン認証する
+
+1. Resend でアカウントを作成
+2. Domains → Add Domain
+   - **顧客ドメインのサブドメイン**を推奨（例: `mail.example.co.jp`）
+   - 本体ドメインを使うと、設定ミスが通常業務メールの到達性に影響します
+3. 表示された **SPF / DKIM / DMARC** レコードを DNS に登録
+4. 認証が完了するまで待つ（DNS の反映に数分〜数時間）
+5. API Keys から API キーを作成し、`RESEND_API_KEY` に設定
+6. Webhooks を設定
+   - 配信イベント: `https://<APP_URL>/api/webhooks/resend`
+   - Inbound（受領請求書）: `invoice@<サブドメイン>` を同じエンドポイントへ
+   - 署名検証キーを `RESEND_WEBHOOK_SECRET` に設定
+
+> **DNS 登録を省略しないでください。** 未登録では請求書メールが
+> 迷惑メールに振り分けられ、取引先に届きません（要件 19-6）。
+
+---
+
+## 8. seed スクリプトで組織を作る
+
+```bash
+export DATABASE_URL="<Supabase の接続文字列>"
+
+npx tsx scripts/seed-organization.ts \
+  --slug "example" \
+  --name "株式会社サンプル" \
+  --owner-email "admin@example.co.jp"
+```
+
+これで組織と最初の owner（招待状態）が作られます。
+owner がこのメールアドレスで Google ログインすると、自動的に紐付きます。
+
+---
+
+## 9. デプロイして管理画面から設定する
+
+Vercel でデプロイし、owner でログインして以下を設定します。
+**すべて画面から設定でき、コード修正は不要です。**
+
+| 設定 | 場所 |
+|---|---|
+| 会社情報（名称・登録番号・住所・TEL・メール） | 設定 → 会社情報 |
+| 振込先（銀行・支店・種別・口座番号・名義） | 設定 → 振込先 |
+| 消費税の端数処理（`ceil` / `floor` / `round`） | 設定 → 請求書 |
+| 請求書番号の接頭辞 | 設定 → 請求書 |
+| ファイル区分（区分 → フォルダ名） | 設定 → ファイル |
+| メール設定（差出人・BCC・転送先） | 設定 → メール |
+| 月次集計メール（送信日・宛先） | 設定 → 経費 |
+| 領収書の入力期限日数 | 設定 → 経費 |
+| 勘定科目 | マスタ → 勘定科目 |
+| 支払サイト | マスタ → 支払サイト |
+| 取引先 | マスタ → 取引先 |
+| メンバーとロール | 設定 → メンバー |
+| 連携の ON/OFF（Drive / Sheets） | 設定 → 連携 |
+
+---
+
+## 10. 動作確認
+
+以下をすべて確認してから引き渡してください。
+
+| # | 確認項目 |
+|---|---|
+| 1 | 招待したメンバーが Google ログインできる |
+| 2 | **招待していない Google アカウントがログインできない** |
+| 3 | 領収書をアップロードできる（低解像度画像が拒否される） |
+| 4 | AI が領収書の内容を抽出する |
+| 5 | 経費を申請できる |
+| 6 | 管理者が承認できる |
+| 7 | 承認済み経費を社員単位で一括精算できる |
+| 8 | 未精算額が管理者・本人の両方から見える |
+| 9 | 精算履歴が追跡できる |
+| 10 | 月次集計メールが届く（手動実行で確認） |
+| 11 | Drive / Sheets 連携を OFF にしても全機能が動く |
+| 12 | 電子帳簿保存法の検索画面で 3 項目検索ができる |
+
+---
+
+## 11. 引き渡し
+
+以下を顧客に伝えてください。
+
+- リポジトリの `VERSION`（どの世代から始まったか）
+- `LICENSE` の内容（特に第 5 条: 保守は範囲外、改変すると保守対象外）
+- `docs/operations.md`（障害時の対処と設定変更の手順）
+- Dependabot が有効であること（脆弱性の PR が自動で作られる）
+- Supabase の自動バックアップを有効にすること
+
+開発元は引き渡し後、この顧客の環境に対する権限を持ちません。
+重大なセキュリティ修正を通知できるよう、**引き渡した顧客と世代の記録は
+開発元の管理下に残してください**（このリポジトリには含めないこと）。

@@ -1,0 +1,156 @@
+/**
+ * 会社ごとの設定（organization_settings）の型定義とアクセサ。
+ *
+ * 【このファイルが Company OS の中核】
+ *   会社名・登録番号・振込先・勘定科目・税率端数処理・請求書番号接頭辞・締め日など、
+ *   会社によって変わる値はすべてここに定義された key で DB に保存する。
+ *
+ *   コードのどこかに会社固有の値を書きたくなったら、まずここに key を追加する。
+ *   「if (company === 'Vertex')」のような分岐を書いてはならない（要件 0-4）。
+ *
+ * 【既定値について】
+ *   ここに書く既定値は「どの会社にも当てはまる中立な値」に限る。
+ *   特定の会社に都合の良い値を既定値にすると、実質的なハードコードになる。
+ *   例: tax_round の既定値は 'round'（一般的な四捨五入）であり、
+ *       Vertex の 'ceil' は seed スクリプトで投入する。
+ */
+
+import { z } from 'zod'
+
+/** 支払サイトのルール（詳細は modules/invoices/domain/due-date.ts）。 */
+const paymentTermRuleSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('month_end'), offset_months: z.number().int() }),
+  z.object({ type: z.literal('day_of_month'), offset_months: z.number().int(), day: z.number().int().min(1).max(31) }),
+  z.object({ type: z.literal('days_after'), days: z.number().int().min(0) }),
+])
+
+/**
+ * 設定のスキーマ。key ごとに Zod スキーマと既定値を定義する。
+ * DB に行が存在しない場合は既定値が使われる。
+ */
+export const organizationSettingsSchema = z.object({
+  // ── 会社情報（PDF・メールに印字される） ──────────────────────────
+  /** 登録番号。T + 13 桁。インボイス制度の必須項目。 */
+  invoice_registration_number: z.string().regex(/^T\d{13}$/).nullable().default(null),
+  /** 郵便番号。 */
+  postal_code: z.string().nullable().default(null),
+  /** 住所。 */
+  address: z.string().nullable().default(null),
+  /** 電話番号。 */
+  tel: z.string().nullable().default(null),
+  /** 問い合わせ先メールアドレス（請求書 PDF とメール署名に印字）。 */
+  contact_email: z.string().email().nullable().default(null),
+
+  // ── 振込先 ────────────────────────────────────────────────
+  bank_name: z.string().nullable().default(null),
+  bank_branch: z.string().nullable().default(null),
+  bank_account_type: z.enum(['ordinary', 'checking']).nullable().default(null),
+  bank_account_number: z.string().nullable().default(null),
+  bank_account_holder: z.string().nullable().default(null),
+
+  // ── 請求書 ────────────────────────────────────────────────
+  /** 請求書番号の接頭辞。例: 'Vertex' → Vertex-2026-0001 */
+  invoice_number_prefix: z.string().min(1).max(32).default('INV'),
+  /** 消費税の端数処理。会社ごとに異なる。 */
+  tax_round: z.enum(['ceil', 'floor', 'round']).default('round'),
+  /** 請求書メールの件名テンプレート。 */
+  invoice_mail_subject_template: z.string().default('【請求書】{{subject}}（{{company_name}}）'),
+  /** 請求書メールの本文テンプレート。金額・番号・期限を含めないこと。 */
+  invoice_mail_body_template: z.string().default(''),
+
+  // ── ファイル保存 ──────────────────────────────────────────
+  /** 取引先の区分 → 保存フォルダ名。3 つ以上に増やせる。 */
+  file_categories: z.record(z.string(), z.string()).default({}),
+
+  // ── メール ────────────────────────────────────────────────
+  mail_from_address: z.string().email().nullable().default(null),
+  mail_from_name: z.string().nullable().default(null),
+  /** 控えの BCC 先。複数可。 */
+  mail_bcc: z.array(z.string().email()).default([]),
+  /** 受領請求書の転送先アドレス。 */
+  inbound_address: z.string().email().nullable().default(null),
+
+  // ── 経費・精算 ────────────────────────────────────────────
+  /** 月次集計メールの送信日（1-28）。既定は毎月 1 日。 */
+  monthly_report_day: z.number().int().min(1).max(28).default(1),
+  /** 月次集計メールの宛先。 */
+  monthly_report_recipients: z.array(z.string().email()).default([]),
+  /**
+   * 使用日から申請までの上限日数。
+   * 電子帳簿保存法のスキャナ保存における「入力期間の制限」に対応する。
+   * 超過した申請は警告表示する（ブロックはしない）。
+   */
+  receipt_input_limit_days: z.number().int().min(1).default(37),
+  /** 自己承認を許可するか。既定は禁止。 */
+  allow_self_approval: z.boolean().default(false),
+
+  // ── 認証 ──────────────────────────────────────────────────
+  /** 許可するメールドメイン。空配列なら制限しない（メンバー登録は別途必要）。 */
+  allowed_email_domains: z.array(z.string()).default([]),
+  google_login_enabled: z.boolean().default(true),
+  google_workspace_connected: z.boolean().default(false),
+
+  // ── 表示 ──────────────────────────────────────────────────
+  /** 業務日付の基準タイムゾーン。締め日・月次集計の計算に使う。 */
+  timezone: z.string().default('Asia/Tokyo'),
+})
+
+export type OrganizationSettings = z.infer<typeof organizationSettingsSchema>
+export type OrganizationSettingKey = keyof OrganizationSettings
+
+/** DB の (key, value) 行。 */
+export interface OrganizationSettingRow {
+  key: string
+  value: unknown
+}
+
+/**
+ * DB の key-value 行を型付きの設定オブジェクトへ変換する。
+ *
+ * 未知の key は無視する（新しいバージョンで追加された設定が
+ * 古いコードを壊さないようにするため）。
+ * 値が不正な場合は既定値へフォールバックし、warnings に記録する。
+ */
+export function parseOrganizationSettings(rows: readonly OrganizationSettingRow[]): {
+  settings: OrganizationSettings
+  warnings: string[]
+} {
+  const raw: Record<string, unknown> = {}
+  for (const row of rows) raw[row.key] = row.value
+
+  const parsed = organizationSettingsSchema.safeParse(raw)
+  if (parsed.success) return { settings: parsed.data, warnings: [] }
+
+  // 不正な key を落として再パースする（1 つの壊れた設定で全体が落ちないように）
+  const warnings: string[] = []
+  const cleaned: Record<string, unknown> = { ...raw }
+
+  for (const issue of parsed.error.issues) {
+    const key = String(issue.path[0])
+    if (key in cleaned) {
+      warnings.push(`organization_settings.${key} が不正なため既定値を使用します: ${issue.message}`)
+      delete cleaned[key]
+    }
+  }
+
+  const fallback = organizationSettingsSchema.safeParse(cleaned)
+  if (!fallback.success) {
+    // ここには到達しないはずだが、到達した場合は完全な既定値で復旧する
+    warnings.push('organization_settings の解釈に失敗したため、すべて既定値を使用します。')
+    return { settings: organizationSettingsSchema.parse({}), warnings }
+  }
+
+  return { settings: fallback.data, warnings }
+}
+
+/** 型付きの設定オブジェクトを DB 保存用の行へ変換する。 */
+export function toSettingRows(settings: Partial<OrganizationSettings>): OrganizationSettingRow[] {
+  return Object.entries(settings).map(([key, value]) => ({ key, value }))
+}
+
+/** 設定を空（＝すべて既定値）で作る。テストと seed で使う。 */
+export function defaultOrganizationSettings(): OrganizationSettings {
+  return organizationSettingsSchema.parse({})
+}
+
+export { paymentTermRuleSchema }

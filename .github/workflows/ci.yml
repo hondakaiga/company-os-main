@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 型・Lint・単体テスト
+  # ---------------------------------------------------------------------------
+  static:
+    name: 型チェック / Lint / 単体テスト
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: 型チェック
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: 単体テスト
+        run: npm run test
+
+      - name: ビルド確認
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: dummy-anon-key-for-build-only
+
+  # ---------------------------------------------------------------------------
+  # DB: migration の適用と RLS の検証
+  #
+  # 【この job が落ちたらマージしない】
+  #   RLS の設定漏れは 1 件でも他組織へのデータ漏洩になる（要件 19-1）。
+  # ---------------------------------------------------------------------------
+  database:
+    name: マイグレーション / RLS 検証
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: companyos_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: companyos_test
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/companyos_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: psql をインストール
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Supabase 互換スタブを適用
+        run: psql -v ON_ERROR_STOP=1 -q -f supabase/test-harness/000_supabase_stub.sql
+
+      - name: マイグレーションを適用
+        run: |
+          for f in supabase/migrations/*.sql; do
+            echo "applying $f"
+            psql -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+
+      - name: RLS の設定漏れを検出
+        run: npm run check:rls
+
+      - name: 検証データを投入
+        run: psql -v ON_ERROR_STOP=1 -q -f supabase/test-harness/010_seed_two_orgs.sql
+
+      - name: 組織分離と不変性を検証
+        run: psql -v ON_ERROR_STOP=1 -f supabase/test-harness/020_assert_rls.sql
+
+  # ---------------------------------------------------------------------------
+  # 秘密情報のコミット検出（要件 19-10）
+  # ---------------------------------------------------------------------------
+  secrets:
+    name: 秘密情報スキャン
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

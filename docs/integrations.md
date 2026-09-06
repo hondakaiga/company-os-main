@@ -1,0 +1,276 @@
+# 外部連携仕様
+
+Google / Resend / AI プロバイダとの連携方針です。
+
+**すべての連携は会社ごとに ON/OFF でき、全部 OFF でも Company OS は完全に動作します**（要件 8-4）。
+設定は `integrations` テーブルが持ちます。
+
+---
+
+## 1. 基本思想
+
+```
+Supabase = システムの正本データ（Single Source of Truth）
+Google   = 認証・ファイル保管・閲覧のための「外付け」
+```
+
+**Google を正本 DB にしません。** Google が落ちても、連携を OFF にしても業務は続きます。
+
+---
+
+## 2. Google ログイン
+
+| 項目 | 内容 |
+|---|---|
+| 方式 | Supabase Auth の Google Provider |
+| スコープ | `openid` / `email` / `profile` **のみ** |
+| 審査 | **不要**（基本スコープのため） |
+
+ログイン用の OAuth クライアントと、Drive / Sheets 用のサービスアカウントは
+**完全に分離**します。混ぜると Google の審査対象になります（要件 19-9）。
+
+### LINE 経由でのログイン
+
+Google は WebView 内での OAuth をブロックします（`403: disallowed_useragent`）。
+LINE の内蔵ブラウザは WebView なので、リッチメニューの URL には
+`?openExternalBrowser=1` を付けて外部ブラウザで開かせます。
+
+詳細は `docs/decisions/0003-line-external-browser.md`。
+
+---
+
+## 3. Google Drive
+
+### 3-1. 認証方式
+
+**サービスアカウント方式**を採用します。
+
+| 案 | 評価 |
+|---|---|
+| ユーザー OAuth（会社共有アカウント） | 不採用。`drive` スコープは審査対象になり得る。パスワード変更や 2 段階認証の設定変更で refresh token が失効し、気づかないうちに保存が止まる |
+| **サービスアカウント** | 採用。審査不要。トークンが失効しない。権限を共有ドライブ内に限定できる |
+
+詳細は `docs/decisions/0005-google-service-account.md`。
+
+### 3-2. 保存先
+
+- **個人 My Drive ではなく共有ドライブ**を使う
+- 顧客の Workspace 管理者が、共有ドライブにサービスアカウントを**編集者**として追加する
+- `integrations.config.drive_root_folder_id` にルートフォルダ ID を持つ
+
+### 3-3. Supabase 側に必ず保持する情報
+
+```
+files.id / organization_id / provider
+files.google_drive_file_id / uploaded_by / uploaded_at / sha256
+```
+
+Drive 側でフォルダを移動されても `google_drive_file_id` で追跡できるため、
+**フォルダ構造に依存しません**（要件 8-2）。
+
+### 3-4. 保存パス
+
+```
+{区分フォルダ} / {取引先名} / {YYYYMMDD}_{請求概要}.pdf
+例: 01_発行_売上 / 株式会社サンプル / 20260827_8月分業務委託.pdf
+```
+
+- **区分は取引先マスタの `category` から自動決定**する。入力者に選ばせない（要件 6-7）
+- 区分 → フォルダ名の対応は `organization_settings.file_categories`。3 つ以上に増やせる
+- ファイル名に使えない文字は除去、長すぎる場合は切り詰め
+- **同名衝突時は請求書番号を付与**して回避
+
+実装は `src/modules/files/domain/file-naming.ts`（純粋関数・テスト済み）。
+
+### 3-5. OFF の場合
+
+`integrations.google_drive.is_enabled = false` のとき、Supabase Storage に保存します。
+アプリのコードは `FileStorageProvider` インターフェース越しに呼ぶため、切り替えを意識しません。
+
+```ts
+interface FileStorageProvider {
+  put(input: PutInput): Promise<StoredFile>
+  getSignedUrl(file: StoredFile, ttlSec: number): Promise<string>
+  // delete は定義しない（電子帳簿保存法。物理削除を作らせない）
+}
+```
+
+---
+
+## 4. Google Sheets
+
+```
+Supabase ──(上書き)──> Sheets     ※逆方向は行わない
+```
+
+| 項目 | 内容 |
+|---|---|
+| 用途 | 経理向けの一覧・集計・確認・エクスポート **のみ** |
+| 方向 | **一方向**（Supabase → Sheets） |
+| 方式 | 対象シートをクリアして全件書き直す |
+| 設定 | `integrations.google_sheets.config.sheet_id` と `is_enabled` |
+
+Sheets 側でセルを消されても列を動かされても、次回同期で正しい状態に戻り、
+**正本データには一切影響しません**（要件 8-3）。
+
+---
+
+## 5. Resend（メール）
+
+### 5-1. ドメイン
+
+| 項目 | 内容 |
+|---|---|
+| 送信ドメイン | **顧客ドメインのサブドメイン**（例: `mail.example.co.jp`） |
+| DNS | **SPF / DKIM / DMARC を必ず登録**。未登録では迷惑メール判定される |
+| 受信 | `invoice@{サブドメイン}` |
+
+サブドメインを使うのは、SPF / DMARC の設定ミスが
+**顧客の通常業務メールの到達性に影響しないようにする**ためです。
+
+### 5-2. 会社ごとの設定
+
+| 設定 key | 内容 |
+|---|---|
+| `mail_from_address` | 差出人アドレス |
+| `mail_from_name` | 差出人表示名 |
+| `mail_bcc` | 控えの BCC 先（複数可） |
+| `inbound_address` | 受領請求書の転送先 |
+| `invoice_mail_subject_template` | 件名テンプレート |
+| `invoice_mail_body_template` | 本文テンプレート |
+
+### 5-3. 請求書メールの本文
+
+**本文に金額・請求書番号・支払期限を記載しません。** コンプライアンス上の判断であり、
+詳細は添付 PDF に記載します（要件 7-3）。
+
+件名には請求概要を含めます。取引先が複数の請求書を区別できるようにするためです。
+
+```
+件名: 【請求書】{件名}（{自社名}）
+```
+
+### 5-4. 送信の記録
+
+| テーブル | 内容 |
+|---|---|
+| `email_messages` | 宛先・件名・本文・ステータス・エラー・送信日時 |
+| `email_events` | Resend Webhook 経由の `delivered` / `bounced` / `complained` |
+
+バウンスが発生したら管理画面に警告を出します。
+**送ったのに届いていない状態を検知できること**が目的です。
+
+### 5-5. 二重送信の防止
+
+```
+① UPDATE invoices SET status='sending'
+     WHERE id=$1 AND status='approved'    ← 更新行数が 0 なら即中断
+② PDF 生成（未生成の場合のみ）
+③ Resend API 送信（idempotency key = invoice_id + attempt）
+④ email_messages / audit_logs に記録
+⑤ UPDATE invoices SET status='sent', sent_at=now()
+```
+
+**①の「更新行数が 0 なら中断」が排他制御の本体**です。
+2 人が同時にボタンを押しても、行ロックにより片方しか遷移に成功しません。
+UI の二度押し防止だけでは不十分です。
+
+### 5-6. 予約送信
+
+```sql
+select * from invoices
+ where status = 'scheduled'
+   and approved_at is not null      -- ★承認されていないものは絶対に拾わない
+   and scheduled_at <= now();
+```
+
+`approved_at is not null` が要件 6-1 絶対要件 2 の実装です。
+承認されていない予約は、時刻が来ても永久に送信されません。
+
+### 5-7. セーフモード
+
+`MAIL_SAFE_MODE=true` のとき、宛先を `MAIL_SAFE_ADDRESS` に強制的に差し替えます。
+**開発・ステージング・Preview 環境では必ず有効**にしてください。
+
+### 5-8. 受領請求書（Inbound）
+
+```
+取引先 → 顧客のメールアドレス
+   ↓ 顧客が転送設定
+invoice@{サブドメイン}
+   ↓ Resend Inbound Webhook（★署名検証必須）
+Company OS
+   ↓
+PDF 添付を抽出 → files へ保存
+   ↓
+AI で読取（発行元・請求書番号・金額・支払期日）
+   ↓
+received_invoices（status = 'unconfirmed'）
+```
+
+- **Webhook の署名検証は必須。** 検証しないと誰でも偽の請求書を投入できます
+- **AI の抽出結果を自動で支払済にしません**（要件 6-8）。必ず人が確認します
+- 添付がない・PDF でないメールも `raw_email` として記録し、「要確認」として一覧に出します
+- Gmail API は使いません。制限付きスコープの審査が必要で SaaS 提供に不向きなためです
+
+---
+
+## 6. AI（領収書読取）
+
+### 6-1. 位置づけ
+
+**AI に最終的な会計判断をさせません。** 補助機能として使います。
+
+```
+領収書画像 → Vision AI → JSON → フォームへ自動入力 → 人間が確認・修正 → 申請
+```
+
+### 6-2. 出力形式
+
+```json
+{
+  "date": "2026-09-05",
+  "merchant": "JR東海",
+  "amount": 14280,
+  "tax_rate": 10,
+  "category_hint": "旅費交通費",
+  "confidence": 0.97
+}
+```
+
+`confidence` が `AI_CONFIDENCE_THRESHOLD` 未満の場合、UI で**要確認である旨を明示**します。
+
+### 6-3. 抽象化
+
+```
+src/modules/ai/
+  ├ provider.ts         インターフェース定義
+  ├ openai.ts
+  ├ anthropic.ts
+  └ receipt-extract.ts  ユースケース
+```
+
+プロバイダ固有の実装を UI 層に漏らしません。
+**API キーはサーバーサイドのみで扱い、クライアントに露出させません。**
+
+### 6-4. 誤読への備え
+
+`ai_reviews` テーブルに **AI の抽出値（`extracted`）と人が確定した値（`accepted`）の両方**を保存します。
+これにより、後から誤読率を実データで測定できます。
+
+金額の誤りは精算金額に直結するため、金額欄は AI が埋めても必ず人にフォーカスさせます。
+
+---
+
+## 7. 連携の ON/OFF
+
+`integrations` テーブルで会社ごとに制御します。
+
+| provider | OFF のときの挙動 |
+|---|---|
+| `google_drive` | Supabase Storage に保存する |
+| `google_sheets` | 同期しない（機能は使える） |
+| `slack` | 通知しない（将来） |
+
+Google をすべて OFF にしても、ログイン以外の全機能が動作します。
+ログインも `google_login_enabled` で制御でき、将来は他の認証方式を追加できる構造です。

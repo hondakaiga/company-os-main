@@ -1,0 +1,21 @@
+# 脆弱性を自動検知し、修正 PR を自動作成する（要件 14-1）
+# 顧客が自力で運用できるようにするための仕組み。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # パッチ・マイナーはまとめて 1 PR にする（PR の洪水を防ぐ）
+      minor-and-patch:
+        update-types: [minor, patch]
+    labels: [dependencies]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    labels: [dependencies]

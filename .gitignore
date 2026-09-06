@@ -1,0 +1,37 @@
+# 依存
+node_modules/
+.pnp
+.pnp.js
+
+# ビルド成果物
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# 環境変数（秘密情報）
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Vercel / Supabase
+.vercel
+.supabase/
+supabase/.temp/
+
+# テスト
+coverage/
+
+# OS / エディタ
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# ログ
+*.log
+npm-debug.log*
