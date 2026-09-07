@@ -541,6 +541,112 @@ begin
 end
 $$;
 
+
+-- -----------------------------------------------------------------------------
+-- 12. 経費申請の制約（要件 5-3）
+--
+--   画面側でも同じ判定をしているが、DB でも拒否できることを確認する。
+--   画面のバグや API の直叩きで不整合なデータが入らないようにするため。
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  blocked boolean := false;
+begin
+  -- 「その他」の立替者は個人立替にできない（振込先を特定できないため）
+  begin
+    insert into public.expenses
+      (organization_id, payer_name_other, used_on, category_id, amount, tax_rate_type,
+       payment_method, description, has_receipt, status)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '取引先の田中さん', '2026-08-10',
+            'a1000000-0000-4000-8000-000000000001', 3000, 'rate_10',
+            'personal_advance', 'その他立替の個人立替', true, 'draft');
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '「その他」の立替者を個人立替にできない');
+
+  -- 「その他」の立替者でも法人カードなら記帳できる
+  insert into public.expenses
+    (organization_id, payer_name_other, used_on, category_id, amount, tax_rate_type,
+     payment_method, description, has_receipt, status)
+  values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '取引先の田中さん', '2026-08-10',
+          'a1000000-0000-4000-8000-000000000001', 3000, 'rate_10',
+          'corporate_card', 'その他立替の法人カード', true, 'draft');
+  perform pg_temp.assert(true, '「その他」の立替者でも法人カードなら記帳できる');
+
+  -- 立替者を両方指定できない
+  blocked := false;
+  begin
+    insert into public.expenses
+      (organization_id, payer_member_id, payer_name_other, used_on, category_id, amount,
+       tax_rate_type, payment_method, description, has_receipt, status)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            'a0000000-0000-4000-8000-000000000003', '山田', '2026-08-10',
+            'a1000000-0000-4000-8000-000000000001', 3000, 'rate_10',
+            'corporate_card', '両方指定', true, 'draft');
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '立替者をメンバーと「その他」の両方に指定できない');
+
+  -- 立替者を指定しないこともできない
+  blocked := false;
+  begin
+    insert into public.expenses
+      (organization_id, used_on, category_id, amount, tax_rate_type,
+       payment_method, description, has_receipt, status)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-08-10',
+            'a1000000-0000-4000-8000-000000000001', 3000, 'rate_10',
+            'corporate_card', '立替者なし', true, 'draft');
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '立替者を指定しない経費は作れない');
+
+  -- 金額は正の数のみ
+  blocked := false;
+  begin
+    insert into public.expenses
+      (organization_id, payer_member_id, used_on, category_id, amount, tax_rate_type,
+       payment_method, description, has_receipt, status)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            'a0000000-0000-4000-8000-000000000003', '2026-08-10',
+            'a1000000-0000-4000-8000-000000000001', 0, 'rate_10',
+            'personal_advance', '金額ゼロ', true, 'draft');
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '金額 0 円の経費は作れない');
+
+  -- 税率「不明」と勘定科目「わからない」は受け入れる（入力者を止めない）
+  insert into public.expenses
+    (organization_id, payer_member_id, used_on, category_id, amount, tax_rate_type,
+     payment_method, description, has_receipt, status)
+  values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          'a0000000-0000-4000-8000-000000000003', '2026-08-10',
+          'a1000000-0000-4000-8000-000000000002', 3000, 'unknown',
+          'personal_advance', '税率も科目も不明', false, 'submitted');
+  perform pg_temp.assert(true, '税率「不明」・科目「わからない」・領収書なしでも申請できる');
+
+  -- 精算済みでないのに settlement_id を持てない
+  blocked := false;
+  begin
+    insert into public.expenses
+      (organization_id, payer_member_id, used_on, category_id, amount, tax_rate_type,
+       payment_method, description, has_receipt, status, settlement_id)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            'a0000000-0000-4000-8000-000000000003', '2026-08-10',
+            'a1000000-0000-4000-8000-000000000001', 3000, 'rate_10',
+            'personal_advance', '不整合', true, 'draft',
+            'a4000000-0000-4000-8000-000000000001');
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '精算済みでない経費が精算レコードを参照できない');
+end
+$$;
+
 \echo ''
 \echo '================================================'
 \echo ' すべての RLS / 不変性チェックに合格しました'

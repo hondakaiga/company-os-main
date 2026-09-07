@@ -1,0 +1,274 @@
+'use server'
+
+/**
+ * 経費の申請（Server Action）。
+ *
+ * 【領収書を先に預かる理由】
+ *   フォームの検証で弾かれるたびに、撮影した画像を選び直すのは苦痛。
+ *   領収書は独立したアクションで先に保存し、フォームは file_id だけを持つ。
+ *   ステップ 7 の AI 読取も、この「先に預かった画像」に対して行う。
+ */
+
+import { revalidatePath } from 'next/cache'
+
+import { recordAudit } from '@/modules/audit/record'
+import { requireCapability, requireMember } from '@/modules/auth/context'
+import {
+  checkInputPeriod,
+  describeInputPeriod,
+  DEFAULT_PAPER_SIZE,
+  isPaperSizeKey,
+} from '@/modules/files/domain/image-requirements'
+import { uploadFile } from '@/modules/files/upload'
+import { failure, success, type ActionResult } from '@/modules/shared/action-result'
+import { integer, requiredText, text } from '@/modules/shared/form-data'
+
+import {
+  isPaymentMethod,
+  isTaxRateType,
+  validateExpense,
+  type ExpenseInput,
+  type ExpenseWarning,
+} from './domain/expense'
+import { listCategories } from './categories/repository'
+import { attachReceipts, getExpense, insertExpense, updateExpense } from './repository'
+import { type UploadReceiptResult } from './upload-result'
+
+const EXPENSES_PATH = '/expenses'
+
+// ---------------------------------------------------------------------------
+// 領収書のアップロード
+// ---------------------------------------------------------------------------
+
+export async function uploadReceipt(
+  _previous: UploadReceiptResult,
+  formData: FormData,
+): Promise<UploadReceiptResult> {
+  const context = await requireMember()
+  requireCapability(context, 'expense.create')
+
+  const file = formData.get('receipt')
+  if (!(file instanceof File) || file.size === 0) {
+    return { status: 'error', message: 'ファイルを選択してください。' }
+  }
+
+  const paperSizeValue = formData.get('paper_size')
+  const paperSize = isPaperSizeKey(paperSizeValue) ? paperSizeValue : DEFAULT_PAPER_SIZE
+
+  const result = await uploadFile({
+    context,
+    file,
+    folders: ['receipts'],
+    paperSize,
+    // 紙の領収書を撮影したものとして扱い、スキャナ保存の要件を適用する。
+    // PDF は uploadFile 側で画像検査の対象外になる。
+    enforceScannerRequirements: true,
+  })
+
+  if (!result.ok) {
+    return {
+      status: 'error',
+      message: result.message,
+      ...(result.violations ? { violations: result.violations } : {}),
+    }
+  }
+
+  return {
+    status: 'success',
+    message: `${file.name} を受け付けました。`,
+    file: {
+      fileId: result.file.fileId,
+      thumbnailFileId: result.file.thumbnailFileId,
+      fileName: file.name,
+      widthPx: result.file.widthPx,
+      heightPx: result.file.heightPx,
+      effectiveDpi: result.file.effectiveDpi,
+    },
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 申請
+// ---------------------------------------------------------------------------
+
+function readExpenseForm(formData: FormData): ExpenseInput {
+  const payerKind = requiredText(formData, 'payer_kind')
+  const isOther = payerKind === 'other'
+
+  const taxRateType = requiredText(formData, 'tax_rate_type')
+  const paymentMethod = requiredText(formData, 'payment_method')
+
+  return {
+    payerMemberId: isOther ? null : text(formData, 'payer_member_id'),
+    payerNameOther: isOther ? text(formData, 'payer_name_other') : null,
+    usedOn: text(formData, 'used_on'),
+    categoryId: text(formData, 'category_id'),
+    amount: integer(formData, 'amount'),
+    taxRateType: isTaxRateType(taxRateType) ? taxRateType : null,
+    paymentMethod: isPaymentMethod(paymentMethod) ? paymentMethod : null,
+    description: requiredText(formData, 'description'),
+    partnerId: text(formData, 'partner_id'),
+    partnerNameRaw: text(formData, 'partner_name_raw'),
+    hasReceipt: requiredText(formData, 'has_receipt') === 'yes',
+    note: text(formData, 'note'),
+    receiptFileIds: formData.getAll('receipt_file_id').filter((v): v is string => typeof v === 'string'),
+  }
+}
+
+function warningsToMessage(warnings: readonly ExpenseWarning[]): string {
+  if (warnings.length === 0) return ''
+  return `\n要確認: ${warnings.map((warning) => warning.message).join(' ')}`
+}
+
+/** 今日の日付を 'YYYY-MM-DD'（JST）で返す。 */
+function todayInJst(): string {
+  const formatter = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' })
+  return formatter.format(new Date())
+}
+
+async function saveExpense(formData: FormData, submit: boolean): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'expense.create')
+
+  const input = readExpenseForm(formData)
+
+  const categories = await listCategories(context.organizationId)
+  const category = categories.find((item) => item.id === input.categoryId)
+
+  const validation = validateExpense(input, { categoryIsUnknown: category?.isUnknown ?? false })
+
+  if (!validation.ok) {
+    const fieldErrors: Record<string, string> = {}
+    for (const error of validation.errors) {
+      if (!(error.field in fieldErrors)) fieldErrors[error.field] = error.message
+    }
+    return failure('入力内容を確認してください。', fieldErrors)
+  }
+
+  if (category === undefined || !category.isActive) {
+    return failure('選択した勘定科目が使えません。一覧から選び直してください。', {
+      categoryId: '有効な勘定科目を選択してください。',
+    })
+  }
+
+  const today = todayInJst()
+
+  // 使用日が空欄なら申請日を使う（要件 5-3）
+  const usedOn = input.usedOn ?? today
+
+  const expenseId = await insertExpense({
+    organizationId: context.organizationId,
+    createdBy: context.userId,
+    payerMemberId: input.payerMemberId,
+    payerNameOther: input.payerNameOther,
+    usedOn,
+    categoryId: category.id,
+    // validateExpense を通過しているため null ではない
+    amount: input.amount!,
+    taxRateType: input.taxRateType!,
+    paymentMethod: input.paymentMethod!,
+    description: input.description.trim(),
+    partnerId: input.partnerId,
+    partnerNameRaw: input.partnerNameRaw,
+    hasReceipt: input.hasReceipt,
+    note: input.note,
+    status: submit ? 'submitted' : 'draft',
+    submittedAt: submit ? new Date().toISOString() : null,
+  })
+
+  await attachReceipts(
+    context.organizationId,
+    context.userId,
+    expenseId,
+    input.receiptFileIds.map((fileId) => ({ fileId, thumbnailFileId: null })),
+  )
+
+  // 入力期間の超過を警告に加える（電子帳簿保存法・スキャナ保存）
+  const [year, month, day] = today.split('-').map(Number)
+  const [usedYear, usedMonth, usedDay] = usedOn.split('-').map(Number)
+
+  const period = checkInputPeriod(
+    { year: usedYear!, month: usedMonth!, day: usedDay! },
+    { year: year!, month: month!, day: day! },
+    context.settings.receipt_input_limit_days,
+  )
+
+  const periodWarning = describeInputPeriod(period)
+
+  if (submit) {
+    await recordAudit(context, {
+      action: 'expense.submitted',
+      targetType: 'expense',
+      targetId: expenseId,
+      after: {
+        amount: input.amount,
+        categoryId: category.id,
+        paymentMethod: input.paymentMethod,
+        usedOn,
+      },
+    })
+  }
+
+  revalidatePath(EXPENSES_PATH)
+
+  const base = submit
+    ? `経費を申請しました（${input.amount!.toLocaleString()} 円）。承認をお待ちください。`
+    : '下書きとして保存しました。'
+
+  return success(base + warningsToMessage(validation.warnings) + (periodWarning ? `\n${periodWarning}` : ''))
+}
+
+export async function submitExpense(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  return saveExpense(formData, true)
+}
+
+export async function saveExpenseDraft(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  return saveExpense(formData, false)
+}
+
+/**
+ * 下書き・差戻しの経費を申請する。
+ *
+ * 内容の編集は新規作成と同じフォームで行うため、
+ * ここではステータス遷移だけを扱う。
+ */
+export async function submitExistingExpense(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'expense.create')
+
+  const expenseId = requiredText(formData, 'expense_id')
+  const expense = await getExpense(context.organizationId, expenseId)
+
+  if (expense === null) return failure('対象の経費が見つかりません。')
+
+  if (expense.status !== 'draft' && expense.status !== 'returned') {
+    return failure('この経費は申請できる状態ではありません。')
+  }
+
+  await updateExpense(context.organizationId, expenseId, context.userId, {
+    status: 'submitted',
+    submittedAt: new Date().toISOString(),
+  })
+
+  await recordAudit(context, {
+    action: 'expense.submitted',
+    targetType: 'expense',
+    targetId: expenseId,
+    before: { status: expense.status },
+    after: { status: 'submitted' },
+  })
+
+  revalidatePath(EXPENSES_PATH)
+  revalidatePath(`${EXPENSES_PATH}/${expenseId}`)
+
+  return success('経費を申請しました。承認をお待ちください。')
+}
