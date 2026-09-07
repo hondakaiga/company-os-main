@@ -328,3 +328,15 @@ input[type='file'] {
   color: var(--warning);
   font-size: 0.78rem;
 }
+
+/* 却下など、取り返しのつかない操作のボタン */
+.button.danger {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.figure-inline {
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}

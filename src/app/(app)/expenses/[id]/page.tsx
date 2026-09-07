@@ -1,8 +1,12 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
+import { DecisionForm } from '@/app/(app)/approvals/decision-form'
 import { Form } from '@/components/form'
+import { listApprovals } from '@/modules/approvals/repository'
+import { APPROVAL_ACTION_LABELS } from '@/modules/approvals/domain/decision'
 import { requireMember } from '@/modules/auth/context'
+import { can } from '@/modules/auth/domain/roles'
 import { submitExistingExpense } from '@/modules/expenses/actions'
 import { listCategories } from '@/modules/expenses/categories/repository'
 import {
@@ -33,11 +37,12 @@ export default async function ExpenseDetailPage({
   const expense = await getExpense(context.organizationId, id)
   if (expense === null) notFound()
 
-  const [receipts, categories, members, partners] = await Promise.all([
+  const [receipts, categories, members, partners, approvals] = await Promise.all([
     listReceipts(context.organizationId, id),
     listCategories(context.organizationId),
     listMembers(context.organizationId),
     listPartners(context.organizationId),
+    listApprovals(context.organizationId, id),
   ])
 
   const category = categories.find((item) => item.id === expense.categoryId)
@@ -57,6 +62,19 @@ export default async function ExpenseDetailPage({
 
   const canSubmit =
     isEditableByPayer(expense.status) && expense.payerMemberId === context.memberId
+
+  const isSelf = expense.payerMemberId === context.memberId
+
+  // 承認できるのは admin 以上、かつ承認待ちのときだけ。
+  // 自己承認の可否は最終的に DB 関数が判定するが、画面でも先に伝える。
+  const canDecide = can(context.role, 'expense.approve') && expense.status === 'submitted'
+
+  const payerName =
+    payer?.displayName ?? payer?.invitedEmail ?? expense.payerNameOther ?? '不明'
+
+  const memberName = new Map(
+    members.map((member) => [member.id, member.displayName ?? member.invitedEmail]),
+  )
 
   const warnings: string[] = []
   if (expense.taxRateType === 'unknown') warnings.push('税率が「不明」です。')
@@ -162,6 +180,60 @@ export default async function ExpenseDetailPage({
           閲覧 URL は 10 分で失効します。個人情報を含むため、URL を共有しないでください。
         </p>
       </section>
+
+      {approvals.length > 0 && (
+        <section className="panel">
+          <h2>承認履歴</h2>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>日時</th>
+                  <th>操作</th>
+                  <th>担当</th>
+                  <th>コメント</th>
+                </tr>
+              </thead>
+              <tbody>
+                {approvals.map((approval) => (
+                  <tr key={approval.id}>
+                    <td>{approval.actedAt}</td>
+                    <td>
+                      <span className="badge">{APPROVAL_ACTION_LABELS[approval.action]}</span>
+                    </td>
+                    <td>{memberName.get(approval.approverId) ?? '—'}</td>
+                    <td style={{ whiteSpace: 'pre-wrap' }}>{approval.comment ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted">承認履歴は追記のみで、後から書き換えられません。</p>
+        </section>
+      )}
+
+      {canDecide && (
+        <section className="panel">
+          <h2>承認する</h2>
+
+          {isSelf && !context.settings.allow_self_approval ? (
+            <p className="notice">
+              自分が立て替えた経費は承認できません。他の管理者に依頼してください。
+            </p>
+          ) : (
+            <>
+              <p className="muted">
+                領収書と内容を照合してから操作してください。却下した経費は再申請できません。
+              </p>
+              <DecisionForm
+                expenseId={expense.id}
+                payerName={payerName}
+                amount={expense.amount}
+              />
+            </>
+          )}
+        </section>
+      )}
 
       {canSubmit && (
         <section className="panel">

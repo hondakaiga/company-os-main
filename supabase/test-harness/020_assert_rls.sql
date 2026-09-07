@@ -647,6 +647,234 @@ begin
 end
 $$;
 
+
+-- -----------------------------------------------------------------------------
+-- 13. 経費の承認（要件 4-3 / 5-4）
+--
+--   承認はステータス更新と履歴記録の 2 つを伴う。片方だけ成功する状態を
+--   作らないため DB 関数にまとめている。その関数の判定を検証する。
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  result jsonb;
+  target uuid := 'a6000000-0000-4000-8000-000000000001';
+  history integer;
+begin
+  -- 検証用に、A社社員の申請済み経費を作る
+  insert into public.expenses
+    (id, organization_id, payer_member_id, used_on, category_id, amount, tax_rate_type,
+     payment_method, description, has_receipt, status, submitted_at, created_by)
+  values
+    (target, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+     'a0000000-0000-4000-8000-000000000003', '2026-08-20',
+     'a1000000-0000-4000-8000-000000000001', 8800, 'rate_10',
+     'personal_advance', '承認テスト用', true, 'submitted', now(),
+     '11111111-1111-4111-8111-111111111113');
+
+  perform set_config('role', 'authenticated', true);
+
+  -- member は承認できない
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+  result := app.decide_expense(target, 'approved', null);
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'insufficient_role',
+    'memberは経費を承認できない'
+  );
+
+  -- viewer も承認できない
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111114');
+  result := app.decide_expense(target, 'approved', null);
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'insufficient_role',
+    'viewerは経費を承認できない'
+  );
+
+  -- 他組織の管理者は対象を見つけられない
+  perform auth.set_test_user('22222222-2222-4222-8222-222222222221');
+  result := app.decide_expense(target, 'approved', null);
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'not_a_member',
+    '他組織の管理者は承認できない'
+  );
+
+  -- 差戻しにはコメントが必須
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  result := app.decide_expense(target, 'returned', '   ');
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'comment_required',
+    '差戻しにはコメントが必須'
+  );
+
+  -- admin は承認できる
+  result := app.decide_expense(target, 'approved', null);
+  perform pg_temp.assert((result->>'ok')::boolean, 'adminは経費を承認できる');
+
+  perform set_config('role', 'postgres', true);
+
+  -- ステータスと承認者が記録されている
+  perform pg_temp.assert(
+    exists (
+      select 1 from public.expenses
+       where id = target and status = 'approved'
+         and approved_by = 'a0000000-0000-4000-8000-000000000002'
+         and approved_at is not null
+    ),
+    '承認によりステータスと承認者が記録される'
+  );
+
+  -- 承認履歴が 1 件だけ残っている
+  select count(*) into history
+    from public.approvals
+   where target_type = 'expense' and target_id = target;
+  perform pg_temp.assert(history = 1, format('承認履歴が記録される（実際: %s件）', history));
+
+  -- 二重承認はできない（同時実行で後から来たほうが弾かれることに相当）
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
+  result := app.decide_expense(target, 'approved', null);
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'not_pending',
+    '承認済みの経費を再度承認できない'
+  );
+
+  -- 履歴が増えていないこと
+  perform set_config('role', 'postgres', true);
+  select count(*) into history
+    from public.approvals
+   where target_type = 'expense' and target_id = target;
+  perform pg_temp.assert(history = 1, '弾かれた承認は履歴を増やさない');
+end
+$$;
+
+-- 自己承認の禁止と、会社設定による許可
+do $$
+declare
+  result jsonb;
+  target uuid := 'a6000000-0000-4000-8000-000000000002';
+begin
+  -- A社adminが自分で立て替えた経費を作る
+  insert into public.expenses
+    (id, organization_id, payer_member_id, used_on, category_id, amount, tax_rate_type,
+     payment_method, description, has_receipt, status, submitted_at, created_by)
+  values
+    (target, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+     'a0000000-0000-4000-8000-000000000002', '2026-08-21',
+     'a1000000-0000-4000-8000-000000000001', 5500, 'rate_10',
+     'personal_advance', '自己承認テスト用', true, 'submitted', now(),
+     '11111111-1111-4111-8111-111111111112');
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+
+  result := app.decide_expense(target, 'approved', null);
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'self_approval',
+    '立替者本人は自分の経費を承認できない'
+  );
+
+  -- 別の管理者なら承認できる
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
+  result := app.decide_expense(target, 'approved', null);
+  perform pg_temp.assert((result->>'ok')::boolean, '別の管理者なら承認できる');
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+do $$
+declare
+  result jsonb;
+  target uuid := 'a6000000-0000-4000-8000-000000000003';
+begin
+  -- 会社設定で自己承認を許可した場合
+  insert into public.organization_settings (organization_id, key, value)
+  values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'allow_self_approval', 'true'::jsonb)
+  on conflict (organization_id, key) do update set value = 'true'::jsonb;
+
+  insert into public.expenses
+    (id, organization_id, payer_member_id, used_on, category_id, amount, tax_rate_type,
+     payment_method, description, has_receipt, status, submitted_at, created_by)
+  values
+    (target, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+     'a0000000-0000-4000-8000-000000000002', '2026-08-22',
+     'a1000000-0000-4000-8000-000000000001', 3300, 'rate_10',
+     'personal_advance', '自己承認許可テスト用', true, 'submitted', now(),
+     '11111111-1111-4111-8111-111111111112');
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+
+  result := app.decide_expense(target, 'approved', null);
+  perform pg_temp.assert(
+    (result->>'ok')::boolean,
+    '会社設定で許可すれば自己承認できる（オーナーが1人の組織向け）'
+  );
+
+  perform set_config('role', 'postgres', true);
+
+  -- 元に戻す
+  update public.organization_settings set value = 'false'::jsonb
+   where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+     and key = 'allow_self_approval';
+end
+$$;
+
+-- 差戻しと再申請
+do $$
+declare
+  result jsonb;
+  target uuid := 'a6000000-0000-4000-8000-000000000004';
+  saved_comment text;
+begin
+  insert into public.expenses
+    (id, organization_id, payer_member_id, used_on, category_id, amount, tax_rate_type,
+     payment_method, description, has_receipt, status, submitted_at, created_by)
+  values
+    (target, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+     'a0000000-0000-4000-8000-000000000003', '2026-08-23',
+     'a1000000-0000-4000-8000-000000000001', 2200, 'rate_10',
+     'personal_advance', '差戻しテスト用', true, 'submitted', now(),
+     '11111111-1111-4111-8111-111111111113');
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+
+  result := app.decide_expense(target, 'returned', '領収書が不鮮明です。撮り直してください。');
+  perform pg_temp.assert((result->>'ok')::boolean, 'コメント付きなら差戻しできる');
+
+  perform set_config('role', 'postgres', true);
+
+  select comment into saved_comment
+    from public.approvals
+   where target_id = target and action = 'returned';
+  perform pg_temp.assert(
+    saved_comment = '領収書が不鮮明です。撮り直してください。',
+    '差戻しコメントが履歴に残る'
+  );
+
+  perform pg_temp.assert(
+    exists (select 1 from public.expenses where id = target and status = 'returned'
+            and approved_by is null),
+    '差戻しでは承認者が記録されない'
+  );
+
+  -- 却下も同様に動く
+  update public.expenses set status = 'submitted' where id = target;
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  result := app.decide_expense(target, 'rejected', '私的な支出のため');
+  perform pg_temp.assert((result->>'ok')::boolean, '却下できる');
+
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert(
+    exists (select 1 from public.expenses where id = target and status = 'rejected'),
+    '却下でステータスが変わる'
+  );
+end
+$$;
+
 \echo ''
 \echo '================================================'
 \echo ' すべての RLS / 不変性チェックに合格しました'

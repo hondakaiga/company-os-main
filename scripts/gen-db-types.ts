@@ -96,6 +96,12 @@ interface EnumRow {
   enum_value: string
 }
 
+interface FunctionRow {
+  function_name: string
+  arg_names: string[] | null
+  arg_types: string[] | null
+}
+
 async function main(): Promise<void> {
   const DATABASE_URL = process.env.DATABASE_URL
   if (!DATABASE_URL) {
@@ -140,6 +146,27 @@ async function main(): Promise<void> {
         join pg_namespace n on n.oid = t.typnamespace
        where n.nspname = 'app'
        order by t.typname, e.enumsortorder
+    `
+
+    // public スキーマの関数（Supabase の RPC から呼べるもの）
+    const functions = await sql<FunctionRow[]>`
+      select
+        p.proname as function_name,
+        p.proargnames as arg_names,
+        array(
+          select format_type(t, null)
+            from unnest(coalesce(p.proallargtypes, p.proargtypes::oid[])) as t
+        ) as arg_types
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.prokind = 'f'
+       -- 拡張機能が作った関数は除く
+       and not exists (
+         select 1 from pg_depend d
+          where d.objid = p.oid and d.deptype = 'e'
+       )
+     order by p.proname
     `
 
     if (columns.length === 0) {
@@ -221,7 +248,25 @@ async function main(): Promise<void> {
     }
     lines.push('    }')
 
-    lines.push('    Functions: Record<string, never>')
+    lines.push('    Functions: {')
+    for (const fn of functions) {
+      lines.push(`      ${fn.function_name}: {`)
+      lines.push('        Args: {')
+      const names = fn.arg_names ?? []
+      const types = fn.arg_types ?? []
+      for (const [index, name] of names.entries()) {
+        const pgType = types[index] ?? 'text'
+        const isEnum = pgType.startsWith('app.')
+        const tsArgType = isEnum
+          ? `Database['app']['Enums']['${pgType.slice('app.'.length)}']`
+          : tsType(pgType, pgType)
+        lines.push(`          ${name}?: ${tsArgType} | null`)
+      }
+      lines.push('        }')
+      lines.push('        Returns: Json')
+      lines.push('      }')
+    }
+    lines.push('    }')
     lines.push('    Enums: Record<string, never>')
     lines.push('    CompositeTypes: Record<string, never>')
     lines.push('  }')
@@ -245,6 +290,7 @@ async function main(): Promise<void> {
     console.log(`型を生成しました: ${OUTPUT}`)
     console.log(`  テーブル : ${tables.length}`)
     console.log(`  ビュー   : ${views.length}`)
+    console.log(`  関数     : ${functions.length}`)
     console.log(`  列挙型   : ${enumsByName.size}`)
   } finally {
     await sql.end({ timeout: 5 })

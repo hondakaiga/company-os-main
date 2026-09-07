@@ -14,6 +14,10 @@ export function Nav({ role }: { role: MemberRole }) {
   // 経費は viewer 以外の全員が使う（viewer は閲覧のみだが一覧は見られる）
   links.push({ href: '/expenses', label: '経費' })
 
+  if (can(role, 'expense.approve')) {
+    links.push({ href: '/approvals', label: '承認待ち' })
+  }
+
   if (can(role, 'master.manage')) {
     links.push(
       { href: '/settings/categories', label: '勘定科目' },

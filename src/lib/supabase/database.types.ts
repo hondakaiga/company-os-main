@@ -1191,7 +1191,16 @@ export interface Database {
         Relationships: []
       }
     }
-    Functions: Record<string, never>
+    Functions: {
+      decide_expense: {
+        Args: {
+          target_expense_id?: string | null
+          decision?: Database['app']['Enums']['approval_action'] | null
+          decision_comment?: string | null
+        }
+        Returns: Json
+      }
+    }
     Enums: Record<string, never>
     CompositeTypes: Record<string, never>
   }
