@@ -4,7 +4,7 @@ import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { uploadReceipt } from '@/modules/expenses/actions'
-import { UPLOAD_IDLE, type UploadedReceipt } from '@/modules/expenses/upload-result'
+import { UPLOAD_IDLE, type ReceiptDraft, type UploadedReceipt } from '@/modules/expenses/upload-result'
 import { DEFAULT_PAPER_SIZE, PAPER_SIZES } from '@/modules/files/domain/image-requirements'
 
 /**
@@ -22,12 +22,12 @@ export function ReceiptUpload({
   onUploaded,
   uploaded,
 }: {
-  onUploaded: (file: UploadedReceipt) => void
+  onUploaded: (file: UploadedReceipt, draft: ReceiptDraft | undefined) => void
   uploaded: readonly UploadedReceipt[]
 }) {
   const [state, formAction] = useActionState(async (previous: typeof UPLOAD_IDLE, formData: FormData) => {
     const result = await uploadReceipt(previous, formData)
-    if (result.status === 'success' && result.file) onUploaded(result.file)
+    if (result.status === 'success' && result.file) onUploaded(result.file, result.draft)
     return result
   }, UPLOAD_IDLE)
 

@@ -95,8 +95,9 @@ npm run check:rls
 | `RESEND_API_KEY` | 手順 7 で取得 |
 | `RESEND_WEBHOOK_SECRET` | 手順 7 で取得 |
 | `MAIL_SAFE_MODE` | 本番は `false`、それ以外は `true` |
-| `AI_PROVIDER` | `openai` または `anthropic` |
-| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | 使用するほうだけ |
+| `AI_PROVIDER` | `openai` または `anthropic`。空欄なら AI 読取は無効（手入力になる） |
+| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | 使用するほうだけ。**取得手順は `docs/ai-setup.md`** |
+| `AI_MODEL` | Vision 対応モデル名。**未設定だと AI 読取は無効** |
 | `GOOGLE_OAUTH_CLIENT_ID` / `_SECRET` | 手順 6 で取得 |
 | `ENCRYPTION_KEY` | `openssl rand -base64 32` |
 

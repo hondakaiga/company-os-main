@@ -317,3 +317,14 @@ input[type='file'] {
   color: var(--text);
   font: inherit;
 }
+
+/* AI が自動入力した項目の印 */
+.ai-badge {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--warning);
+  color: var(--warning);
+  font-size: 0.78rem;
+}

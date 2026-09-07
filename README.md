@@ -100,6 +100,7 @@ scripts/       seed・移行・RLS 検証
 | `docs/security.md` | RLS・権限・監査ログ |
 | `docs/deployment.md` | **新規顧客の環境構築手順** |
 | `docs/operations.md` | 運用・障害対応 |
+| `docs/ai-setup.md` | AI 読取のセットアップ（API キーの取得手順・費用対策） |
 | `docs/line-verification.md` | **LINE 経由ログインの実機検証手順（Phase 2 の前に必須）** |
 
 ---

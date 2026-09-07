@@ -10,7 +10,7 @@ import {
   TAX_RATE_LABELS,
   TAX_RATE_TYPES,
 } from '@/modules/expenses/domain/expense'
-import type { UploadedReceipt } from '@/modules/expenses/upload-result'
+import type { ReceiptDraft, UploadedReceipt } from '@/modules/expenses/upload-result'
 import { IDLE, type ActionResult } from '@/modules/shared/action-result'
 
 import { ReceiptUpload } from './receipt-upload'
@@ -38,6 +38,24 @@ export function ExpenseForm({
   const [paymentMethod, setPaymentMethod] = useState<string>('personal_advance')
   const [hasReceipt, setHasReceipt] = useState<'yes' | 'no'>('yes')
 
+  // AI が読み取った下書き。人間が確認して確定する（要件 9-1）。
+  const [draft, setDraft] = useState<ReceiptDraft | null>(null)
+
+  /** AI が値を入れた項目。入力欄に印を付け、確認を促す。 */
+  const [aiFilled, setAiFilled] = useState<Set<string>>(new Set())
+
+  function applyDraft(next: ReceiptDraft): void {
+    setDraft(next)
+
+    const filled = new Set<string>()
+    if (next.usedOn !== null) filled.add('used_on')
+    if (next.amount !== null) filled.add('amount')
+    if (next.taxRateType !== null) filled.add('tax_rate_type')
+    if (next.merchant !== null) filled.add('partner_name_raw')
+    if (next.categoryId !== null) filled.add('category_id')
+    setAiFilled(filled)
+  }
+
   const [state, formAction] = useActionState(
     async (previous: ActionResult, formData: FormData) => {
       const intent = formData.get('intent')
@@ -53,10 +71,30 @@ export function ExpenseForm({
 
   return (
     <>
-      <ReceiptUpload uploaded={uploaded} onUploaded={(file) => setUploaded((prev) => [...prev, file])} />
+      <ReceiptUpload
+        uploaded={uploaded}
+        onUploaded={(file, nextDraft) => {
+          setUploaded((prev) => [...prev, file])
+          if (nextDraft) applyDraft(nextDraft)
+        }}
+      />
 
       <div className="panel">
         <h2>申請内容</h2>
+
+        {draft !== null && (
+          <div className="notice" role="status">
+            <p style={{ marginTop: 0 }}>
+              <strong>領収書から自動入力しました。</strong>
+              {' '}内容を領収書と見比べて確認してください。
+            </p>
+            <ul style={{ marginBottom: 0 }}>
+              {draft.reviewMessages.map((message) => (
+                <li key={message}>{message}</li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {state.status !== 'idle' && state.message !== undefined && (
           <p
@@ -77,6 +115,9 @@ export function ExpenseForm({
         )}
 
         <form id="expense-form" action={formAction} className="stack">
+          {draft?.reviewId != null && (
+            <input type="hidden" name="ai_review_id" value={draft.reviewId} />
+          )}
           {/* 立替者 */}
           <div className="field">
             <label htmlFor="payer_kind">
@@ -150,7 +191,15 @@ export function ExpenseForm({
           {/* 使用日 */}
           <div className="field">
             <label htmlFor="used_on">使用日</label>
-            <input id="used_on" name="used_on" type="date" max={today} />
+            <input
+              key={`used_on-${draft?.usedOn ?? ''}`}
+              id="used_on"
+              name="used_on"
+              type="date"
+              max={today}
+              defaultValue={draft?.usedOn ?? ''}
+            />
+            {aiFilled.has('used_on') && <AiBadge />}
             <p className="hint">空欄の場合は申請日（{today}）を使います。</p>
           </div>
 
@@ -159,7 +208,12 @@ export function ExpenseForm({
             <label htmlFor="category_id">
               勘定科目<span className="required"> ※必須</span>
             </label>
-            <select id="category_id" name="category_id" defaultValue="">
+            <select
+              key={`category-${draft?.categoryId ?? ''}`}
+              id="category_id"
+              name="category_id"
+              defaultValue={draft?.categoryId ?? ''}
+            >
               <option value="">選択してください</option>
               {categories.map((category) => (
                 <option key={category.value} value={category.value}>
@@ -167,6 +221,7 @@ export function ExpenseForm({
                 </option>
               ))}
             </select>
+            {aiFilled.has('category_id') && <AiBadge />}
             <p className="hint">
               判断に迷う場合は「わからない」を選んでください。経理担当者が後から確認します。
             </p>
@@ -177,7 +232,21 @@ export function ExpenseForm({
             <label htmlFor="amount">
               金額（税込）<span className="required"> ※必須</span>
             </label>
-            <input id="amount" name="amount" type="text" inputMode="numeric" placeholder="14280" />
+            <input
+              key={`amount-${draft?.amount ?? ''}`}
+              id="amount"
+              name="amount"
+              type="text"
+              inputMode="numeric"
+              placeholder="14280"
+              defaultValue={draft?.amount ?? ''}
+            />
+            {aiFilled.has('amount') && (
+              <p className="hint warning">
+                AI が読み取った値です。<strong>金額は必ず領収書と照合してください。</strong>
+                誤りがそのまま精算額になります。
+              </p>
+            )}
             <p className="hint">1 円単位の整数で入力します。カンマや「円」は付けても構いません。</p>
           </div>
 
@@ -186,13 +255,19 @@ export function ExpenseForm({
             <label htmlFor="tax_rate_type">
               税率<span className="required"> ※必須</span>
             </label>
-            <select id="tax_rate_type" name="tax_rate_type" defaultValue="rate_10">
+            <select
+              key={`tax-${draft?.taxRateType ?? ''}`}
+              id="tax_rate_type"
+              name="tax_rate_type"
+              defaultValue={draft?.taxRateType ?? 'rate_10'}
+            >
               {TAX_RATE_TYPES.map((rate) => (
                 <option key={rate} value={rate}>
                   {TAX_RATE_LABELS[rate]}
                 </option>
               ))}
             </select>
+            {aiFilled.has('tax_rate_type') && <AiBadge />}
             <p className="hint">分からない場合は「不明」で構いません。申請は止まりません。</p>
           </div>
 
@@ -219,7 +294,15 @@ export function ExpenseForm({
 
           <div className="field">
             <label htmlFor="partner_name_raw">店舗名（マスタに無い場合）</label>
-            <input id="partner_name_raw" name="partner_name_raw" type="text" placeholder="JR東海" />
+            <input
+              key={`merchant-${draft?.merchant ?? ''}`}
+              id="partner_name_raw"
+              name="partner_name_raw"
+              type="text"
+              placeholder="JR東海"
+              defaultValue={draft?.merchant ?? ''}
+            />
+            {aiFilled.has('partner_name_raw') && <AiBadge />}
           </div>
 
           {/* 領収書の有無 */}
@@ -262,6 +345,11 @@ export function ExpenseForm({
       </div>
     </>
   )
+}
+
+/** AI が値を入れた項目であることを示す印。 */
+function AiBadge() {
+  return <span className="ai-badge">AI が自動入力しました。確認してください</span>
 }
 
 function SubmitButtons({ disabled }: { disabled: boolean }) {

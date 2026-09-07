@@ -19,6 +19,9 @@ import {
   DEFAULT_PAPER_SIZE,
   isPaperSizeKey,
 } from '@/modules/files/domain/image-requirements'
+import { extractReceipt, resolveExtractionConfig } from '@/modules/ai/receipt-extract'
+import { describeReview } from '@/modules/ai/domain/extraction'
+import { attachAcceptedValues, recordAiReview } from '@/modules/ai/repository'
 import { uploadFile } from '@/modules/files/upload'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { integer, requiredText, text } from '@/modules/shared/form-data'
@@ -32,7 +35,7 @@ import {
 } from './domain/expense'
 import { listCategories } from './categories/repository'
 import { attachReceipts, getExpense, insertExpense, updateExpense } from './repository'
-import { type UploadReceiptResult } from './upload-result'
+import { type ReceiptDraft, type UploadReceiptResult } from './upload-result'
 
 const EXPENSES_PATH = '/expenses'
 
@@ -55,9 +58,13 @@ export async function uploadReceipt(
   const paperSizeValue = formData.get('paper_size')
   const paperSize = isPaperSizeKey(paperSizeValue) ? paperSizeValue : DEFAULT_PAPER_SIZE
 
+  // バイト列は一度だけ読み、保存と AI 読取の両方で使う
+  const bytes = new Uint8Array(await file.arrayBuffer())
+
   const result = await uploadFile({
     context,
-    file,
+    bytes,
+    fileName: file.name,
     folders: ['receipts'],
     paperSize,
     // 紙の領収書を撮影したものとして扱い、スキャナ保存の要件を適用する。
@@ -73,17 +80,79 @@ export async function uploadReceipt(
     }
   }
 
+  const uploaded = {
+    fileId: result.file.fileId,
+    thumbnailFileId: result.file.thumbnailFileId,
+    fileName: file.name,
+    widthPx: result.file.widthPx,
+    heightPx: result.file.heightPx,
+    effectiveDpi: result.file.effectiveDpi,
+  }
+
+  const draft = await runExtraction(context, bytes, result.file.mimeType)
+
   return {
     status: 'success',
     message: `${file.name} を受け付けました。`,
-    file: {
-      fileId: result.file.fileId,
-      thumbnailFileId: result.file.thumbnailFileId,
-      fileName: file.name,
-      widthPx: result.file.widthPx,
-      heightPx: result.file.heightPx,
-      effectiveDpi: result.file.effectiveDpi,
-    },
+    file: uploaded,
+    ...(draft ? { draft } : {}),
+  }
+}
+
+/**
+ * AI 読取を実行して下書きを作る。
+ *
+ * 【失敗しても null を返す】
+ *   AI は補助機能。読み取れなくても手入力で申請できなければならない（要件 9-1）。
+ *   AI が未設定の会社でも、経費申請は通常どおり動く。
+ */
+async function runExtraction(
+  context: Awaited<ReturnType<typeof requireMember>>,
+  bytes: Uint8Array,
+  mimeType: string,
+): Promise<ReceiptDraft | undefined> {
+  // PDF は画像として読み取らない
+  if (!mimeType.startsWith('image/')) return undefined
+
+  const config = resolveExtractionConfig()
+  if (config === null) return undefined
+
+  const categories = await listCategories(context.organizationId)
+
+  const result = await extractReceipt(
+    bytes,
+    categories.map((category) => ({
+      id: category.id,
+      code: category.code,
+      name: category.name,
+      isActive: category.isActive,
+    })),
+    config,
+  )
+
+  if (result === null) return undefined
+
+  const reviewId = await recordAiReview({
+    organizationId: context.organizationId,
+    targetType: 'expense',
+    targetId: null,
+    provider: result.provider,
+    model: result.model,
+    rawResponse: result.raw,
+    extracted: { ...result.extraction },
+    confidence: result.extraction.confidence,
+  })
+
+  return {
+    usedOn: result.extraction.usedOn,
+    merchant: result.extraction.merchant,
+    amount: result.extraction.amount,
+    taxRateType: result.extraction.taxRateType,
+    categoryId: result.matchedCategory?.id ?? null,
+    categoryName: result.matchedCategory?.name ?? null,
+    confidence: result.extraction.confidence,
+    reviewMessages: describeReview(result.flags, result.extraction),
+    reviewId,
   }
 }
 
@@ -182,6 +251,19 @@ async function saveExpense(formData: FormData, submit: boolean): Promise<ActionR
     expenseId,
     input.receiptFileIds.map((fileId) => ({ fileId, thumbnailFileId: null })),
   )
+
+  // AI が出した値と、人間が確定した値の両方を残す。
+  // この差分が誤読率になり、閾値の調整根拠になる（設計提案書 8-1 リスク 7）。
+  const aiReviewId = text(formData, 'ai_review_id')
+  if (aiReviewId !== null) {
+    await attachAcceptedValues(aiReviewId, context.organizationId, expenseId, {
+      usedOn,
+      amount: input.amount,
+      taxRateType: input.taxRateType,
+      categoryId: category.id,
+      merchant: input.partnerNameRaw,
+    })
+  }
 
   // 入力期間の超過を警告に加える（電子帳簿保存法・スキャナ保存）
   const [year, month, day] = today.split('-').map(Number)

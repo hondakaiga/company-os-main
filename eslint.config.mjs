@@ -38,6 +38,7 @@ const config = [
     files: [
       'src/lib/supabase/admin.ts',
       'src/modules/audit/**/*.ts',
+      'src/modules/ai/**/*.ts',
       'src/modules/settlements/**/*.ts',
       'src/modules/invoices/send/**/*.ts',
       'src/app/api/webhooks/**/*.ts',
