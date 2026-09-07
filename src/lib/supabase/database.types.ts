@@ -1200,6 +1200,22 @@ export interface Database {
         }
         Returns: Json
       }
+      execute_settlement: {
+        Args: {
+          target_member_id?: string | null
+          expense_ids?: unknown | null
+          settlement_method?: string | null
+          settlement_note?: string | null
+        }
+        Returns: Json
+      }
+      reverse_settlement: {
+        Args: {
+          target_settlement_id?: string | null
+          reversal_note?: string | null
+        }
+        Returns: Json
+      }
     }
     Enums: Record<string, never>
     CompositeTypes: Record<string, never>

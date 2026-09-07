@@ -157,9 +157,17 @@ CI で `gitleaks` が走るため、コミットすると検出されます。
 ## 6. コミット前のチェック
 
 ```bash
-npm run verify        # 型チェック + Lint + 単体テスト
-npm run check:rls     # RLS の設定漏れ検出（DATABASE_URL が必要）
+npm run verify                 # 型 + Lint + 単体テスト + ハードコード検査
+npm run verify:db              # migration 適用 + RLS + 不変性（DATABASE_URL が必要）
+npm run verify:second-company  # 2 社立ち上げ + 完成条件の検証（DATABASE_URL が必要）
 ```
+
+`verify:second-company` が**完成条件そのもの**です。
+実際に業種も設定も違う 2 社を立ち上げ、申請 → 承認 → 精算まで通し、
+データが混ざらないことを確認します。ここが落ちたらマージしないでください。
+
+`npm run check:hardcoding` は `verify` に含まれています。
+会社名・登録番号・金融機関名・組織 ID での分岐がコードに入ると失敗します。
 
 ---
 
@@ -175,4 +183,6 @@ npm run check:rls     # RLS の設定漏れ検出（DATABASE_URL が必要）
 | `docs/coding-rules.md` | コーディング規約 |
 | `docs/deployment.md` | 新規顧客の環境構築手順 |
 | `docs/operations.md` | 運用・障害対応 |
+| `docs/acceptance.md` | 受入テスト（完成条件 14 項目の確認方法） |
+| `docs/integrations.md` | 外部連携（Google / Resend / AI）の仕様 |
 | `docs/decisions/` | 設計判断の記録（ADR） |

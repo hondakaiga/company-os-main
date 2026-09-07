@@ -1,0 +1,115 @@
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+
+import { Form } from '@/components/form'
+import { requireMember } from '@/modules/auth/context'
+import { can } from '@/modules/auth/domain/roles'
+import { isUnsettled } from '@/modules/expenses/domain/expense'
+import { listExpenses } from '@/modules/expenses/repository'
+import { listMembers } from '@/modules/members/repository'
+import { reverseSettlement } from '@/modules/settlements/actions'
+import { listSettlements } from '@/modules/settlements/repository'
+
+import { SettleForm } from './settle-form'
+
+export const metadata = { title: '社員別の精算 | Company OS' }
+
+const YEN = new Intl.NumberFormat('ja-JP')
+
+export default async function MemberSettlementPage({
+  params,
+}: {
+  params: Promise<{ memberId: string }>
+}) {
+  const { memberId } = await params
+  const context = await requireMember()
+  if (!can(context.role, 'settlement.execute')) redirect('/settings/no-permission')
+
+  const [members, expenses, history] = await Promise.all([
+    listMembers(context.organizationId),
+    listExpenses(context.organizationId, { payerMemberId: memberId }),
+    listSettlements(context.organizationId, { memberId }),
+  ])
+
+  const member = members.find((item) => item.id === memberId)
+  if (member === undefined) notFound()
+
+  const payerName = member.displayName ?? member.invitedEmail
+
+  // 精算できるのは「個人立替 かつ 承認済み」のもの（要件 5-3）
+  const settleable = expenses
+    .filter((expense) => isUnsettled(expense.status, expense.paymentMethod))
+    .map((expense) => ({
+      id: expense.id,
+      amount: expense.amount,
+      usedOn: expense.usedOn,
+      description: expense.description,
+    }))
+
+  const total = settleable.reduce((sum, expense) => sum + expense.amount, 0)
+
+  return (
+    <main>
+      <div className="page-head">
+        <h1>{payerName} の精算</h1>
+        <span className="figure-inline">{YEN.format(total)} 円</span>
+      </div>
+
+      <p>
+        <Link href="/settlements">← 精算一覧に戻る</Link>
+      </p>
+
+      <section className="panel">
+        <h2>未精算の経費（{settleable.length} 件）</h2>
+
+        {settleable.length === 0 ? (
+          <p className="muted">精算できる経費はありません。</p>
+        ) : (
+          <SettleForm memberId={memberId} payerName={payerName} expenses={settleable} />
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>この社員の精算履歴</h2>
+
+        {history.length === 0 ? (
+          <p className="muted">まだ精算がありません。</p>
+        ) : (
+          history.map((settlement) => (
+            <div key={settlement.id} className="history-row">
+              <div>
+                <strong>{YEN.format(settlement.amount)} 円</strong>
+                {settlement.reversalOfSettlementId !== null && (
+                  <span className="badge">取消（逆仕訳）</span>
+                )}
+                <div className="muted">
+                  {settlement.settledAt}
+                  {settlement.method !== null && ` / ${settlement.method}`}
+                  {settlement.note !== null && ` / ${settlement.note}`}
+                </div>
+              </div>
+
+              {settlement.reversalOfSettlementId === null &&
+                !history.some((other) => other.reversalOfSettlementId === settlement.id) && (
+                  <Form action={reverseSettlement} submitLabel="この精算を取り消す">
+                    <input type="hidden" name="settlement_id" value={settlement.id} />
+                    <input
+                      name="note"
+                      type="text"
+                      placeholder="取消の理由（必須）"
+                      aria-label="取消の理由"
+                    />
+                  </Form>
+                )}
+            </div>
+          ))
+        )}
+
+        <p className="muted">
+          取り消すと、対象の経費は未精算に戻り、正しい内容で精算し直せます。
+          元の精算記録は書き換えられず、履歴として残ります。
+        </p>
+      </section>
+    </main>
+  )
+}

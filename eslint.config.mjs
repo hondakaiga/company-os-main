@@ -15,6 +15,12 @@ const config = [
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
+      // Server Action は (previous, formData) の形が決まっている。
+      // 使わない引数でも省略できないため、_ 始まりを明示的な「使わない」印にする。
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
+      ],
       'no-restricted-imports': [
         'error',
         {
@@ -39,7 +45,15 @@ const config = [
       'src/lib/supabase/admin.ts',
       'src/modules/audit/**/*.ts',
       'src/modules/ai/**/*.ts',
+      'src/modules/mail/**/*.ts',
       'src/modules/settlements/**/*.ts',
+      // 保存先の判定は「誰が操作しているか」に依存してはならない。
+      // integrations の閲覧は owner に限定されているため、
+      // member のアップロードでも同じ保存先を選べるよう admin で読む。
+      'src/modules/integrations/repository.ts',
+      // 書き出しは全社員の経費を対象にするため RLS を迂回する。
+      // 実行できるのは owner のみ（Server Action 側で確認する）。
+      'src/modules/sheets/**/*.ts',
       'src/modules/invoices/send/**/*.ts',
       'src/app/api/webhooks/**/*.ts',
       'src/app/api/cron/**/*.ts',

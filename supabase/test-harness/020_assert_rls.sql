@@ -218,7 +218,12 @@ begin
   end;
   perform pg_temp.assert(blocked, '法人カードの経費は精算対象にできない');
 
-  -- 同じ経費を二重に精算できない
+  -- 精算済みの経費は精算に追加できない（二重精算の防止）
+  --   ステータスで守る。UNIQUE 制約に頼ると、取消後の再精算ができなくなる
+  --   （migration 013 参照）。
+  update public.expenses set status = 'settled', settlement_id = settlement
+   where id = 'a3000000-0000-4000-8000-000000000001';
+
   blocked := false;
   begin
     insert into public.settlement_items (organization_id, settlement_id, expense_id, amount)
@@ -226,7 +231,10 @@ begin
   exception when others then
     blocked := true;
   end;
-  perform pg_temp.assert(blocked, '同じ経費を二重に精算できない');
+  perform pg_temp.assert(blocked, '精算済みの経費を再度精算に追加できない');
+
+  update public.expenses set status = 'approved', settlement_id = null
+   where id = 'a3000000-0000-4000-8000-000000000001';
 
   -- 他組織の経費を混ぜられない
   blocked := false;
@@ -872,6 +880,208 @@ begin
     exists (select 1 from public.expenses where id = target and status = 'rejected'),
     '却下でステータスが変わる'
   );
+end
+$$;
+
+
+-- -----------------------------------------------------------------------------
+-- 14. 精算の実行と取消（要件 5-5）
+--
+--   本モジュールの中心価値。approved を settled に変える処理が正確であること。
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  result   jsonb;
+  member_a uuid := 'a0000000-0000-4000-8000-000000000003';
+  e1 uuid := 'a7000000-0000-4000-8000-000000000001';
+  e2 uuid := 'a7000000-0000-4000-8000-000000000002';
+  card uuid := 'a7000000-0000-4000-8000-000000000003';
+  settlement uuid;
+  n bigint;
+  before_total bigint;
+begin
+  -- 前段のテストの影響を受けないよう、精算前の未精算額を記録しておく
+  select coalesce(sum(unsettled_amount), 0) into before_total
+    from public.v_unsettled_by_member
+   where member_id = 'a0000000-0000-4000-8000-000000000003';
+
+  -- 承認済みの個人立替 2 件と、法人カード 1 件を用意する
+  insert into public.expenses
+    (id, organization_id, payer_member_id, used_on, category_id, amount, tax_rate_type,
+     payment_method, description, has_receipt, status, submitted_at, approved_by, approved_at)
+  values
+    (e1, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', member_a, '2026-08-25',
+     'a1000000-0000-4000-8000-000000000001', 12000, 'rate_10',
+     'personal_advance', '精算対象1', true, 'approved', now(),
+     'a0000000-0000-4000-8000-000000000002', now()),
+    (e2, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', member_a, '2026-08-26',
+     'a1000000-0000-4000-8000-000000000001', 8000, 'rate_10',
+     'personal_advance', '精算対象2', true, 'approved', now(),
+     'a0000000-0000-4000-8000-000000000002', now()),
+    (card, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', member_a, '2026-08-27',
+     'a1000000-0000-4000-8000-000000000001', 5000, 'rate_10',
+     'corporate_card', '法人カード', true, 'approved', now(),
+     'a0000000-0000-4000-8000-000000000002', now());
+
+  perform set_config('role', 'authenticated', true);
+
+  -- member は精算できない
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+  result := app.execute_settlement(member_a, array[e1, e2], 'bank_transfer', null);
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'insufficient_role',
+    'memberは精算を実行できない'
+  );
+
+  -- 法人カードを混ぜると弾かれる
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  result := app.execute_settlement(member_a, array[e1, card], 'bank_transfer', null);
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'not_settleable',
+    '法人カードの経費を精算に混ぜられない'
+  );
+
+  -- 他組織の経費を混ぜると弾かれる
+  result := app.execute_settlement(member_a, array[e1, 'b3000000-0000-4000-8000-000000000001'], null, null);
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false
+      and result->>'reason' in ('cross_organization', 'different_payer'),
+    '他組織の経費を精算に混ぜられない'
+  );
+
+  -- 別の社員の経費を混ぜると弾かれる
+  result := app.execute_settlement(
+    'a0000000-0000-4000-8000-000000000002', array[e1], null, null);
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'different_payer',
+    '別の社員の経費を精算に混ぜられない'
+  );
+
+  -- 正常系: 社員単位でまとめて精算する
+  result := app.execute_settlement(member_a, array[e1, e2], 'bank_transfer', '8月分');
+  perform pg_temp.assert((result->>'ok')::boolean, '承認済みの個人立替をまとめて精算できる');
+  perform pg_temp.assert(
+    (result->>'amount')::bigint = 20000,
+    format('精算額が合計される（実際: %s）', result->>'amount')
+  );
+  perform pg_temp.assert((result->>'expense_count')::int = 2, '精算対象の件数が記録される');
+
+  settlement := (result->>'settlement_id')::uuid;
+
+  -- 二重精算はできない
+  result := app.execute_settlement(member_a, array[e1], null, null);
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'not_approved',
+    '精算済みの経費を再度精算できない'
+  );
+
+  perform set_config('role', 'postgres', true);
+
+  -- 経費が精算済みになり、精算レコードを参照している
+  select count(*) into n
+    from public.expenses
+   where id in (e1, e2) and status = 'settled' and settlement_id = settlement;
+  perform pg_temp.assert(n = 2, '対象の経費が精算済みになる');
+
+  -- 未精算額から、精算した分だけが消えている。
+  -- 追加した 20000 円が加算され、精算で同額が引かれるため、元の額に戻る。
+  select coalesce(sum(unsettled_amount), 0) into n
+    from public.v_unsettled_by_member
+   where member_id = member_a;
+  perform pg_temp.assert(
+    n = before_total,
+    format('精算した分だけが未精算額から消える（精算前: %s / 精算後: %s）', before_total, n)
+  );
+end
+$$;
+
+-- 精算の取消
+do $$
+declare
+  result     jsonb;
+  member_a   uuid := 'a0000000-0000-4000-8000-000000000003';
+  settlement uuid;
+  n bigint;
+begin
+  select id into settlement
+    from public.settlements
+   where member_id = member_a and amount = 20000 and reversal_of_settlement_id is null
+   limit 1;
+
+  perform set_config('role', 'authenticated', true);
+
+  -- member は取り消せない
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+  result := app.reverse_settlement(settlement, '誤った振込先');
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'insufficient_role',
+    'memberは精算を取り消せない'
+  );
+
+  -- admin は取り消せる
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  result := app.reverse_settlement(settlement, '誤った振込先のため');
+  perform pg_temp.assert((result->>'ok')::boolean, 'adminは精算を取り消せる');
+  perform pg_temp.assert(
+    (result->>'restored_expense_count')::int = 2,
+    '取消で対象の経費が戻る'
+  );
+
+  -- 二重取消はできない
+  result := app.reverse_settlement(settlement, 'もう一度');
+  perform pg_temp.assert(
+    (result->>'ok')::boolean = false and result->>'reason' = 'already_reversed',
+    '同じ精算を二度取り消せない'
+  );
+
+  perform set_config('role', 'postgres', true);
+
+  -- 元の精算レコードは残っている（書き換えていない）
+  perform pg_temp.assert(
+    exists (select 1 from public.settlements where id = settlement and amount = 20000),
+    '取消しても元の精算レコードは残る'
+  );
+
+  -- 逆仕訳レコードが負の金額で追加されている
+  perform pg_temp.assert(
+    exists (
+      select 1 from public.settlements
+       where reversal_of_settlement_id = settlement and amount = -20000
+    ),
+    '取消は負の金額の逆仕訳で表現される'
+  );
+
+  -- 経費が未精算に戻っている
+  select count(*) into n
+    from public.expenses
+   where settlement_id is null and status = 'approved'
+     and id in ('a7000000-0000-4000-8000-000000000001', 'a7000000-0000-4000-8000-000000000002');
+  perform pg_temp.assert(n = 2, '取消で経費が未精算に戻る');
+end
+$$;
+
+-- 取消したあと、精算し直せること
+do $$
+declare
+  result   jsonb;
+  member_a uuid := 'a0000000-0000-4000-8000-000000000003';
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+
+  result := app.execute_settlement(
+    member_a,
+    array['a7000000-0000-4000-8000-000000000001'::uuid,
+          'a7000000-0000-4000-8000-000000000002'::uuid],
+    'bank_transfer', '振込先を訂正して再精算');
+
+  perform pg_temp.assert(
+    (result->>'ok')::boolean,
+    '取消した経費を正しい内容で精算し直せる'
+  );
+
+  perform set_config('role', 'postgres', true);
 end
 $$;
 

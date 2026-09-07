@@ -39,6 +39,14 @@ export interface StoredFileLocation {
   googleDriveFileId: string | null
 }
 
+/** 閲覧 URL を発行するための入力。 */
+export interface ViewUrlInput {
+  /** files テーブルの ID。Drive のように署名付き URL を持たない保存先で使う。 */
+  fileId: string
+  location: StoredFileLocation
+  ttlSeconds: number
+}
+
 export interface FileStorageProvider {
   readonly name: StorageProviderName
 
@@ -50,8 +58,12 @@ export interface FileStorageProvider {
    *
    * 領収書には氏名などの個人情報が含まれるため、恒久的な URL を作らない。
    * URL をそのまま共有できない状態にしておく。
+   *
+   * Drive には署名付き URL の仕組みが無いため、
+   * アプリ内の Route Handler（権限確認あり）の URL を返す。
+   * どちらの場合も「URL を知っているだけでは見られない」点は変わらない。
    */
-  getSignedUrl(location: StoredFileLocation, ttlSeconds: number): Promise<string>
+  getViewUrl(input: ViewUrlInput): Promise<string>
 
   // delete は定義しない（上のコメント参照）
 }

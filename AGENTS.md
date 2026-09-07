@@ -31,10 +31,12 @@ Claude Code / Codex / その他の自動化エージェントがこのリポジ�
 以下がすべて通ってから完了を報告してください。
 
 ```bash
-npm run typecheck     # 型エラーなし
-npm run lint          # Lint エラーなし
-npm run test          # 単体テスト全通過
-npm run check:rls     # RLS の漏れなし（DATABASE_URL が必要）
+npm run typecheck            # 型エラーなし
+npm run lint                 # Lint エラーなし
+npm run test                 # 単体テスト全通過
+npm run check:hardcoding     # 会社固有の値がコードに無い
+npm run check:rls            # RLS の漏れなし（DATABASE_URL が必要）
+npm run verify:second-company # 2 社目が立ち上がる（DATABASE_URL が必要）
 ```
 
 DB を変更した場合は、ローカル PostgreSQL に全 migration を適用し直し、

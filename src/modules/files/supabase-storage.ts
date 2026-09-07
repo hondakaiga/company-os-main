@@ -9,7 +9,12 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 
-import type { FileStorageProvider, PutFileInput, StoredFileLocation } from './provider'
+import type {
+  FileStorageProvider,
+  PutFileInput,
+  StoredFileLocation,
+  ViewUrlInput,
+} from './provider'
 
 /** 領収書・請求書 PDF を入れる非公開バケット。migration 011 で作成する。 */
 export const DOCUMENTS_BUCKET = 'documents'
@@ -52,7 +57,7 @@ export function createSupabaseStorageProvider(): FileStorageProvider {
       }
     },
 
-    async getSignedUrl(location: StoredFileLocation, ttlSeconds: number): Promise<string> {
+    async getViewUrl({ location, ttlSeconds }: ViewUrlInput): Promise<string> {
       if (location.bucket === null || location.path === null) {
         throw new Error('Supabase Storage の所在情報が不足しています')
       }

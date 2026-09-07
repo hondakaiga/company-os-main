@@ -49,6 +49,10 @@ export const AUDIT_ACTIONS = [
   'member.added',
   'member.removed',
   'member.role_changed',
+  // 外部連携の ON/OFF は保存先そのものを変える。
+  // 「いつから Drive に入り始めたか」を後から追えるようにする。
+  'integration.updated',
+  'integration.synced',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

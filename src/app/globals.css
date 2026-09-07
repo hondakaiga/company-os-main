@@ -340,3 +340,49 @@ input[type='file'] {
   font-size: 1.2rem;
   font-variant-numeric: tabular-nums;
 }
+
+.history-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-row form { gap: 8px; min-width: 260px; }
+.history-row .button { padding: 6px 12px; font-size: 0.85rem; min-width: 0; }
+
+tfoot td { border-top: 2px solid var(--border); border-bottom: none; }
+
+/* ---------------------------------------------------------------------------
+   ダッシュボードの指標
+--------------------------------------------------------------------------- */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.stat {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+/* 「返金待ち」は本モジュールの中心指標なので目立たせる */
+.stat.emphasise { border-color: var(--accent); }
+
+.stat-label { font-size: 0.82rem; color: var(--text-muted); }
+
+.stat-value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.stat-hint { font-size: 0.76rem; color: var(--text-muted); margin-top: 2px; }

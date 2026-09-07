@@ -18,6 +18,10 @@ export function Nav({ role }: { role: MemberRole }) {
     links.push({ href: '/approvals', label: '承認待ち' })
   }
 
+  if (can(role, 'settlement.execute')) {
+    links.push({ href: '/settlements', label: '精算' })
+  }
+
   if (can(role, 'master.manage')) {
     links.push(
       { href: '/settings/categories', label: '勘定科目' },
@@ -29,6 +33,7 @@ export function Nav({ role }: { role: MemberRole }) {
     links.push(
       { href: '/settings', label: '会社設定' },
       { href: '/settings/members', label: 'メンバー' },
+      { href: '/settings/integrations', label: '外部連携' },
     )
   }
 
