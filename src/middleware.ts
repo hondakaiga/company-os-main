@@ -17,6 +17,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 import type { Database } from '@/lib/supabase/database.types'
+import { publishableKeyOrNull, supabaseUrlOrNull } from '@/lib/supabase/env'
 
 /** ログインしていなくてもアクセスできるパス。 */
 const PUBLIC_PATHS = ['/login', '/no-access', '/auth/callback', '/auth/error']
@@ -28,11 +29,13 @@ function isPublicPath(pathname: string): boolean {
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request })
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  if (!url || !anonKey) return response
+  // 環境変数が未設定のときは素通しする。
+  // ここで例外を投げると、設定ミスで全ページが 500 になる。
+  const url = supabaseUrlOrNull()
+  const key = publishableKeyOrNull()
+  if (url === null || key === null) return response
 
-  const supabase = createServerClient<Database>(url, anonKey, {
+  const supabase = createServerClient<Database>(url, key, {
     cookies: {
       getAll() {
         return request.cookies.getAll()

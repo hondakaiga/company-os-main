@@ -84,6 +84,9 @@ begin
 end;
 $$;
 
+-- 途中で失敗したときに貼り直せるよう、作る前に落とす。
+drop trigger if exists on_auth_user_created on auth.users;
+
 create trigger on_auth_user_created
   after insert or update of email on auth.users
   for each row execute function app.handle_new_auth_user();

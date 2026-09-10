@@ -19,7 +19,8 @@
     "verify": "npm run typecheck && npm run lint && npm run test && npm run check:hardcoding",
     "check:hardcoding": "tsx scripts/check-hardcoding.ts",
     "verify:db": "bash scripts/verify-db.sh",
-    "verify:second-company": "bash scripts/verify-second-company.sh"
+    "verify:second-company": "bash scripts/verify-second-company.sh",
+    "build:deploy-sql": "tsx scripts/build-deploy-sql.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

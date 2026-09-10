@@ -17,14 +17,23 @@ grant usage on schema app to authenticated, anon, service_role;
 
 -- -----------------------------------------------------------------------------
 -- 列挙型
+--
+-- 【二度実行しても壊れないようにする】
+--   PostgreSQL に create type ... if not exists は無いため、
+--   すでにある場合を握りつぶす。
+--   マイグレーションを貼り直したときに「型が既にある」で止まらないようにするため。
 -- -----------------------------------------------------------------------------
 
 -- ロール。階層は app.role_rank() で定義する。
-create type app.member_role as enum ('viewer', 'member', 'admin', 'owner');
+do $$ begin
+  create type app.member_role as enum ('viewer', 'member', 'admin', 'owner');
+exception when duplicate_object then null;
+end $$;
 
 -- 経費のステータス（要件 5-4）
 --   approved（承認済み）と settled（返金済み）を必ず分離する。
-create type app.expense_status as enum (
+do $$ begin
+  create type app.expense_status as enum (
   'draft',
   'submitted',
   'approved',
@@ -33,16 +42,25 @@ create type app.expense_status as enum (
   'returned',
   'rejected'
 );
+exception when duplicate_object then null;
+end $$;
 
 -- 支払方法。personal_advance のみが精算対象（要件 5-3）。
-create type app.payment_method as enum ('personal_advance', 'corporate_card', 'petty_cash');
+do $$ begin
+  create type app.payment_method as enum ('personal_advance', 'corporate_card', 'petty_cash');
+exception when duplicate_object then null;
+end $$;
 
 -- 税率区分。「不明」を許可する（要件 5-3）。
-create type app.tax_rate_type as enum ('rate_10', 'rate_8', 'exempt', 'unknown');
+do $$ begin
+  create type app.tax_rate_type as enum ('rate_10', 'rate_8', 'exempt', 'unknown');
+exception when duplicate_object then null;
+end $$;
 
 -- 請求書のステータス（要件 6-1）
 --   作成＝送信ではない。必ず承認を経由する。
-create type app.invoice_status as enum (
+do $$ begin
+  create type app.invoice_status as enum (
   'draft',
   'pending_approval',
   'approved',
@@ -51,18 +69,32 @@ create type app.invoice_status as enum (
   'sent',
   'discarded'
 );
+exception when duplicate_object then null;
+end $$;
 
 -- 受領請求書のステータス。AI 抽出だけで paid にはしない（要件 6-8）。
-create type app.received_invoice_status as enum ('unconfirmed', 'confirmed', 'paid');
+do $$ begin
+  create type app.received_invoice_status as enum ('unconfirmed', 'confirmed', 'paid');
+exception when duplicate_object then null;
+end $$;
 
 -- ファイルの保存先。Supabase Storage と Google Drive を抽象化する。
-create type app.storage_provider as enum ('supabase', 'google_drive');
+do $$ begin
+  create type app.storage_provider as enum ('supabase', 'google_drive');
+exception when duplicate_object then null;
+end $$;
 
 -- 承認アクション
-create type app.approval_action as enum ('approved', 'returned', 'rejected');
+do $$ begin
+  create type app.approval_action as enum ('approved', 'returned', 'rejected');
+exception when duplicate_object then null;
+end $$;
 
 -- メール送信のステータス
-create type app.email_status as enum ('queued', 'sent', 'failed');
+do $$ begin
+  create type app.email_status as enum ('queued', 'sent', 'failed');
+exception when duplicate_object then null;
+end $$;
 
 -- -----------------------------------------------------------------------------
 -- 共通トリガ関数

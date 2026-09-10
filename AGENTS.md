@@ -62,7 +62,7 @@ bash scripts/verify-db.sh
 | 8 | `settlements` / `audit_logs` の追記のみ制約を外す | 電子帳簿保存法違反 |
 | 9 | 既存の migration ファイルを書き換える | 適用済み環境と不整合になる |
 | 10 | `.env.local` の値をコミットする / `.env.example` に実値を書く | 一度 push すると履歴に残る |
-| 11 | `SUPABASE_SERVICE_ROLE_KEY` をクライアント側で参照する | 全データが読み書き可能になる |
+| 11 | 秘密キー（`SUPABASE_SECRET_KEY` / 旧 `SUPABASE_SERVICE_ROLE_KEY`）をクライアント側で参照する | 全データが読み書き可能になる |
 | 12 | 承認を得ずに課金設定・本番環境・Google Cloud を変更する | 要件 17-1 |
 
 ---

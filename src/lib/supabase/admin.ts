@@ -1,5 +1,5 @@
 /**
- * ⚠️ service_role キーを使う Supabase クライアント。RLS を完全に迂回する。
+ * ⚠️ 秘密キー（旧 service_role）を使う Supabase クライアント。RLS を完全に迂回する。
  *
  * ══════════════════════════════════════════════════════════════════════════
  *  このファイルをクライアントコンポーネントから import してはならない。
@@ -32,23 +32,14 @@ import 'server-only'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 
 import type { Database } from './database.types'
+import { secretKey, supabaseUrl } from './env'
 
 let cached: ReturnType<typeof createSupabaseClient<Database>> | null = null
 
 export function createAdminClient() {
   if (cached) return cached
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-
-  if (!url || !serviceRoleKey) {
-    throw new Error(
-      'NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY が設定されていません。' +
-        ' service_role キーはサーバー環境にのみ設定してください。',
-    )
-  }
-
-  cached = createSupabaseClient<Database>(url, serviceRoleKey, {
+  cached = createSupabaseClient<Database>(supabaseUrl(), secretKey(), {
     auth: { autoRefreshToken: false, persistSession: false },
   })
 

@@ -88,8 +88,8 @@ npm run check:rls
 | 変数 | 値 |
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | 手順 2 の Project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 手順 2 の anon キー |
-| `SUPABASE_SERVICE_ROLE_KEY` | 手順 2 の service_role キー |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 手順 2 の publishable キー（`sb_publishable_...`）。旧形式なら `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
+| `SUPABASE_SECRET_KEY` | 手順 2 の secret キー（`sb_secret_...`）。旧形式なら `SUPABASE_SERVICE_ROLE_KEY` |
 | `NEXT_PUBLIC_APP_URL` | 本番の公開 URL |
 | `CRON_SECRET` | ランダムな 32 文字以上（`openssl rand -base64 32`） |
 | `RESEND_API_KEY` | 手順 7 で取得 |

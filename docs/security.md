@@ -138,8 +138,8 @@ grant select, insert, update on public.xxx to authenticated;
 
 | 鍵 | 置き場所 | 対策 |
 |---|---|---|
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | クライアント可 | RLS 前提なので公開してよい |
-| `SUPABASE_SERVICE_ROLE_KEY` | **サーバーのみ** | `src/lib/supabase/admin.ts` からのみ参照。ESLint の `no-restricted-imports` でクライアントからの import をビルドエラーにする |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`（旧 `..._ANON_KEY`） | クライアント可 | RLS 前提なので公開してよい |
+| `SUPABASE_SECRET_KEY`（旧 `SUPABASE_SERVICE_ROLE_KEY`） | **サーバーのみ** | `src/lib/supabase/admin.ts` からのみ参照。ESLint の `no-restricted-imports` でクライアントからの import をビルドエラーにする |
 | `RESEND_API_KEY` / AI の API キー | **サーバーのみ** | 同上 |
 | Google サービスアカウント鍵 | **DB に暗号化保存** | Supabase Vault。`integrations.secret_ref` が参照名を持つ |
 | `ENCRYPTION_KEY` | **サーバーのみ** | Vault が使えない環境でのアプリ層暗号化用 |

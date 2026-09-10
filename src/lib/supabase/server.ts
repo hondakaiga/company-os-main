@@ -1,7 +1,7 @@
 /**
  * Server Component / Server Action / Route Handler 用の Supabase クライアント。
  *
- * anon key + ユーザーの Cookie を使うため、**RLS がそのまま効く**。
+ * 公開キー（旧 anon key）＋ ユーザーの Cookie を使うため、**RLS がそのまま効く**。
  * 通常の読み書きはすべてこちらを使うこと。
  *
  * RLS を迂回する必要がある処理（Webhook・Cron・精算・請求書送信）だけが
@@ -12,19 +12,14 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 
 import type { Database } from './database.types'
-
-function requireEnv(name: string): string {
-  const value = process.env[name]
-  if (!value) throw new Error(`環境変数 ${name} が設定されていません`)
-  return value
-}
+import { publishableKey, supabaseUrl } from './env'
 
 export async function createClient() {
   const cookieStore = await cookies()
 
   return createServerClient<Database>(
-    requireEnv('NEXT_PUBLIC_SUPABASE_URL'),
-    requireEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY'),
+    supabaseUrl(),
+    publishableKey(),
     {
       cookies: {
         getAll() {
