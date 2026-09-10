@@ -48,7 +48,7 @@ begin
     $sql$;
     raise notice 'ok  documents バケット（非公開・25MB 上限）';
   exception when others then
-    failed := failed || 'バケットの作成';
+    failed := failed || 'バケットの作成'::text;
     raise notice 'NG  バケットの作成に失敗: %', sqlerrm;
   end;
 
@@ -65,7 +65,7 @@ begin
     $sql$;
     raise notice 'ok  閲覧ポリシー（自組織のファイルのみ）';
   exception when others then
-    failed := failed || '閲覧ポリシー';
+    failed := failed || '閲覧ポリシー'::text;
     raise notice 'NG  閲覧ポリシーの作成に失敗: %', sqlerrm;
   end;
 
@@ -82,7 +82,7 @@ begin
     $sql$;
     raise notice 'ok  追加ポリシー（自組織のみ）';
   exception when others then
-    failed := failed || '追加ポリシー';
+    failed := failed || '追加ポリシー'::text;
     raise notice 'NG  追加ポリシーの作成に失敗: %', sqlerrm;
   end;
 
@@ -93,7 +93,7 @@ begin
     execute $sql$revoke update, delete on storage.objects from authenticated, anon$sql$;
     raise notice 'ok  原本の差し替え・削除を禁止';
   exception when others then
-    failed := failed || '差し替え・削除の禁止';
+    failed := failed || '差し替え・削除の禁止'::text;
     raise notice 'NG  差し替え・削除の禁止に失敗: %', sqlerrm;
   end;
 

@@ -24,6 +24,16 @@ const MIGRATIONS_DIR = 'supabase/migrations'
 const OUTPUT_DIR = 'supabase/deploy'
 const OUTPUT_FILE = join(OUTPUT_DIR, 'all-migrations.sql')
 
+/**
+ * 確認用のクエリ。これは手書きのファイルで、生成物ではない。
+ *
+ * 【notice ではなく select で返す理由】
+ *   Supabase の SQL Editor は RAISE NOTICE を画面に出さない。
+ *   結果が「表」で返るものだけが見える。
+ *   そのため、貼り付けた人が成否を判断できるよう、最後に select を実行する。
+ */
+const VERIFY_FILE = join(OUTPUT_DIR, 'verify-setup.sql')
+
 const HEADER = `-- =============================================================================
 -- all-migrations.sql
 --   Supabase の SQL Editor に貼り付けて実行するための、全マイグレーション連結版。
@@ -149,6 +159,12 @@ function main(): void {
   }
 
   parts.push(FOOTER)
+
+  // commit の後に確認クエリを付ける。実行した人が結果を表で見られるようにする。
+  parts.push('\n-- ═══════════════════════════════════════════════════════════════════════\n')
+  parts.push('-- 確認（下の Results に表が出ます。判定がすべて OK なら成功です）\n')
+  parts.push('-- ═══════════════════════════════════════════════════════════════════════\n\n')
+  parts.push(readFileSync(VERIFY_FILE, 'utf8').replace(/^--[^\n]*\n|^\n/gm, '').trimStart())
 
   const output = parts.join('')
 
