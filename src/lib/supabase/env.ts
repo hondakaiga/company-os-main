@@ -18,19 +18,37 @@
  *   そのためここでは必ず直接書く。関数でまとめるのは構わない（置換は文字列単位のため）。
  */
 
+/**
+ * 空文字を「未設定」として扱う。
+ *
+ * 【なぜ必要か】
+ *   Vercel は .env.example から変数名を読み取り、値が空のまま環境変数を作る。
+ *   その状態で ?? を使うと、空文字は null ではないため新しい名前が「設定済み」と
+ *   判定され、実際に値の入っている古い名前へ落ちてこない。
+ *   結果として、設定してあるのに動かないという分かりにくい状態になる。
+ *
+ *   trim も行う。貼り付け時に前後の改行や空白が混ざることが実際にある。
+ */
+function clean(value: string | undefined): string | null {
+  if (value === undefined) return null
+  const trimmed = value.trim()
+  return trimmed === '' ? null : trimmed
+}
+
 /** ブラウザにも出てよい値。RLS が前提なので公開されても問題ない。 */
-const URL_VALUE = process.env.NEXT_PUBLIC_SUPABASE_URL
+const URL_VALUE = clean(process.env.NEXT_PUBLIC_SUPABASE_URL)
 
 const PUBLISHABLE_VALUE =
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  clean(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)
+  ?? clean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
 
 /** 設定されていれば URL、なければ null。middleware のように落としたくない場所で使う。 */
 export function supabaseUrlOrNull(): string | null {
-  return URL_VALUE && URL_VALUE !== '' ? URL_VALUE : null
+  return URL_VALUE
 }
 
 export function publishableKeyOrNull(): string | null {
-  return PUBLISHABLE_VALUE && PUBLISHABLE_VALUE !== '' ? PUBLISHABLE_VALUE : null
+  return PUBLISHABLE_VALUE
 }
 
 export function supabaseUrl(): string {
@@ -60,9 +78,9 @@ export function publishableKey(): string {
  * NEXT_PUBLIC_ が付かないため、ブラウザ向けのバンドルには最初から含まれない。
  */
 export function secretKey(): string {
-  const value = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY
+  const value = clean(process.env.SUPABASE_SECRET_KEY) ?? clean(process.env.SUPABASE_SERVICE_ROLE_KEY)
 
-  if (!value) {
+  if (value === null) {
     throw new Error(
       '秘密キーが設定されていません。'
         + ' SUPABASE_SECRET_KEY（sb_secret_ で始まる値）をサーバー環境にのみ設定してください。'
