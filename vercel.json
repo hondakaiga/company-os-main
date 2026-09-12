@@ -2,7 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
     {
-      "comment": "月次集計メール。送信日は会社ごとに設定できるため毎日走らせ、対象の組織だけに送る。JST 9:00 = UTC 0:00",
       "path": "/api/cron/monthly-report",
       "schedule": "0 0 * * *"
     }

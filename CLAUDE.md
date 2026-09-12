@@ -166,8 +166,12 @@ npm run verify:second-company  # 2 社立ち上げ + 完成条件の検証（DAT
 実際に業種も設定も違う 2 社を立ち上げ、申請 → 承認 → 精算まで通し、
 データが混ざらないことを確認します。ここが落ちたらマージしないでください。
 
-`npm run check:hardcoding` は `verify` に含まれています。
-会社名・登録番号・金融機関名・組織 ID での分岐がコードに入ると失敗します。
+`npm run check:hardcoding` と `npm run check:vercel` は `verify` に含まれています。
+
+- `check:hardcoding` … 会社名・登録番号・金融機関名・組織 ID での分岐がコードに入ると失敗します
+- `check:vercel` … `vercel.json` に Vercel が知らない項目があると失敗します。
+  この誤りはローカルのビルドでは検出されず、デプロイした瞬間に初めて失敗します。
+  **JSON にコメントは書けません。** 説明は呼び出される Route Handler のコメントに書いてください
 
 ---
 

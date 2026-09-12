@@ -16,11 +16,12 @@
     "test:watch": "vitest",
     "check:rls": "tsx scripts/check-rls.ts",
     "db:types": "tsx scripts/gen-db-types.ts",
-    "verify": "npm run typecheck && npm run lint && npm run test && npm run check:hardcoding",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run check:hardcoding && npm run check:vercel",
     "check:hardcoding": "tsx scripts/check-hardcoding.ts",
     "verify:db": "bash scripts/verify-db.sh",
     "verify:second-company": "bash scripts/verify-second-company.sh",
-    "build:deploy-sql": "tsx scripts/build-deploy-sql.ts"
+    "build:deploy-sql": "tsx scripts/build-deploy-sql.ts",
+    "check:vercel": "tsx scripts/check-vercel-json.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

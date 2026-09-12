@@ -40,6 +40,11 @@ jobs:
       - name: ハードコード検査
         run: npm run check:hardcoding
 
+      # vercel.json の誤りはローカルのビルドでは検出されず、
+      # デプロイした瞬間に初めて失敗する。CI で先に止める。
+      - name: vercel.json の検査
+        run: npm run check:vercel
+
       - name: ビルド確認
         run: npm run build
         env:
