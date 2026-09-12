@@ -180,7 +180,22 @@ base64 -i service-account.json | tr -d '\n'
 
 ---
 
-## 8. seed スクリプトで組織を作る
+## 8. 組織を作る
+
+**この手順は Google ログインの設定より前に行ってください。**
+組織と owner の招待が先に無いと、ログインしても所属が無く `/no-access` になります。
+
+### 方法A: ブラウザだけ（推奨）
+
+`supabase/deploy/create-organization.sql` の先頭 4 行（slug・会社名・正式名称・
+オーナーのメールアドレス）を書き換え、Supabase の SQL Editor に貼って実行します。
+
+Node も psql も要りません。**顧客ごとに変わるのはこの 4 行だけ**で、
+勘定科目・支払サイト・承認フロー・外部連携の枠は自動で揃います。
+
+同じ slug で二度実行すると、最初のチェックで止まり何も変更しません。
+
+### 方法B: スクリプト（開発環境向け）
 
 ```bash
 export DATABASE_URL="<Supabase の接続文字列>"
@@ -191,8 +206,12 @@ npx tsx scripts/seed-organization.ts \
   --owner-email "admin@example.co.jp"
 ```
 
-これで組織と最初の owner（招待状態）が作られます。
-owner がこのメールアドレスで Google ログインすると、自動的に紐付きます。
+どちらの方法でも、組織と最初の owner（招待状態）が作られます。
+owner がこのメールアドレスで Google ログインすると、
+`app.handle_new_auth_user()` トリガが `user_id` を自動で紐付けます。
+
+**招待されていないアドレスでログインしても、どの組織にも所属しません。**
+RLS により全テーブルが 0 行になり、`/no-access` に飛びます（要件 4-1）。
 
 ---
 
