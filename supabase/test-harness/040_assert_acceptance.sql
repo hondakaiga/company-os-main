@@ -252,6 +252,64 @@ begin
 end;
 $$;
 
+-- -----------------------------------------------------------------------------
+-- 設定の保存: 未設定（null）を保存できる
+--
+--   会社設定の画面で空欄のまま保存すると null が送られる。
+--   導入直後の会社は必ず空欄から始まるため、ここが通らないと
+--   最初の設定変更で全顧客が止まる。
+--   実際に value 列の not null 制約で止まった（014_settings_nullable.sql）。
+-- -----------------------------------------------------------------------------
+
+\echo ''
+do $$
+declare
+  alpha uuid := (select id from public.organizations where slug = 'alpha');
+begin
+  raise notice '--- 設定: 未設定（null）を保存できる ---';
+
+  insert into public.organization_settings (organization_id, key, value)
+  values (alpha, 'invoice_registration_number', null)
+  on conflict (organization_id, key) do update set value = excluded.value;
+
+  perform pg_temp.assert(
+    exists (
+      select 1 from public.organization_settings
+       where organization_id = alpha
+         and key = 'invoice_registration_number'
+         and value is null
+    ),
+    '空欄の設定を「未設定」として保存できる（not null で弾かれない）'
+  );
+
+  -- 未設定にしたあと、値を入れ直せること
+  update public.organization_settings
+     set value = to_jsonb('T1234567890123'::text)
+   where organization_id = alpha and key = 'invoice_registration_number';
+
+  perform pg_temp.assert(
+    (select value #>> '{}' from public.organization_settings
+      where organization_id = alpha and key = 'invoice_registration_number')
+      = 'T1234567890123',
+    '未設定に戻したあとでも値を入れ直せる'
+  );
+
+  -- 自己承認の判定が null でも壊れないこと（012_expense_approval.sql の coalesce）
+  insert into public.organization_settings (organization_id, key, value)
+  values (alpha, 'allow_self_approval', null)
+  on conflict (organization_id, key) do update set value = excluded.value;
+
+  perform pg_temp.assert(
+    coalesce(
+      (select (value #>> '{}')::boolean from public.organization_settings
+        where organization_id = alpha and key = 'allow_self_approval'),
+      false
+    ) = false,
+    '設定が null でも自己承認の判定は「禁止」に倒れる'
+  );
+end;
+$$;
+
 \echo ''
 \echo '================================================'
 \echo ' 完成条件のうち DB で検証できる項目に合格しました'

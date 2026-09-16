@@ -67,6 +67,17 @@ CI が赤い PR はマージしないでください。依存の破壊的変更�
 | ログイン画面に戻される | Cookie がブロックされている | ブラウザのサードパーティ Cookie 設定を確認 |
 | **LINE から開くとエラーになる** | Google が LINE の内蔵ブラウザをブロック | リッチメニューの URL に `?openExternalBrowser=1` を付ける |
 | `redirect_uri_mismatch` | Google 側の設定漏れ | Google Cloud Console の Authorized redirect URI に Supabase のコールバック URL を追加 |
+| **`Invalid API key`** | Vercel の Supabase キーが誤っている、または変更後に再ビルドしていない | `docs/deployment.md` 5-1〜5-3 |
+
+`Invalid API key` は**どちらのキーが原因かで症状が変わります**。
+
+| 出る場所 | 原因のキー | そのとき起きていること |
+|---|---|---|
+| ログイン直後の画面 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | そもそもログインできない |
+| Vercel のログだけ（画面は動く） | `SUPABASE_SECRET_KEY` | **監査ログが記録されない**・精算や請求書送信が失敗する・連携設定が読めない |
+
+後者は**画面上は正常に見えます**。導入直後に一度、Vercel のログを開いて
+`Invalid API key` が出ていないことを確認してください。
 
 招待したメールアドレスと、実際にログインする Google アカウントのメールアドレスが
 **完全に一致**している必要があります（大文字小文字は区別しません）。

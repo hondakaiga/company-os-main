@@ -104,6 +104,51 @@ npm run check:rls
 > **Preview 環境では必ず `MAIL_SAFE_MODE=true`** にしてください。
 > 本番以外から顧客の取引先へ請求書が飛ぶ事故を防ぎます。
 
+### 5-1. `NEXT_PUBLIC_` で始まる変数は Config（Sensitive にしない）
+
+Vercel の環境変数には **Config** と **Sensitive** の 2 種類があります。
+`NEXT_PUBLIC_` で始まる 2 つは **必ず Config** にしてください。
+
+| 変数 | 種別 | 理由 |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | **Config** | ブラウザに配られる値。隠す意味がない |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | **Config** | 同上。Supabase が「公開して問題ない」と明記しているキー |
+| `SUPABASE_SECRET_KEY` ほか | **Sensitive** | 漏れると全データにアクセスされる |
+
+Sensitive は **保存したあと中身を二度と確認できません**。
+公開キーをこれにすると、値が 1 文字でも壊れていたときに誰も気づけません。
+実際に、貼り付けミスで壊れた公開キーが Sensitive で保存され、
+`Invalid API key` の原因特定に 2 日かかりました。
+
+種別は**後から変更できません**。直すには削除して作り直します。
+
+### 5-2. 環境変数を変えたら必ず再ビルドする
+
+`NEXT_PUBLIC_` の値は**ビルド時にプログラムへ焼き込まれます**。
+画面で値を直しても、作り直すまで反映されません。
+
+Deployments → 最上段の ⋯ → Redeploy →
+**「Use existing Build Cache」のチェックを外して** Redeploy。
+
+### 5-3. 反映されたことを確認する
+
+ブラウザで公開後のログイン画面を開き、開発者ツールのコンソールで次を実行します。
+
+```js
+const srcs = [...document.querySelectorAll('script[src]')].map(s => s.src)
+let all = ''
+for (const s of srcs) all += await (await fetch(s)).text()
+console.log({
+  url: all.match(/https:\/\/[a-z0-9]+\.supabase\.co/)?.[0],
+  key: /sb_publishable_/.test(all),        // true でなければ設定が届いていない
+  secretLeaked: /sb_secret_[A-Za-z0-9_-]{10,}/.test(all),  // 必ず false
+})
+```
+
+`key` が `false` なら、公開キーが届いていません。5-1 と 5-2 を見直してください。
+`secretLeaked` が `true` なら**秘密キーがブラウザに漏れています**。直ちに
+Supabase でキーを再発行してください。
+
 ---
 
 ## 6. Google Cloud を設定する

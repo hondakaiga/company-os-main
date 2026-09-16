@@ -88,7 +88,10 @@ export async function upsertSettings(
   const rows = entries.map(([key, value]) => ({
     organization_id: organizationId,
     key,
-    // JSONB 列なので、null も JSON の null として保存する
+    // 未設定は null として保存する。
+    // PostgREST は JSON の null を SQL の NULL として書き込むため、
+    // value 列は null を許可していなければならない（014_settings_nullable.sql）。
+    // 「行を消して未設定にする」は使えない。DELETE はどのテーブルにも与えていない。
     value: (value ?? null) as never,
     updated_by: updatedBy,
   }))
