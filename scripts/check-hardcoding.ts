@@ -67,8 +67,9 @@ const RULES: Rule[] = [
     pattern: /(?:株式会社|合同会社|有限会社|一般社団法人)[^\s'"`、。）)]/,
     message:
       '具体的な会社名らしき文字列があります。会社名は organizations.name から読んでください。',
-    // 入力欄のプレースホルダ・コメント中の例示は許す
-    allow: /placeholder|例:|例）|\/\/|^\s*\*|--\s|サンプル|hint=/,
+    // 入力欄のプレースホルダ・コメント中の例示は許す。
+    // 法人格の一覧（受領請求書の発行元を取引先と照合するときに取り除く語）も会社名ではないので許す
+    allow: /placeholder|例:|例）|\/\/|^\s*\*|--\s|サンプル|hint=|CORPORATE_WORDS/,
   },
   {
     id: 'hardcoded-tax-round',

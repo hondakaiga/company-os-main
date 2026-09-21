@@ -65,6 +65,12 @@ export interface FileStorageProvider {
    */
   getViewUrl(input: ViewUrlInput): Promise<string>
 
+  /**
+   * 保存済みファイルの中身を読む。
+   * 請求書 PDF をメールに添付する・受領請求書を AI に読ませるときに使う。
+   */
+  read(location: StoredFileLocation): Promise<Uint8Array>
+
   // delete は定義しない（上のコメント参照）
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatParseErrors, parseInvoiceItems } from '@/modules/invoices/domain/parse-items'
+import { formatParseErrors, parseInvoiceItems, parseItemRows } from '@/modules/invoices/domain/parse-items'
 
 function expectOk(text: string) {
   const result = parseInvoiceItems(text)
@@ -105,5 +105,34 @@ describe('parseInvoiceItems', () => {
   it('エラーがある場合は 1 件でも items を返さない', () => {
     const result = parseInvoiceItems('A,1,1000\nB,x,2000\nC,3,3000')
     expect(result.ok).toBe(false)
+  })
+})
+
+describe('表形式の明細（parseItemRows）', () => {
+  it('空の行を無視し、全角数字や円記号を正規化する', () => {
+    const result = parseItemRows([
+      { name: '業務委託費', quantity: '１', unitPrice: '¥300,000', taxRate: '10' },
+      { name: '', quantity: '', unitPrice: '', taxRate: '10' },
+      { name: '軽減税率の品目', quantity: '2', unitPrice: '1000円', taxRate: '8' },
+      { name: '立替金', quantity: '', unitPrice: '5000', taxRate: '0' },
+    ])
+    expect(result).toEqual({
+      ok: true,
+      items: [
+        { name: '業務委託費', quantity: 1, unitPrice: 300000, taxRate: 10 },
+        { name: '軽減税率の品目', quantity: 2, unitPrice: 1000, taxRate: 8 },
+        { name: '立替金', quantity: 1, unitPrice: 5000, taxRate: 0 },
+      ],
+    })
+  })
+
+  it('誤りは表の行番号付きで返す', () => {
+    const result = parseItemRows([
+      { name: '正しい行', quantity: '1', unitPrice: '100', taxRate: '10' },
+      { name: '単価が変', quantity: '1', unitPrice: '百円', taxRate: '10' },
+      { name: '税率が変', quantity: '1', unitPrice: '100', taxRate: '5' },
+    ])
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.errors.map((e) => e.lineNo)).toEqual([2, 3])
   })
 })

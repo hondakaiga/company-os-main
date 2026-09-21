@@ -579,6 +579,13 @@ export interface Database {
           updated_at: string
           created_by: string | null
           updated_by: string | null
+          recipients: string[]
+          cc: string[]
+          requested_send_mode: string
+          requested_send_at: string | null
+          send_error: string | null
+          send_attempts: number
+          last_send_attempt_at: string | null
         }
         Insert: {
           organization_id: string
@@ -613,6 +620,13 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          recipients?: string[]
+          cc?: string[]
+          requested_send_mode?: string
+          requested_send_at?: string | null
+          send_error?: string | null
+          send_attempts?: number
+          last_send_attempt_at?: string | null
         }
         Update: {
           organization_id?: string
@@ -647,6 +661,13 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          recipients?: string[]
+          cc?: string[]
+          requested_send_mode?: string
+          requested_send_at?: string | null
+          send_error?: string | null
+          send_attempts?: number
+          last_send_attempt_at?: string | null
         }
         Relationships: []
       }
@@ -705,7 +726,7 @@ export interface Database {
         Row: {
           organization_id: string
           key: string
-          value: Json
+          value: Json | null
           created_at: string
           updated_at: string
           updated_by: string | null
@@ -713,7 +734,7 @@ export interface Database {
         Insert: {
           organization_id: string
           key: string
-          value: Json
+          value?: Json | null
           created_at?: string
           updated_at?: string
           updated_by?: string | null
@@ -721,7 +742,7 @@ export interface Database {
         Update: {
           organization_id?: string
           key?: string
-          value?: Json
+          value?: Json | null
           created_at?: string
           updated_at?: string
           updated_by?: string | null
@@ -781,6 +802,9 @@ export interface Database {
           updated_at: string
           created_by: string | null
           updated_by: string | null
+          honorific: string | null
+          cc_emails: string[]
+          last_used_at: string | null
         }
         Insert: {
           organization_id: string
@@ -804,6 +828,9 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          honorific?: string | null
+          cc_emails?: string[]
+          last_used_at?: string | null
         }
         Update: {
           organization_id?: string
@@ -827,6 +854,9 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          honorific?: string | null
+          cc_emails?: string[]
+          last_used_at?: string | null
         }
         Relationships: []
       }
@@ -928,6 +958,11 @@ export interface Database {
           created_at: string
           updated_at: string
           updated_by: string | null
+          sender_email: string | null
+          subject: string | null
+          ai_confidence: number | null
+          inbound_email_id: string | null
+          inbound_attachment_key: string | null
         }
         Insert: {
           organization_id: string
@@ -951,6 +986,11 @@ export interface Database {
           created_at?: string
           updated_at?: string
           updated_by?: string | null
+          sender_email?: string | null
+          subject?: string | null
+          ai_confidence?: number | null
+          inbound_email_id?: string | null
+          inbound_attachment_key?: string | null
         }
         Update: {
           organization_id?: string
@@ -974,6 +1014,11 @@ export interface Database {
           created_at?: string
           updated_at?: string
           updated_by?: string | null
+          sender_email?: string | null
+          subject?: string | null
+          ai_confidence?: number | null
+          inbound_email_id?: string | null
+          inbound_attachment_key?: string | null
         }
         Relationships: []
       }
@@ -1192,11 +1237,37 @@ export interface Database {
       }
     }
     Functions: {
+      begin_invoice_send: {
+        Args: {
+          target_invoice_id?: string | null
+          send_mode?: string | null
+          target_scheduled_at?: string | null
+          target_recipients?: unknown | null
+          target_pdf_file_id?: string | null
+          target_cc?: unknown | null
+        }
+        Returns: Json
+      }
+      claim_due_invoices: {
+        Args: {
+          max_count?: number | null
+          invoice_id?: string | null
+          organization_id?: string | null
+        }
+        Returns: Json
+      }
       decide_expense: {
         Args: {
           target_expense_id?: string | null
           decision?: Database['app']['Enums']['approval_action'] | null
           decision_comment?: string | null
+        }
+        Returns: Json
+      }
+      discard_invoice: {
+        Args: {
+          target_invoice_id?: string | null
+          reason?: string | null
         }
         Returns: Json
       }
@@ -1209,10 +1280,52 @@ export interface Database {
         }
         Returns: Json
       }
+      finish_invoice_send: {
+        Args: {
+          target_invoice_id?: string | null
+          succeeded?: boolean | null
+          failure_message?: string | null
+        }
+        Returns: Json
+      }
+      recover_stuck_invoice: {
+        Args: {
+          target_invoice_id?: string | null
+        }
+        Returns: Json
+      }
+      register_partner_for_invoice: {
+        Args: {
+          target_organization_id?: string | null
+          partner_name?: string | null
+          partner_department?: string | null
+          partner_contact_name?: string | null
+          partner_honorific?: string | null
+          partner_category?: string | null
+          partner_email?: string | null
+          partner_cc?: unknown | null
+          partner_payment_term_id?: string | null
+        }
+        Returns: Json
+      }
       reverse_settlement: {
         Args: {
           target_settlement_id?: string | null
           reversal_note?: string | null
+        }
+        Returns: Json
+      }
+      save_invoice: {
+        Args: {
+          target_invoice_id?: string | null
+          target_partner_id?: string | null
+          target_issue_date?: string | null
+          target_due_date?: string | null
+          target_subject?: string | null
+          target_note?: string | null
+          target_items?: Json | null
+          target_send_mode?: string | null
+          target_send_at?: string | null
         }
         Returns: Json
       }

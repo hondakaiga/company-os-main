@@ -28,6 +28,7 @@ import type { AuthContext } from '@/modules/auth/context'
  */
 export const AUDIT_ACTIONS = [
   'invoice.created',
+  'invoice.updated',
   'invoice.approved',
   'invoice.scheduled',
   'invoice.sent',
@@ -39,8 +40,11 @@ export const AUDIT_ACTIONS = [
   'expense.rejected',
   'settlement.executed',
   'settlement.reversed',
+  'received_invoice.received',
   'received_invoice.confirmed',
   'received_invoice.paid',
+  'received_invoice.updated',
+  'received_invoice.unconfirmed',
   'organization.settings_changed',
   'expense_category.created',
   'expense_category.updated',
@@ -92,6 +96,45 @@ export async function recordAudit(context: AuthContext, input: AuditInput): Prom
       after: toJson(input.after),
       ip: clientIp(requestHeaders),
       user_agent: requestHeaders.get('user-agent'),
+    })
+
+    if (error) {
+      console.error('[audit] 監査ログの記録に失敗しました', {
+        action: input.action,
+        targetId: input.targetId,
+        message: error.message,
+      })
+    }
+  } catch (cause) {
+    console.error('[audit] 監査ログの記録に失敗しました', cause)
+  }
+}
+
+/**
+ * 利用者のいない処理（予約送信の Cron・受領メールの Webhook）の監査ログ。
+ *
+ * 実行者は null とし、user_agent に処理の種類を残す。
+ * 「誰も操作していないのに送信された」ように見えないよう、
+ * 予約を承認した人は after に含めて記録すること。
+ */
+export async function recordSystemAudit(
+  organizationId: string,
+  source: 'cron' | 'webhook',
+  input: AuditInput,
+): Promise<void> {
+  try {
+    const supabase = createAdminClient()
+
+    const { error } = await supabase.from('audit_logs').insert({
+      organization_id: organizationId,
+      actor_user_id: null,
+      action: input.action,
+      target_type: input.targetType,
+      target_id: input.targetId ?? null,
+      before: toJson(input.before),
+      after: toJson(input.after),
+      ip: null,
+      user_agent: `system:${source}`,
     })
 
     if (error) {

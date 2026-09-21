@@ -23,6 +23,7 @@ import {
   success,
   type ActionResult,
 } from '@/modules/shared/action-result'
+import { parseEmailList } from '@/modules/shared/domain/email-list'
 import { checkbox, requiredText, text } from '@/modules/shared/form-data'
 
 import { insertPartner, listPartners, updatePartner, type Partner } from './repository'
@@ -41,8 +42,15 @@ const partnerSchema = z.object({
     .nullable(),
 })
 
-function readForm(formData: FormData): Omit<Partner, 'id'> {
+type PartnerInput = Omit<Partner, 'id' | 'lastUsedAt'> & { ccInvalid: string[] }
+
+function readForm(formData: FormData): PartnerInput {
+  const honorific = text(formData, 'honorific')
+  const cc = parseEmailList(text(formData, 'cc_emails'))
   return {
+    honorific: honorific === '御中' || honorific === '様' ? honorific : null,
+    ccEmails: cc.ok ? cc.emails : [],
+    ccInvalid: cc.ok ? [] : cc.invalid,
     name: requiredText(formData, 'name'),
     kana: text(formData, 'kana'),
     category: text(formData, 'category'),
@@ -59,7 +67,13 @@ function readForm(formData: FormData): Omit<Partner, 'id'> {
   }
 }
 
-function validate(input: Omit<Partner, 'id'>): ActionResult | null {
+function validate(input: PartnerInput): ActionResult | null {
+  if (input.ccInvalid.length > 0) {
+    return failure('CC のメールアドレスを確認してください。', {
+      cc_emails: `形式が正しくないアドレスがあります: ${input.ccInvalid.join(', ')}`,
+    })
+  }
+
   const parsed = partnerSchema.safeParse({
     name: input.name,
     email: input.email,

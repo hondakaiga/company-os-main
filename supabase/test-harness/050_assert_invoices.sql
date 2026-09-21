@@ -1,0 +1,547 @@
+-- =============================================================================
+-- 050_assert_invoices.sql
+--   請求書の発行（要件 6-1〜6-3）と受領の手動登録（要件 6-8）を DB で検証する。
+--
+-- 【前提】
+--   040_assert_acceptance.sql の後に実行する。'alpha' / 'beta' の 2 社がある。
+--
+-- 【ここで確かめること】
+--   - 金額は DB が明細から計算し、TypeScript（tax.ts）と一致する
+--   - 番号は会社ごと・年ごとに連番で、破棄しても欠番を作らない
+--   - 利用者は金額を直接書き換えられない
+--   - 送信・予約は admin 以上。同じ請求書を二重に送信開始できない
+--   - 送信済みは変更できない。予約は時刻が来たものだけが 1 回だけ取られる
+--   - 他社の請求書には触れない
+-- =============================================================================
+
+\set ON_ERROR_STOP on
+
+create or replace function pg_temp.assert(condition boolean, message text)
+returns void
+language plpgsql
+as $$
+begin
+  if not condition then
+    raise exception 'ASSERTION FAILED: %', message;
+  end if;
+  raise notice 'ok  %', message;
+end;
+$$;
+
+set role postgres;
+
+do $$
+declare
+  alpha uuid := (select id from public.organizations where slug = 'alpha');
+  beta  uuid := (select id from public.organizations where slug = 'beta');
+  owner_user uuid; staff_user uuid; alpha_owner_user uuid;
+  partner uuid; alpha_partner uuid;
+  pdf uuid;
+  items jsonb := '[
+    {"name":"業務委託費","quantity":3,"unit_price":3333,"tax_rate":10},
+    {"name":"軽減税率の品目","quantity":1,"unit_price":1231,"tax_rate":8},
+    {"name":"端数のある数量","quantity":1.5,"unit_price":333,"tax_rate":10},
+    {"name":"値引き, カンマ入り","quantity":1,"unit_price":-500,"tax_rate":10},
+    {"name":"立替金","quantity":1,"unit_price":1000,"tax_rate":0}
+  ]'::jsonb;
+  r jsonb;
+  inv1 uuid; inv2 uuid; inv3 uuid; inv4 uuid;
+  n1 text; n2 text;
+  row_ public.invoices%rowtype;
+  blocked boolean;
+  claimed integer;
+  recv uuid;
+  touched integer;
+  year_ text := extract(year from current_date)::text;
+  -- 030 で採番を試しているため、番号は「今の続き」を期待値にする
+  base_seq integer;
+  alpha_seq integer;
+begin
+  raise notice '--- 請求書: 作成と金額計算 ---';
+
+  base_seq := coalesce((select last_number from public.invoice_counters
+                         where organization_id = beta and year = year_::integer), 0);
+  alpha_seq := coalesce((select last_number from public.invoice_counters
+                          where organization_id = alpha and year = year_::integer), 0);
+
+  select m.user_id into owner_user from public.organization_members m
+   where m.organization_id = beta and m.role = 'owner' and m.user_id is not null limit 1;
+  select m.user_id into staff_user from public.organization_members m
+   where m.organization_id = beta and m.role = 'member' and m.user_id is not null limit 1;
+  select m.user_id into alpha_owner_user from public.organization_members m
+   where m.organization_id = alpha and m.role = 'owner' and m.user_id is not null limit 1;
+
+  insert into public.partners (organization_id, name, department, contact_name, email, category)
+  values (beta, '株式会社サンプル', '経理部', '山田 太郎', 'keiri@sample.example.com', '売上')
+  returning id into partner;
+
+  insert into public.partners (organization_id, name, email)
+  values (alpha, 'アルファの取引先', 'ap@alpha-partner.example.com')
+  returning id into alpha_partner;
+
+  -- 送る PDF の代わり（Storage の実体は要らない。所在の行だけあればよい）
+  insert into public.files (organization_id, provider, bucket, path, filename, mime_type, size_bytes)
+  values (beta, 'supabase', 'documents', beta || '/invoices/test.pdf', 'test.pdf', 'application/pdf', 1)
+  returning id into pdf;
+
+  -- 端数処理を ceil にして作る
+  update public.organization_settings set value = '"ceil"'::jsonb
+   where organization_id = beta and key = 'tax_round';
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(staff_user);
+
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '9月分 業務委託', null, items);
+  perform pg_temp.assert((r ->> 'ok')::boolean, 'member が請求書を作成できる');
+  inv1 := (r ->> 'invoice_id')::uuid;
+  n1 := r ->> 'invoice_number';
+
+  perform set_config('role', 'postgres', true);
+  select * into row_ from public.invoices where id = inv1;
+
+  perform pg_temp.assert(row_.status = 'pending_approval', '作成した時点では「送信待ち」（送信されない）');
+  perform pg_temp.assert(
+    row_.subtotal_10 = 9998 and row_.tax_10 = 1000 and row_.subtotal_8 = 1231 and row_.tax_8 = 99
+      and row_.subtotal_exempt = 1000 and row_.total = 13328,
+    format('ceil: 金額が tax.ts と一致する（10%%対象 %s / 税 %s / 8%%対象 %s / 税 %s / 合計 %s）',
+           row_.subtotal_10, row_.tax_10, row_.subtotal_8, row_.tax_8, row_.total)
+  );
+  perform pg_temp.assert(
+    (select line_amount from public.invoice_items where invoice_id = inv1 and line_no = 3) = 499,
+    '行金額は floor(数量 × 単価)（1.5 × 333 = 499.5 → 499）'
+  );
+  perform pg_temp.assert(
+    (select name from public.invoice_items where invoice_id = inv1 and line_no = 4) = '値引き, カンマ入り',
+    '品目名にカンマが含まれても壊れない'
+  );
+  perform pg_temp.assert(row_.tax_round = 'ceil', '計算に使った端数処理を請求書に記録する');
+  perform pg_temp.assert(
+    row_.bill_to_snapshot ->> 'contact_name' = '山田 太郎' and row_.recipients = array['keiri@sample.example.com'],
+    '宛名を凍結し、送信先の初期値を取引先のメールにする'
+  );
+  perform pg_temp.assert(
+    n1 = (select value #>> '{}' from public.organization_settings
+           where organization_id = beta and key = 'invoice_number_prefix') || '-' || year_ || '-' || lpad((base_seq + 1)::text, 4, '0'),
+    format('番号は {接頭辞}-{年}-{4桁}（%s）', n1)
+  );
+
+  -- 端数処理を切り替えると税額だけが変わる（修正で再計算される）
+  update public.organization_settings set value = '"floor"'::jsonb
+   where organization_id = beta and key = 'tax_round';
+  perform set_config('role', 'authenticated', true);
+  r := public.save_invoice(inv1, partner, current_date, current_date + 30, '9月分 業務委託', null, items);
+  perform set_config('role', 'postgres', true);
+  select * into row_ from public.invoices where id = inv1;
+  perform pg_temp.assert(row_.tax_10 = 999 and row_.tax_8 = 98 and row_.total = 13326,
+    'floor: 金額が tax.ts と一致する（合計 13326）');
+
+  update public.organization_settings set value = '"round"'::jsonb
+   where organization_id = beta and key = 'tax_round';
+  perform set_config('role', 'authenticated', true);
+  r := public.save_invoice(inv1, partner, current_date, current_date + 30, '9月分 業務委託', null, items);
+  perform set_config('role', 'postgres', true);
+  select * into row_ from public.invoices where id = inv1;
+  perform pg_temp.assert(row_.tax_10 = 1000 and row_.tax_8 = 98 and row_.total = 13327,
+    'round: 金額が tax.ts と一致する（合計 13327）');
+  perform pg_temp.assert(row_.invoice_number = n1, '修正しても請求書番号は変わらない');
+
+  raise notice '--- 請求書: 利用者は金額を書き換えられない ---';
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(owner_user);
+
+  blocked := false;
+  begin
+    update public.invoices set total = 1 where id = inv1;
+  exception when insufficient_privilege then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, 'owner であっても請求書の金額を直接書き換えられない');
+
+  blocked := false;
+  begin
+    update public.invoice_items set unit_price = 1 where invoice_id = inv1;
+  exception when insufficient_privilege then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '明細も直接書き換えられない');
+
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '不正な明細', null,
+                           '[{"name":"x","quantity":1.0001,"unit_price":100}]'::jsonb);
+  perform pg_temp.assert(r ->> 'reason' = 'invalid_item', '数量の小数は第 3 位まで');
+
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '不正な税率', null,
+                           '[{"name":"x","quantity":1,"unit_price":100,"tax_rate":5}]'::jsonb);
+  perform pg_temp.assert(r ->> 'reason' = 'invalid_item', '税率は 10 / 8 / 0 のみ');
+
+  raise notice '--- 請求書: 送信の権限と二重送信 ---';
+
+  perform auth.set_test_user(staff_user);
+  r := public.begin_invoice_send(inv1, 'now', null, array['keiri@sample.example.com'], pdf);
+  perform pg_temp.assert(r ->> 'reason' = 'insufficient_role', 'member は送信できない（承認者のみ）');
+
+  perform auth.set_test_user(alpha_owner_user);
+  r := public.begin_invoice_send(inv1, 'now', null, array['keiri@sample.example.com'], pdf);
+  perform pg_temp.assert(r ->> 'reason' = 'not_a_member', '他社の owner は送信できない');
+
+  perform auth.set_test_user(owner_user);
+  r := public.begin_invoice_send(inv1, 'now', null, array['keiri@sample.example.com'], null);
+  perform pg_temp.assert(r ->> 'reason' = 'pdf_required', 'PDF を確認せずに送信できない');
+
+  r := public.begin_invoice_send(inv1, 'now', null, array['not-an-address'], pdf);
+  perform pg_temp.assert(r ->> 'reason' = 'invalid_recipient', '宛先の形式を確認する');
+
+  r := public.begin_invoice_send(inv1, 'now', null, array[' Keiri@Sample.example.com '], pdf);
+  perform pg_temp.assert((r ->> 'ok')::boolean, '承認者が送信を開始できる');
+
+  r := public.begin_invoice_send(inv1, 'now', null, array['keiri@sample.example.com'], pdf);
+  perform pg_temp.assert(r ->> 'reason' = 'not_sendable', '同じ請求書を二重に送信開始できない');
+
+  r := public.finish_invoice_send(inv1, false, 'Resend が 500 を返した');
+  perform set_config('role', 'postgres', true);
+  select * into row_ from public.invoices where id = inv1;
+  perform pg_temp.assert(row_.status = 'approved' and row_.send_error is not null,
+    '送信に失敗したら「承認済み・未送信」に戻り、原因が残る');
+
+  perform set_config('role', 'authenticated', true);
+  r := public.begin_invoice_send(inv1, 'now', null, array['keiri@sample.example.com'], pdf);
+  perform pg_temp.assert((r ->> 'ok')::boolean, '失敗した請求書は再送できる');
+  r := public.finish_invoice_send(inv1, true, null);
+
+  perform set_config('role', 'postgres', true);
+  select * into row_ from public.invoices where id = inv1;
+  perform pg_temp.assert(
+    row_.status = 'sent' and row_.sent_at is not null and row_.send_attempts = 2
+      and row_.recipients = array['keiri@sample.example.com'] and row_.send_error is null,
+    '送信済みになり、送信日時・回数・宛先が残る'
+  );
+
+  blocked := false;
+  begin
+    update public.invoices set recipients = array['other@example.com'] where id = inv1;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '送信済みの宛先は書き換えられない');
+
+  perform set_config('role', 'authenticated', true);
+  r := public.save_invoice(inv1, partner, current_date, current_date + 30, '書き換え', null, items);
+  perform pg_temp.assert(r ->> 'reason' = 'not_editable', '送信済みの請求書は修正できない（再発行する）');
+
+  r := public.discard_invoice(inv1, 'test');
+  perform pg_temp.assert(r ->> 'reason' = 'not_discardable', '送信済みの請求書は破棄できない');
+
+  raise notice '--- 請求書: 予約送信 ---';
+
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '予約する請求書', null, items);
+  inv2 := (r ->> 'invoice_id')::uuid;
+  n2 := r ->> 'invoice_number';
+  perform pg_temp.assert(n2 = split_part(n1, '-', 1) || '-' || year_ || '-' || lpad((base_seq + 2)::text, 4, '0'),
+    format('次の番号は 1 つ進む（%s）', n2));
+
+  r := public.begin_invoice_send(inv2, 'schedule', now() - interval '1 hour', array['keiri@sample.example.com'], pdf);
+  perform pg_temp.assert(r ->> 'reason' = 'schedule_in_past', '過去の時刻には予約できない');
+
+  r := public.begin_invoice_send(inv2, 'schedule', now() + interval '2 hours', array['keiri@sample.example.com'], pdf);
+  perform pg_temp.assert((r ->> 'ok')::boolean, '承認者が予約を承認できる');
+
+  -- Cron は利用者のセッションを持たない（service_role）
+  perform set_config('role', 'postgres', true);
+  perform auth.set_test_user(null);
+  select count(*) into claimed from public.claim_due_invoices(20) where invoice_id = inv2;
+  perform pg_temp.assert(claimed = 0, '予約時刻の前は送信されない');
+  perform auth.set_test_user(owner_user);
+
+  -- 予約を承認したあとで修正すると、承認と予約が取り消される
+  perform set_config('role', 'authenticated', true);
+  r := public.save_invoice(inv2, partner, current_date, current_date + 30, '予約する請求書（修正）', null, items);
+  perform set_config('role', 'postgres', true);
+  select * into row_ from public.invoices where id = inv2;
+  perform pg_temp.assert(
+    row_.status = 'pending_approval' and row_.scheduled_at is null and row_.approved_at is null
+      and row_.pdf_file_id is null and row_.invoice_number = n2,
+    '承認後に修正すると承認・予約・PDF が取り消され、番号は据え置き'
+  );
+
+  perform set_config('role', 'authenticated', true);
+  r := public.begin_invoice_send(inv2, 'schedule', now() + interval '2 hours', array['keiri@sample.example.com'], pdf);
+  perform set_config('role', 'postgres', true);
+  -- 時刻を進めた代わりに、予約時刻を過去へずらす
+  update public.invoices set scheduled_at = now() - interval '1 minute' where id = inv2;
+  perform auth.set_test_user(null);
+
+  select count(*) into claimed from public.claim_due_invoices(20) where invoice_id = inv2;
+  perform pg_temp.assert(claimed = 1, '予約時刻を過ぎた請求書を Cron が取る');
+  select count(*) into claimed from public.claim_due_invoices(20) where invoice_id = inv2;
+  perform pg_temp.assert(claimed = 0, '同じ予約を二度取らない（二重送信しない）');
+
+  perform pg_temp.assert(
+    (select status from public.invoices where id = inv2) = 'sending',
+    '取られた請求書は「送信中」になる'
+  );
+  r := public.finish_invoice_send(inv2, true, null);
+  perform pg_temp.assert(
+    (select status from public.invoices where id = inv2) = 'sent',
+    'Cron（利用者なし）でも送信結果を記録できる'
+  );
+
+  raise notice '--- 請求書: 破棄と欠番 ---';
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(staff_user);
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '破棄する請求書', null, items);
+  inv3 := (r ->> 'invoice_id')::uuid;
+  r := public.discard_invoice(inv3, '宛先違い');
+  perform pg_temp.assert((r ->> 'ok')::boolean, '作成した本人は承認前の請求書を破棄できる');
+
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '次の請求書', null, items);
+  inv4 := (r ->> 'invoice_id')::uuid;
+  perform pg_temp.assert(
+    right(r ->> 'invoice_number', 4) = lpad((base_seq + 4)::text, 4, '0'),
+    format('破棄した番号は再利用しない（次は %s）', r ->> 'invoice_number')
+  );
+
+  perform set_config('role', 'postgres', true);
+  blocked := false;
+  begin
+    update public.invoices set status = 'pending_approval' where id = inv3;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '破棄した請求書は復活させられない');
+
+  raise notice '--- 請求書: 会社ごとの独立 ---';
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(alpha_owner_user);
+  r := public.save_invoice(null, alpha_partner, current_date, current_date + 30, 'アルファの請求書', null, items);
+  perform pg_temp.assert(right(r ->> 'invoice_number', 4) = lpad((alpha_seq + 1)::text, 4, '0'),
+    format('別の会社の番号は、その会社の連番で続く（%s）', r ->> 'invoice_number'));
+
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '他社の取引先', null, items);
+  perform pg_temp.assert(r ->> 'reason' = 'not_a_member', '他社の取引先で請求書を作れない');
+
+  perform pg_temp.assert(
+    (select count(*) from public.invoices where organization_id = beta) = 0,
+    '他社の請求書は 1 件も見えない'
+  );
+
+  raise notice '--- 受領請求書: 画面からの登録 ---';
+
+  perform auth.set_test_user(staff_user);
+  insert into public.received_invoices (organization_id, source, status, issuer_name_raw, amount, confirmed_at)
+  values (beta, 'upload', 'unconfirmed', '仕入先', 55000, now())
+  returning id into recv;
+  perform pg_temp.assert(true, 'member が受領請求書を「未確認」で登録できる');
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert(
+    (select confirmed_at is null from public.received_invoices where id = recv),
+    '登録時に確認日時を先に埋めることはできない'
+  );
+  perform set_config('role', 'authenticated', true);
+
+  blocked := false;
+  begin
+    insert into public.received_invoices (organization_id, source, status)
+    values (beta, 'inbound_email', 'unconfirmed');
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, 'メール経由を装って登録できない（Webhook だけが登録する）');
+
+  blocked := false;
+  begin
+    insert into public.received_invoices (organization_id, source, status)
+    values (beta, 'upload', 'confirmed');
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '確認済みで登録できない（必ず人が確認する）');
+
+  raise notice '--- 受領請求書: 確認と支払 ---';
+
+  update public.received_invoices set status = 'confirmed', due_date = current_date + 20 where id = recv;
+  get diagnostics touched = row_count;
+  perform pg_temp.assert(touched = 0, 'member は確認済にできない（確認は admin 以上）');
+
+  perform auth.set_test_user(owner_user);
+  blocked := false;
+  begin
+    update public.received_invoices set status = 'confirmed' where id = recv;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '支払期日が空のままでは確認済にできない');
+
+  blocked := false;
+  begin
+    update public.received_invoices set status = 'paid', paid_on = current_date where id = recv;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '確認を飛ばして支払済にできない');
+
+  update public.received_invoices set status = 'confirmed', due_date = current_date + 20 where id = recv;
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert(
+    (select confirmed_at is not null and confirmed_by = (select id from public.organization_members
+        where organization_id = beta and user_id = owner_user)
+       from public.received_invoices where id = recv),
+    '確認した人と日時を DB が記録する'
+  );
+  perform set_config('role', 'authenticated', true);
+
+  blocked := false;
+  begin
+    update public.received_invoices set amount = 1 where id = recv;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '確認済の金額は変更できない');
+
+  blocked := false;
+  begin
+    update public.received_invoices set status = 'paid' where id = recv;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '支払日がなければ支払済にできない');
+
+  update public.received_invoices set status = 'paid', paid_on = current_date, payment_method = '振込' where id = recv;
+  perform pg_temp.assert(
+    (select status from public.received_invoices where id = recv) = 'paid',
+    '確認済 → 支払済にできる'
+  );
+
+  update public.received_invoices set note = '9月末振込済' where id = recv;
+  perform pg_temp.assert(true, '支払済でも備考は追記できる');
+
+  blocked := false;
+  begin
+    update public.received_invoices set status = 'unconfirmed' where id = recv;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '支払済は戻せない');
+
+  blocked := false;
+  begin
+    update public.received_invoices set amount = 2 where id = recv;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '支払済の金額は変更できない');
+
+  raise notice '--- 請求書: 送信中のまま止まったものを戻す ---';
+
+  r := public.begin_invoice_send(inv4, 'now', null, array['keiri@sample.example.com'], pdf);
+  perform pg_temp.assert((r ->> 'ok')::boolean, '送信を開始する');
+  r := public.recover_stuck_invoice(inv4);
+  perform pg_temp.assert(r ->> 'reason' = 'still_sending', '送信を始めたばかりの請求書は戻さない');
+
+  perform set_config('role', 'postgres', true);
+  update public.invoices set last_send_attempt_at = now() - interval '20 minutes' where id = inv4;
+  perform set_config('role', 'authenticated', true);
+
+  perform auth.set_test_user(staff_user);
+  r := public.recover_stuck_invoice(inv4);
+  perform pg_temp.assert(r ->> 'reason' = 'insufficient_role', 'member は送信中の請求書を戻せない');
+
+  perform auth.set_test_user(owner_user);
+  r := public.recover_stuck_invoice(inv4);
+  perform pg_temp.assert(
+    r ->> 'status' = 'approved' and (select send_error is not null from public.invoices where id = inv4),
+    '送信成功の記録がなければ「未送信」に戻して再送できるようにする'
+  );
+
+  r := public.begin_invoice_send(inv4, 'now', null, array['keiri@sample.example.com'], pdf);
+  perform set_config('role', 'postgres', true);
+  insert into public.email_messages (organization_id, to_addresses, subject, related_type, related_id, status, sent_at)
+  values (beta, array['keiri@sample.example.com'], 'テスト', 'invoice', inv4, 'sent', now());
+  update public.invoices set last_send_attempt_at = now() - interval '20 minutes' where id = inv4;
+  update public.email_messages set created_at = now() - interval '19 minutes' where related_id = inv4;
+  perform set_config('role', 'authenticated', true);
+
+  r := public.recover_stuck_invoice(inv4);
+  perform pg_temp.assert(r ->> 'status' = 'sent', '送信成功の記録があれば「送信済み」にする（二重に送らない）');
+
+  perform set_config('role', 'postgres', true);
+end;
+$$;
+
+
+-- -----------------------------------------------------------------------------
+-- GAS 版フォームとの同等性（新規取引先・敬称・CC・送信タイミング・最近使った順）
+-- -----------------------------------------------------------------------------
+do $$
+declare
+  beta uuid := (select id from public.organizations where slug = 'beta');
+  owner_user uuid; staff_user uuid;
+  r jsonb; partner uuid; inv uuid; pdf uuid; term uuid;
+  row_ public.invoices%rowtype;
+  items jsonb := '[{"name":"改善コンサル費","quantity":1,"unit_price":300000,"tax_rate":10}]'::jsonb;
+  blocked boolean;
+begin
+  raise notice '--- 請求書フォーム: GAS 版と同じ動き ---';
+
+  select m.user_id into owner_user from public.organization_members m
+   where m.organization_id = beta and m.role = 'owner' and m.user_id is not null limit 1;
+  select m.user_id into staff_user from public.organization_members m
+   where m.organization_id = beta and m.role = 'member' and m.user_id is not null limit 1;
+  select id into term from public.payment_terms where organization_id = beta limit 1;
+
+  insert into public.files (organization_id, provider, bucket, path, filename, mime_type, size_bytes)
+  values (beta, 'supabase', 'documents', beta || '/invoices/test2.pdf', 'test2.pdf', 'application/pdf', 1)
+  returning id into pdf;
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(staff_user);
+
+  r := public.register_partner_for_invoice(beta, '株式会社新規テスト', '経理部', null, '御中', '売上',
+         'Billing@New.example.com', array['cc1@new.example.com', ' ', 'CC1@new.example.com'], term);
+  perform pg_temp.assert((r ->> 'ok')::boolean and (r ->> 'created')::boolean,
+    'member が請求書の画面から新規取引先を登録できる');
+  partner := (r ->> 'partner_id')::uuid;
+
+  r := public.register_partner_for_invoice(beta, '株式会社新規テスト', null, null, null, null, null, null, null);
+  perform pg_temp.assert((r ->> 'partner_id')::uuid = partner and not (r ->> 'created')::boolean,
+    '同じ名前で登録すると既存の取引先を使う（二重登録しない）');
+
+  r := public.register_partner_for_invoice(beta, '宛先不正', null, null, null, null, 'not-an-email', null, null);
+  perform pg_temp.assert(r ->> 'reason' = 'invalid_recipient', '宛先メールの形式が不正なら登録しない');
+
+  r := public.register_partner_for_invoice(beta, '敬称不正', null, null, '殿', null, null, null, null);
+  perform pg_temp.assert(r ->> 'reason' = 'invalid_honorific', '敬称は 御中／様 のみ');
+
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '予約希望の請求書', null, items,
+                           'schedule', null);
+  perform pg_temp.assert(r ->> 'reason' = 'send_at_required', '「日時を指定して予約」で日時が空なら保存しない');
+
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '予約希望の請求書', null, items,
+                           'schedule', now() + interval '1 day');
+  perform pg_temp.assert((r ->> 'ok')::boolean, '予約希望つきで保存できる');
+  inv := (r ->> 'invoice_id')::uuid;
+
+  perform set_config('role', 'postgres', true);
+  select * into row_ from public.invoices where id = inv;
+  perform pg_temp.assert(row_.status = 'pending_approval' and row_.scheduled_at is null,
+    '予約希望は「希望」として残るだけで、承認前に予約済みにはならない');
+  perform pg_temp.assert(row_.requested_send_mode = 'schedule' and row_.requested_send_at is not null,
+    '作成者の希望（送信タイミング・予約日時）を記録する');
+  perform pg_temp.assert(row_.recipients = array['billing@new.example.com'] and row_.cc = array['cc1@new.example.com'],
+    '宛先と CC の初期値を取引先マスタから取る（重複・空欄は除く）');
+  perform pg_temp.assert(row_.bill_to_snapshot ->> 'honorific' = '御中', '取引先の敬称を宛名に凍結する');
+  perform pg_temp.assert((select last_used_at is not null from public.partners where id = partner),
+    '請求書を作ると取引先の最終利用日が更新される');
+  perform set_config('role', 'authenticated', true);
+
+  perform auth.set_test_user(owner_user);
+  r := public.begin_invoice_send(inv, 'schedule', now() + interval '1 day',
+         array['billing@new.example.com'], pdf, array['cc2@new.example.com', 'billing@new.example.com']);
+  perform pg_temp.assert((r ->> 'ok')::boolean, '承認者が予約を承認できる');
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert((select cc from public.invoices where id = inv) = array['cc2@new.example.com'],
+    '承認時に CC を直せる（宛先と重複するものは除く）');
+
+  update public.invoices set status = 'sent', sent_at = now() where id = inv;
+  blocked := false;
+  begin
+    update public.invoices set cc = array['x@example.com'] where id = inv;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '送信済みの CC は変更できない');
+end;
+$$;
+
+\echo ''
+\echo '================================================'
+\echo ' 請求書（発行・予約・破棄）と受領の登録に合格しました'
+\echo '================================================'

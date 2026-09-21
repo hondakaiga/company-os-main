@@ -14,6 +14,16 @@ export interface SendMailInput {
   text: string
   /** 同じ内容の二重送信を防ぐためのキー。 */
   idempotencyKey?: string
+  /** 返信先。未指定なら差出人に返る。 */
+  replyTo?: string[]
+  /** 添付ファイル（請求書 PDF など）。 */
+  attachments?: MailAttachment[]
+}
+
+export interface MailAttachment {
+  filename: string
+  content: Uint8Array
+  contentType?: string
 }
 
 export interface SendMailResult {

@@ -19,8 +19,15 @@ import { NextResponse, type NextRequest } from 'next/server'
 import type { Database } from '@/lib/supabase/database.types'
 import { publishableKeyOrNull, supabaseUrlOrNull } from '@/lib/supabase/env'
 
-/** ログインしていなくてもアクセスできるパス。 */
-const PUBLIC_PATHS = ['/login', '/no-access', '/auth/callback', '/auth/error']
+/**
+ * ログインしていなくてもアクセスできるパス。
+ *
+ * /api/cron と /api/webhooks は人ではなく Cron・外部サービスが呼ぶ。
+ * ログインの Cookie を持たないため、ここで遮断すると /login へ転送されて
+ * 一度も実行されない（月次集計メールが届かなかった原因）。
+ * これらは各 Route Handler が CRON_SECRET・署名で自分自身を守っている。
+ */
+const PUBLIC_PATHS = ['/login', '/no-access', '/auth/callback', '/auth/error', '/api/cron', '/api/webhooks']
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))

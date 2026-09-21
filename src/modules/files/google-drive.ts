@@ -13,7 +13,7 @@
 
 import 'server-only'
 
-import { ensureFolderPath, uploadFile as uploadToDrive } from '@/lib/google/drive'
+import { downloadFile, ensureFolderPath, uploadFile as uploadToDrive } from '@/lib/google/drive'
 
 import type {
   FileStorageProvider,
@@ -51,6 +51,14 @@ export function createGoogleDriveProvider(rootFolderId: string): FileStorageProv
       // この URL 自体は秘密ではなく、アクセスの可否は Route Handler が
       // その時点のログイン状態と RLS で判定する。
       return `/api/files/${encodeURIComponent(fileId)}/content`
+    },
+
+    async read(location: StoredFileLocation): Promise<Uint8Array> {
+      if (location.googleDriveFileId === null) {
+        throw new Error('Google Drive のファイル ID がありません')
+      }
+      const { body } = await downloadFile(location.googleDriveFileId)
+      return new Uint8Array(body)
     },
   }
 }

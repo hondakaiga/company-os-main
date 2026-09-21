@@ -19,6 +19,9 @@ const partnerRowSchema = z.object({
   is_customer: z.boolean(),
   is_vendor: z.boolean(),
   note: z.string().nullable(),
+  honorific: z.string().nullable(),
+  cc_emails: z.array(z.string()),
+  last_used_at: z.string().nullable(),
 })
 
 export type PartnerRow = z.infer<typeof partnerRowSchema>
@@ -38,6 +41,12 @@ export interface Partner {
   isCustomer: boolean
   isVendor: boolean
   note: string | null
+  /** 宛名の一番下に付ける敬称（御中／様）。null なら自動（担当者名は様、会社・部署は御中）。 */
+  honorific: string | null
+  /** 請求書の CC の初期値。 */
+  ccEmails: string[]
+  /** 最後に請求書を作った日時。 */
+  lastUsedAt: string | null
 }
 
 function toPartner(row: PartnerRow): Partner {
@@ -56,11 +65,14 @@ function toPartner(row: PartnerRow): Partner {
     isCustomer: row.is_customer,
     isVendor: row.is_vendor,
     note: row.note,
+    honorific: row.honorific,
+    ccEmails: row.cc_emails,
+    lastUsedAt: row.last_used_at,
   }
 }
 
 const SELECT =
-  'id, name, kana, category, department, contact_name, email, address, tel, invoice_registration_number, payment_term_id, is_customer, is_vendor, note'
+  'id, name, kana, category, department, contact_name, email, address, tel, invoice_registration_number, payment_term_id, is_customer, is_vendor, note, honorific, cc_emails, last_used_at'
 
 export async function listPartners(organizationId: string): Promise<Partner[]> {
   const supabase = await createClient()
@@ -80,7 +92,7 @@ export async function listPartners(organizationId: string): Promise<Partner[]> {
 export async function insertPartner(
   organizationId: string,
   createdBy: string,
-  input: Omit<Partner, 'id'>,
+  input: Omit<Partner, 'id' | 'lastUsedAt'>,
 ): Promise<string> {
   const supabase = await createClient()
 
@@ -101,6 +113,8 @@ export async function insertPartner(
       is_customer: input.isCustomer,
       is_vendor: input.isVendor,
       note: input.note,
+      honorific: input.honorific,
+      cc_emails: input.ccEmails,
       created_by: createdBy,
       updated_by: createdBy,
     })
@@ -116,7 +130,7 @@ export async function updatePartner(
   organizationId: string,
   partnerId: string,
   updatedBy: string,
-  input: Omit<Partner, 'id'>,
+  input: Omit<Partner, 'id' | 'lastUsedAt'>,
 ): Promise<void> {
   const supabase = await createClient()
 
@@ -136,6 +150,8 @@ export async function updatePartner(
       is_customer: input.isCustomer,
       is_vendor: input.isVendor,
       note: input.note,
+      honorific: input.honorific,
+      cc_emails: input.ccEmails,
       updated_by: updatedBy,
     })
     .eq('id', partnerId)

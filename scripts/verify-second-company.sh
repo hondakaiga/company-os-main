@@ -67,3 +67,7 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/030_assert_seco
 echo ""
 echo "== Phase 1 完成条件の検証 =="
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/040_assert_acceptance.sql
+
+echo ""
+echo "== 請求書（発行・受領）の検証 =="
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/050_assert_invoices.sql

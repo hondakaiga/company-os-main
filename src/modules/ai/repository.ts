@@ -91,3 +91,39 @@ export async function attachAcceptedValues(
     console.error('[ai] 確定値の記録に失敗しました', cause)
   }
 }
+
+/** 対象が作られた後で、読み取り結果をその対象に紐付ける（確定値はまだ入れない）。 */
+export async function linkAiReview(reviewId: string, organizationId: string, targetId: string): Promise<void> {
+  try {
+    const supabase = createAdminClient()
+    const { error } = await supabase
+      .from('ai_reviews')
+      .update({ target_id: targetId })
+      .eq('id', reviewId)
+      .eq('organization_id', organizationId)
+    if (error) console.error('[ai] 読み取り結果の紐付けに失敗しました', error.message)
+  } catch (cause) {
+    console.error('[ai] 読み取り結果の紐付けに失敗しました', cause)
+  }
+}
+
+/** 人が確認した値を、その対象の読み取り結果に記録する（誤読率の測定用）。 */
+export async function recordAcceptedForTarget(
+  organizationId: string,
+  targetType: 'expense' | 'received_invoice',
+  targetId: string,
+  accepted: Record<string, unknown>,
+): Promise<void> {
+  try {
+    const supabase = createAdminClient()
+    const { error } = await supabase
+      .from('ai_reviews')
+      .update({ accepted: toJson(accepted) })
+      .eq('organization_id', organizationId)
+      .eq('target_type', targetType)
+      .eq('target_id', targetId)
+    if (error) console.error('[ai] 確定値の記録に失敗しました', error.message)
+  } catch (cause) {
+    console.error('[ai] 確定値の記録に失敗しました', cause)
+  }
+}

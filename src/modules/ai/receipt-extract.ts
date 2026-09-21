@@ -103,7 +103,7 @@ export function resolveExtractionConfig(): ExtractionConfig | null {
   }
 }
 
-function createProvider(config: ExtractionConfig): AiProvider {
+export function createProvider(config: ExtractionConfig): AiProvider {
   return config.provider === 'openai'
     ? createOpenAiProvider(config.apiKey, config.model)
     : createAnthropicProvider(config.apiKey, config.model)
@@ -138,7 +138,7 @@ export function parseJsonObject(text: string): RawExtraction | null {
 }
 
 /** AI に渡すための縮小画像を作る。原本は変更しない。 */
-async function prepareImage(bytes: Uint8Array): Promise<{ bytes: Uint8Array; mimeType: string }> {
+export async function prepareImage(bytes: Uint8Array): Promise<{ bytes: Uint8Array; mimeType: string }> {
   const resized = await sharp(bytes)
     .rotate()
     .resize(AI_IMAGE_MAX_SIDE, AI_IMAGE_MAX_SIDE, { fit: 'inside', withoutEnlargement: true })

@@ -208,7 +208,14 @@ AI で読取（発行元・請求書番号・金額・支払期日）
 received_invoices（status = 'unconfirmed'）
 ```
 
+- 実装: `src/app/api/webhooks/resend/route.ts` → `src/modules/received-invoices/inbound/process.ts`
 - **Webhook の署名検証は必須。** 検証しないと誰でも偽の請求書を投入できます
+  （Svix 形式。`src/modules/received-invoices/domain/webhook-signature.ts`。svix ライブラリと同じ署名になることを確認済み）
+- 宛先を会社設定 `inbound_address` と照合して会社を決めます。一致しない・複数に一致するメールは取り込みません
+- 添付の中身は Webhook に入っていないため、`GET /emails/receiving/{email_id}/attachments` で取得します
+- Resend の再送で二重に取り込まないよう、メール ID と添付 ID の組で一意にしています
+- 郵送・手渡しの請求書は、画面（受領請求書 → 請求書を登録）から PDF・写真で登録します
+- 状態は 未確認 → 確認済 → 支払済 の順にしか進めません（DB のトリガ `app.guard_received_invoice`）
 - **AI の抽出結果を自動で支払済にしません**（要件 6-8）。必ず人が確認します
 - 添付がない・PDF でないメールも `raw_email` として記録し、「要確認」として一覧に出します
 - Gmail API は使いません。制限付きスコープの審査が必要で SaaS 提供に不向きなためです

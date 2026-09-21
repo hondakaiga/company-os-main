@@ -386,3 +386,67 @@ tfoot td { border-top: 2px solid var(--border); border-bottom: none; }
 }
 
 .stat-hint { font-size: 0.76rem; color: var(--text-muted); margin-top: 2px; }
+
+/* ---------------------------------------------------------------------------
+   請求書
+--------------------------------------------------------------------------- */
+
+/* 状態の色。色だけに頼らず、必ずテキストのラベルと併記する（docs/ui-rules.md 4 章） */
+.badge.tone-blue   { border-color: var(--accent);  color: var(--accent); }
+.badge.tone-green  { border-color: var(--success); color: var(--success); }
+.badge.tone-orange { border-color: var(--warning); color: var(--warning); }
+.badge.tone-red    { border-color: var(--danger);  color: var(--danger); }
+
+td.amount, th.amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* 送信先は大きく目立たせる（docs/ui-rules.md 2-5：最も事故が起きやすい画面） */
+.recipient-box {
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.item-table input, .item-table select { width: 100%; min-width: 0; }
+.item-table td { padding: 6px 6px; vertical-align: middle; }
+.item-table .col-name { min-width: 220px; }
+.item-table .col-qty { width: 90px; }
+.item-table .col-price { width: 140px; }
+.item-table .col-rate { width: 110px; }
+.item-table .col-amount { width: 130px; }
+
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.segmented button {
+  border: 0; background: transparent; padding: 6px 14px; cursor: pointer; color: var(--text-muted); font: inherit;
+}
+.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+
+.totals-preview { margin-left: auto; min-width: 280px; }
+.totals-preview td { border: 0; padding: 4px 8px; }
+.totals-preview tr.grand td { border-top: 1px solid var(--border); font-weight: 700; font-size: 1.05rem; }
+
+.pdf-frame { width: 100%; height: 720px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
+
+/* ラジオボタンの選択肢（請求書フォームの敬称・区分・支払サイト・送信タイミング） */
+fieldset.field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+fieldset.field legend {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+  padding: 0;
+}
+.field label.radio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+  min-height: 36px;
+}
+.field label.radio input { width: auto; margin: 0; }

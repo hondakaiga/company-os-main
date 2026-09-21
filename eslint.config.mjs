@@ -55,6 +55,13 @@ const config = [
       // 実行できるのは owner のみ（Server Action 側で確認する）。
       'src/modules/sheets/**/*.ts',
       'src/modules/invoices/send/**/*.ts',
+      // 受領メールの Webhook と予約送信の Cron は利用者のセッションを持たないため、
+      // ファイルの保存・読み出しを秘密キーで行う（options.system = true のときだけ）。
+      // 保存パスの先頭と files.organization_id は必ず呼び出し元の組織に固定される。
+      'src/modules/files/repository.ts',
+      'src/modules/files/supabase-storage.ts',
+      // 受領請求書の取り込み（Webhook から呼ばれる部分のみ）
+      'src/modules/received-invoices/inbound/**/*.ts',
       'src/app/api/webhooks/**/*.ts',
       'src/app/api/cron/**/*.ts',
     ],

@@ -1,0 +1,494 @@
+/**
+ * 請求書の読み書き。
+ *
+ * 【書き込みはすべて DB 関数を経由する】
+ *   invoices / invoice_items への INSERT・UPDATE は authenticated に与えていない（015）。
+ *   作成・修正・送信開始・破棄は app.* の関数が権限と状態を確認してから行う。
+ *   このファイルは、その呼び出しと結果の解釈だけを受け持つ。
+ *
+ * 利用者のいない処理（予約送信の Cron）からの読み書きは send/system-repository.ts にある。
+ * このファイルは常に利用者のセッション（RLS）で動く。
+ */
+
+import 'server-only'
+
+import { z } from 'zod'
+
+import { createClient } from '@/lib/supabase/server'
+
+import { paymentTermRuleSchema } from '@/modules/organizations/settings'
+
+import { isInvoiceStatus, type InvoiceStatus } from './domain/invoice'
+import type { PaymentTermRule } from './domain/due-date'
+
+// ---------------------------------------------------------------------------
+// 型
+// ---------------------------------------------------------------------------
+
+const billToSchema = z.object({
+  name: z.string(),
+  department: z.string().nullable().optional(),
+  contact_name: z.string().nullable().optional(),
+  honorific: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  postal_code: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+})
+
+export const invoiceRowSchema = z.object({
+  id: z.string(),
+  organization_id: z.string(),
+  invoice_number: z.string(),
+  partner_id: z.string(),
+  bill_to_snapshot: z.unknown(),
+  recipients: z.array(z.string()),
+  cc: z.array(z.string()),
+  requested_send_mode: z.string(),
+  requested_send_at: z.string().nullable(),
+  issue_date: z.string(),
+  due_date: z.string(),
+  subject: z.string(),
+  note: z.string().nullable(),
+  status: z.string().refine(isInvoiceStatus),
+  subtotal_10: z.number(),
+  tax_10: z.number(),
+  subtotal_8: z.number(),
+  tax_8: z.number(),
+  subtotal_exempt: z.number(),
+  total: z.number(),
+  tax_round: z.string(),
+  scheduled_at: z.string().nullable(),
+  approved_by: z.string().nullable(),
+  approved_at: z.string().nullable(),
+  sent_at: z.string().nullable(),
+  pdf_file_id: z.string().nullable(),
+  corrects_invoice_id: z.string().nullable(),
+  discarded_at: z.string().nullable(),
+  discard_reason: z.string().nullable(),
+  send_error: z.string().nullable(),
+  send_attempts: z.number(),
+  last_send_attempt_at: z.string().nullable(),
+  created_by: z.string().nullable(),
+  created_at: z.string(),
+})
+
+export const INVOICE_SELECT =
+  'id, organization_id, invoice_number, partner_id, bill_to_snapshot, recipients, cc, requested_send_mode, requested_send_at, issue_date, due_date, subject, note, status, ' +
+  'subtotal_10, tax_10, subtotal_8, tax_8, subtotal_exempt, total, tax_round, scheduled_at, approved_by, approved_at, ' +
+  'sent_at, pdf_file_id, corrects_invoice_id, discarded_at, discard_reason, send_error, send_attempts, last_send_attempt_at, created_by, created_at'
+
+export const itemRowSchema = z.object({
+  line_no: z.number(),
+  name: z.string(),
+  quantity: z.union([z.number(), z.string()]).transform(Number),
+  unit_price: z.number(),
+  tax_rate: z.number(),
+  line_amount: z.number(),
+})
+
+export interface BillTo {
+  name: string
+  department: string | null
+  contactName: string | null
+  /** 取引先に設定した敬称（御中／様）。null なら自動。 */
+  honorific: string | null
+  email: string | null
+  postalCode: string | null
+  address: string | null
+}
+
+export interface InvoiceItem {
+  lineNo: number
+  name: string
+  quantity: number
+  unitPrice: number
+  taxRate: number
+  lineAmount: number
+}
+
+export interface Invoice {
+  id: string
+  organizationId: string
+  invoiceNumber: string
+  partnerId: string
+  billTo: BillTo
+  recipients: string[]
+  cc: string[]
+  /** 作成者が希望した送信タイミング。承認者の画面の初期値になる（実際の予約は承認時）。 */
+  requestedSendMode: 'now' | 'schedule'
+  requestedSendAt: string | null
+  issueDate: string
+  dueDate: string
+  subject: string
+  note: string | null
+  status: InvoiceStatus
+  subtotal10: number
+  tax10: number
+  subtotal8: number
+  tax8: number
+  subtotalExempt: number
+  total: number
+  taxRound: string
+  scheduledAt: string | null
+  approvedBy: string | null
+  approvedAt: string | null
+  sentAt: string | null
+  pdfFileId: string | null
+  correctsInvoiceId: string | null
+  discardedAt: string | null
+  discardReason: string | null
+  sendError: string | null
+  sendAttempts: number
+  lastSendAttemptAt: string | null
+  createdBy: string | null
+  createdAt: string
+}
+
+export function toInvoice(row: z.infer<typeof invoiceRowSchema>): Invoice {
+  const billTo = billToSchema.safeParse(row.bill_to_snapshot)
+  const snapshot = billTo.success ? billTo.data : { name: '（宛名を読めません）' }
+
+  return {
+    id: row.id,
+    organizationId: row.organization_id,
+    invoiceNumber: row.invoice_number,
+    partnerId: row.partner_id,
+    billTo: {
+      name: snapshot.name,
+      department: snapshot.department ?? null,
+      contactName: snapshot.contact_name ?? null,
+      honorific: snapshot.honorific ?? null,
+      email: snapshot.email ?? null,
+      postalCode: snapshot.postal_code ?? null,
+      address: snapshot.address ?? null,
+    },
+    recipients: row.recipients,
+    cc: row.cc,
+    requestedSendMode: row.requested_send_mode === 'schedule' ? 'schedule' : 'now',
+    requestedSendAt: row.requested_send_at,
+    issueDate: row.issue_date,
+    dueDate: row.due_date,
+    subject: row.subject,
+    note: row.note,
+    status: row.status as InvoiceStatus,
+    subtotal10: row.subtotal_10,
+    tax10: row.tax_10,
+    subtotal8: row.subtotal_8,
+    tax8: row.tax_8,
+    subtotalExempt: row.subtotal_exempt,
+    total: row.total,
+    taxRound: row.tax_round,
+    scheduledAt: row.scheduled_at,
+    approvedBy: row.approved_by,
+    approvedAt: row.approved_at,
+    sentAt: row.sent_at,
+    pdfFileId: row.pdf_file_id,
+    correctsInvoiceId: row.corrects_invoice_id,
+    discardedAt: row.discarded_at,
+    discardReason: row.discard_reason,
+    sendError: row.send_error,
+    sendAttempts: row.send_attempts,
+    lastSendAttemptAt: row.last_send_attempt_at,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+  }
+}
+
+export function toItem(row: z.infer<typeof itemRowSchema>): InvoiceItem {
+  return {
+    lineNo: row.line_no,
+    name: row.name,
+    quantity: row.quantity,
+    unitPrice: row.unit_price,
+    taxRate: row.tax_rate,
+    lineAmount: row.line_amount,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 読み出し
+// ---------------------------------------------------------------------------
+
+export async function listInvoices(
+  organizationId: string,
+  filter: { statuses?: InvoiceStatus[]; limit?: number } = {},
+): Promise<Invoice[]> {
+  const supabase = await createClient()
+
+  let query = supabase
+    .from('invoices')
+    .select(INVOICE_SELECT)
+    .eq('organization_id', organizationId)
+    .order('issue_date', { ascending: false })
+    .order('invoice_number', { ascending: false })
+    .limit(filter.limit ?? 200)
+
+  if (filter.statuses !== undefined && filter.statuses.length > 0) {
+    query = query.in('status', filter.statuses)
+  }
+
+  const { data, error } = await query
+  if (error) throw new Error(`請求書の取得に失敗しました: ${error.message}`)
+
+  return z.array(invoiceRowSchema).parse(data ?? []).map(toInvoice)
+}
+
+export async function getInvoice(
+  organizationId: string,
+  invoiceId: string,
+): Promise<{ invoice: Invoice; items: InvoiceItem[] } | null> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('invoices')
+    .select(INVOICE_SELECT)
+    .eq('organization_id', organizationId)
+    .eq('id', invoiceId)
+    .maybeSingle()
+
+  if (error) throw new Error(`請求書の取得に失敗しました: ${error.message}`)
+  if (data === null) return null
+
+  const { data: items, error: itemsError } = await supabase
+    .from('invoice_items')
+    .select('line_no, name, quantity, unit_price, tax_rate, line_amount')
+    .eq('organization_id', organizationId)
+    .eq('invoice_id', invoiceId)
+    .order('line_no', { ascending: true })
+
+  if (itemsError) throw new Error(`明細の取得に失敗しました: ${itemsError.message}`)
+
+  return {
+    invoice: toInvoice(invoiceRowSchema.parse(data)),
+    items: z.array(itemRowSchema).parse(items ?? []).map(toItem),
+  }
+}
+
+export interface PaymentTermWithRule {
+  id: string
+  label: string
+  rule: PaymentTermRule | null
+}
+
+/** 支払サイトとその計算ルール。支払期日の自動計算に使う。 */
+export async function listPaymentTermRules(organizationId: string): Promise<PaymentTermWithRule[]> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('payment_terms')
+    .select('id, label, rule, is_active')
+    .eq('organization_id', organizationId)
+    .order('sort_order', { ascending: true })
+
+  if (error) throw new Error(`支払サイトの取得に失敗しました: ${error.message}`)
+
+  return z
+    .array(z.object({ id: z.string(), label: z.string(), rule: z.unknown(), is_active: z.boolean() }))
+    .parse(data ?? [])
+    .filter((row) => row.is_active)
+    .map((row) => {
+      const rule = paymentTermRuleSchema.safeParse(row.rule)
+      return { id: row.id, label: row.label, rule: rule.success ? rule.data : null }
+    })
+}
+
+export interface InvoiceEmail {
+  id: string
+  to: string[]
+  subject: string
+  status: string
+  error: string | null
+  sentAt: string | null
+  createdAt: string
+}
+
+/** 請求書の送信記録（要件 7-4）。閲覧は admin 以上（RLS）。 */
+export async function listInvoiceEmails(organizationId: string, invoiceId: string): Promise<InvoiceEmail[]> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('email_messages')
+    .select('id, to_addresses, subject, status, error, sent_at, created_at')
+    .eq('organization_id', organizationId)
+    .eq('related_type', 'invoice')
+    .eq('related_id', invoiceId)
+    .order('created_at', { ascending: false })
+
+  if (error) throw new Error(`送信記録の取得に失敗しました: ${error.message}`)
+
+  return z
+    .array(
+      z.object({
+        id: z.string(),
+        to_addresses: z.array(z.string()),
+        subject: z.string(),
+        status: z.string(),
+        error: z.string().nullable(),
+        sent_at: z.string().nullable(),
+        created_at: z.string(),
+      }),
+    )
+    .parse(data ?? [])
+    .map((row) => ({
+      id: row.id,
+      to: row.to_addresses,
+      subject: row.subject,
+      status: row.status,
+      error: row.error,
+      sentAt: row.sent_at,
+      createdAt: row.created_at,
+    }))
+}
+
+// ---------------------------------------------------------------------------
+// DB 関数の呼び出し
+// ---------------------------------------------------------------------------
+
+const rpcResultSchema = z
+  .object({
+    ok: z.boolean(),
+    reason: z.string().optional(),
+    line_no: z.number().optional(),
+    address: z.string().optional(),
+    current_status: z.string().optional(),
+  })
+  .passthrough()
+
+export type RpcResult = z.infer<typeof rpcResultSchema>
+
+export function parseRpc(data: unknown, label: string): RpcResult {
+  const parsed = rpcResultSchema.safeParse(data)
+  if (!parsed.success) throw new Error(`${label}の結果を解釈できませんでした`)
+  return parsed.data
+}
+
+export interface SaveInvoiceInput {
+  invoiceId: string | null
+  partnerId: string
+  issueDate: string
+  dueDate: string
+  subject: string
+  note: string | null
+  items: ReadonlyArray<{ name: string; quantity: number; unitPrice: number; taxRate: number }>
+  sendMode: 'now' | 'schedule'
+  sendAt: string | null
+}
+
+export async function saveInvoice(input: SaveInvoiceInput): Promise<RpcResult> {
+  const supabase = await createClient()
+
+  // 金額は渡さない。DB が明細から計算する（ADR 0007 決定 1）
+  const { data, error } = await supabase.rpc('save_invoice', {
+    target_invoice_id: input.invoiceId as string,
+    target_partner_id: input.partnerId,
+    target_issue_date: input.issueDate,
+    target_due_date: input.dueDate,
+    target_subject: input.subject,
+    target_note: input.note as string,
+    target_items: input.items.map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      unit_price: item.unitPrice,
+      tax_rate: item.taxRate,
+    })),
+    target_send_mode: input.sendMode,
+    target_send_at: input.sendAt as string,
+  })
+
+  if (error) throw new Error(`請求書の保存に失敗しました: ${error.message}`)
+  return parseRpc(data, '請求書の保存')
+}
+
+export async function beginInvoiceSend(input: {
+  invoiceId: string
+  mode: 'now' | 'schedule'
+  scheduledAt: string | null
+  recipients: string[]
+  cc: string[]
+  pdfFileId: string
+}): Promise<RpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('begin_invoice_send', {
+    target_invoice_id: input.invoiceId,
+    send_mode: input.mode,
+    target_scheduled_at: input.scheduledAt as string,
+    target_recipients: input.recipients,
+    target_pdf_file_id: input.pdfFileId,
+    target_cc: input.cc,
+  })
+
+  if (error) throw new Error(`送信の開始に失敗しました: ${error.message}`)
+  return parseRpc(data, '送信の開始')
+}
+
+export async function finishInvoiceSend(
+  invoiceId: string,
+  succeeded: boolean,
+  failureMessage: string | null,
+): Promise<RpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('finish_invoice_send', {
+    target_invoice_id: invoiceId,
+    succeeded,
+    failure_message: failureMessage as string,
+  })
+
+  if (error) throw new Error(`送信結果の記録に失敗しました: ${error.message}`)
+  return parseRpc(data, '送信結果の記録')
+}
+
+export async function discardInvoice(invoiceId: string, reason: string | null): Promise<RpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('discard_invoice', {
+    target_invoice_id: invoiceId,
+    reason: reason as string,
+  })
+
+  if (error) throw new Error(`請求書の破棄に失敗しました: ${error.message}`)
+  return parseRpc(data, '請求書の破棄')
+}
+
+/** 「送信中」のまま止まった請求書を、送信記録に基づいて送信済み／未送信に戻す（015 の 13）。 */
+export async function recoverStuckInvoice(invoiceId: string): Promise<RpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('recover_stuck_invoice', { target_invoice_id: invoiceId })
+
+  if (error) throw new Error(`送信状況の確認に失敗しました: ${error.message}`)
+  return parseRpc(data, '送信状況の確認')
+}
+
+export interface RegisterPartnerInput {
+  organizationId: string
+  name: string
+  department: string | null
+  contactName: string | null
+  honorific: string | null
+  category: string | null
+  email: string | null
+  cc: string[]
+  paymentTermId: string | null
+}
+
+/** 請求書の作成画面から請求先を新規登録する（GAS 版フォームの「＋ 新規取引先」）。同名があればそれを返す。 */
+export async function registerPartnerForInvoice(input: RegisterPartnerInput): Promise<RpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('register_partner_for_invoice', {
+    target_organization_id: input.organizationId,
+    partner_name: input.name,
+    partner_department: input.department as string,
+    partner_contact_name: input.contactName as string,
+    partner_honorific: input.honorific as string,
+    partner_category: input.category as string,
+    partner_email: input.email as string,
+    partner_cc: input.cc,
+    partner_payment_term_id: input.paymentTermId as string,
+  })
+
+  if (error) throw new Error(`取引先の登録に失敗しました: ${error.message}`)
+  return parseRpc(data, '取引先の登録')
+}

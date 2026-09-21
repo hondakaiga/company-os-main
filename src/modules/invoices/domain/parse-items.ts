@@ -168,3 +168,70 @@ export function parseInvoiceItems(text: string): ParseItemsResult {
 export function formatParseErrors(errors: readonly ParseError[]): string {
   return errors.map((e) => `${e.lineNo} 行目: ${e.message}`).join('\n')
 }
+
+/** 表形式の入力 1 行分。空欄は空文字。 */
+export interface ItemRowInput {
+  name: string
+  quantity: string
+  unitPrice: string
+  /** '10' / '8' / '0'（対象外）。空欄は 10 とみなす。 */
+  taxRate: string
+}
+
+const ROW_TAX_RATES = new Set<number>([0, 8, 10])
+
+/**
+ * 表形式で入力された明細を検証する。
+ *
+ * 一括入力と同じ正規化（全角数字・「円」「¥」・桁区切り）を行い、
+ * エラーは表の行番号付きで返す。品目名がすべて空の行は無視する（未使用の行）。
+ */
+export function parseItemRows(rows: readonly ItemRowInput[]): ParseItemsResult {
+  const items: InvoiceLineInput[] = []
+  const errors: ParseError[] = []
+
+  rows.forEach((row, index) => {
+    const lineNo = index + 1
+    const raw = [row.name, row.quantity, row.unitPrice, row.taxRate].join(',')
+    const name = row.name.trim()
+
+    // 何も入っていない行は、入力欄の余りとして無視する
+    if (name === '' && row.quantity.trim() === '' && row.unitPrice.trim() === '') return
+
+    if (name === '') {
+      errors.push({ lineNo, raw, message: '品目名が空です。' })
+      return
+    }
+
+    const quantity = row.quantity.trim() === '' ? 1 : toNumber(row.quantity)
+    if (quantity === null || quantity <= 0) {
+      errors.push({ lineNo, raw, message: `数量「${row.quantity.trim()}」は 0 より大きい数値にしてください。` })
+      return
+    }
+    if (Math.round(quantity * 1000) / 1000 !== quantity) {
+      errors.push({ lineNo, raw, message: '数量は小数第 3 位までにしてください。' })
+      return
+    }
+
+    const unitPrice = toInteger(row.unitPrice)
+    if (unitPrice === null) {
+      errors.push({ lineNo, raw, message: `単価「${row.unitPrice.trim()}」を整数として読み取れません。` })
+      return
+    }
+
+    const rate = row.taxRate.trim() === '' ? 10 : toInteger(row.taxRate)
+    if (rate === null || !ROW_TAX_RATES.has(rate)) {
+      errors.push({ lineNo, raw, message: '税率は 10・8・対象外 のいずれかを選んでください。' })
+      return
+    }
+
+    items.push({ name, quantity, unitPrice, taxRate: rate as InvoiceTaxRate })
+  })
+
+  if (errors.length > 0) return { ok: false, errors }
+  if (items.length === 0) {
+    return { ok: false, errors: [{ lineNo: 1, raw: '', message: '明細が 1 行も入力されていません。' }] }
+  }
+
+  return { ok: true, items }
+}

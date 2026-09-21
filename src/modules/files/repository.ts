@@ -2,13 +2,15 @@ import 'server-only'
 
 import { z } from 'zod'
 
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
 import type { StoredFileLocation } from './provider'
 
 export interface FileRecordInput {
   organizationId: string
-  uploadedBy: string
+  /** アップロードした利用者。Webhook など利用者のいない処理では null。 */
+  uploadedBy: string | null
   location: StoredFileLocation
   fileName: string
   mimeType: string
@@ -45,8 +47,15 @@ export type FileRecord = z.infer<typeof fileRowSchema>
 const SELECT =
   'id, provider, bucket, path, google_drive_file_id, filename, mime_type, size_bytes, width_px, height_px, dpi_estimated, is_color'
 
-export async function insertFile(input: FileRecordInput): Promise<string> {
-  const supabase = await createClient()
+/**
+ * @param options.system true のとき秘密キーのクライアントで書く（Webhook・Cron 専用）。
+ *   organization_id は input から必ず明示的に入る。
+ */
+export async function insertFile(
+  input: FileRecordInput,
+  options: { system?: boolean } = {},
+): Promise<string> {
+  const supabase = options.system === true ? createAdminClient() : await createClient()
 
   const { data, error } = await supabase
     .from('files')
@@ -76,8 +85,12 @@ export async function insertFile(input: FileRecordInput): Promise<string> {
   return z.object({ id: z.string() }).parse(data).id
 }
 
-export async function getFile(organizationId: string, fileId: string): Promise<FileRecord | null> {
-  const supabase = await createClient()
+export async function getFile(
+  organizationId: string,
+  fileId: string,
+  options: { system?: boolean } = {},
+): Promise<FileRecord | null> {
+  const supabase = options.system === true ? createAdminClient() : await createClient()
 
   const { data, error } = await supabase
     .from('files')

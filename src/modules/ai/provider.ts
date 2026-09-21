@@ -17,10 +17,12 @@ export function isAiProviderName(value: unknown): value is AiProviderName {
 }
 
 export interface VisionRequest {
-  /** 画像のバイト列（AI に渡すために縮小済み）。 */
+  /** 画像（AI に渡すために縮小済み）または PDF のバイト列。 */
   imageBytes: Uint8Array
-  /** 画像の MIME タイプ。 */
+  /** 画像の MIME タイプ、または 'application/pdf'。PDF はそのまま文書として渡す。 */
   mimeType: string
+  /** 応答の最大トークン数。省略時は 800。 */
+  maxTokens?: number
   /** システム指示。 */
   system: string
   /** ユーザー指示。 */
@@ -40,7 +42,7 @@ export interface AiProvider {
   readonly name: AiProviderName
   readonly model: string
 
-  /** 画像を渡して JSON テキストを得る。 */
+  /** 画像または PDF を渡して JSON テキストを得る。 */
   extractFromImage(request: VisionRequest): Promise<VisionResponse>
 }
 

@@ -14,6 +14,10 @@ export function Nav({ role }: { role: MemberRole }) {
   // 経費は viewer 以外の全員が使う（viewer は閲覧のみだが一覧は見られる）
   links.push({ href: '/expenses', label: '経費' })
 
+  // 請求書は閲覧を全員に、作成を member 以上に許す（送信は各画面で admin 以上に限る）
+  links.push({ href: '/invoices', label: '請求書' })
+  links.push({ href: '/received-invoices', label: '受領請求書' })
+
   if (can(role, 'expense.approve')) {
     links.push({ href: '/approvals', label: '承認待ち' })
   }

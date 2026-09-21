@@ -24,22 +24,22 @@ export function createAnthropicProvider(apiKey: string, model: string): AiProvid
     model,
 
     async extractFromImage(request: VisionRequest): Promise<VisionResponse> {
+      const data = Buffer.from(request.imageBytes).toString('base64')
+      // PDF は document ブロック、画像は image ブロックで渡す
+      const attachment =
+        request.mimeType === 'application/pdf'
+          ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } }
+          : { type: 'image', source: { type: 'base64', media_type: request.mimeType, data } }
+
       const body = {
         model,
-        max_tokens: 800,
+        max_tokens: request.maxTokens ?? 800,
         system: request.system,
         messages: [
           {
             role: 'user',
             content: [
-              {
-                type: 'image',
-                source: {
-                  type: 'base64',
-                  media_type: request.mimeType,
-                  data: Buffer.from(request.imageBytes).toString('base64'),
-                },
-              },
+              attachment,
               { type: 'text', text: request.prompt },
             ],
           },

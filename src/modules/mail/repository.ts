@@ -12,6 +12,7 @@ export interface EmailRecordInput {
   organizationId: string
   providerMessageId: string | null
   to: string[]
+  cc?: string[]
   bcc?: string[]
   subject: string
   body: string
@@ -29,6 +30,7 @@ export async function recordEmail(input: EmailRecordInput): Promise<void> {
       organization_id: input.organizationId,
       provider_message_id: input.providerMessageId,
       to_addresses: input.to,
+      cc_addresses: input.cc ?? [],
       bcc_addresses: input.bcc ?? [],
       subject: input.subject,
       body: input.body,

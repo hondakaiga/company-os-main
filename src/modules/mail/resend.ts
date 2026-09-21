@@ -80,9 +80,19 @@ export function createResendProvider(config: ResendConfig): MailProvider {
             from,
             to,
             ...(config.safeMode ? {} : { cc: input.cc, bcc: input.bcc }),
+            ...(input.replyTo !== undefined && input.replyTo.length > 0 ? { reply_to: input.replyTo } : {}),
+            ...(input.attachments !== undefined && input.attachments.length > 0
+              ? {
+                  attachments: input.attachments.map((attachment) => ({
+                    filename: attachment.filename,
+                    content: Buffer.from(attachment.content).toString('base64'),
+                    ...(attachment.contentType ? { content_type: attachment.contentType } : {}),
+                  })),
+                }
+              : {}),
             subject: config.safeMode ? `[SAFE MODE] ${input.subject}` : input.subject,
             text: config.safeMode
-              ? `※ セーフモードのため宛先を差し替えています。\n※ 本来の宛先: ${input.to.join(', ')}\n\n${input.text}`
+              ? `※ セーフモードのため宛先を差し替えています。\n※ 本来の宛先: ${input.to.join(', ')}${input.cc !== undefined && input.cc.length > 0 ? `（CC: ${input.cc.join(', ')}）` : ''}\n\n${input.text}`
               : input.text,
           }),
           signal: AbortSignal.timeout(TIMEOUT_MS),

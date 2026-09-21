@@ -33,13 +33,16 @@ export function createOpenAiProvider(apiKey: string, model: string): AiProvider 
             role: 'user',
             content: [
               { type: 'text', text: request.prompt },
-              { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
+              // PDF は file パート、画像は image_url パートで渡す
+              request.mimeType === 'application/pdf'
+                ? { type: 'file', file: { filename: 'document.pdf', file_data: dataUrl } }
+                : { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
             ],
           },
         ],
         // JSON だけを返させる。前置きの文章が混ざると解釈できない。
         response_format: { type: 'json_object' },
-        max_completion_tokens: 800,
+        max_completion_tokens: request.maxTokens ?? 800,
       }
 
       const response = await fetch(ENDPOINT, {

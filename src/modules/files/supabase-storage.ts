@@ -7,6 +7,7 @@
 
 import 'server-only'
 
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
 import type {
@@ -33,12 +34,20 @@ export function buildStoragePath(input: PutFileInput): string {
   return segments.join('/')
 }
 
-export function createSupabaseStorageProvider(): FileStorageProvider {
+/**
+ * @param options.system true のとき秘密キーのクライアントで操作する。
+ *   利用者のセッションが無い処理（受領メールの Webhook・予約送信の Cron）専用。
+ *   RLS が効かないため、保存パスの先頭が organization_id であることを
+ *   buildStoragePath が保証している点に依存する。
+ */
+export function createSupabaseStorageProvider(options: { system?: boolean } = {}): FileStorageProvider {
+  const client = async () => (options.system === true ? createAdminClient() : await createClient())
+
   return {
     name: 'supabase',
 
     async put(input: PutFileInput): Promise<StoredFileLocation> {
-      const supabase = await createClient()
+      const supabase = await client()
       const path = buildStoragePath(input)
 
       const { error } = await supabase.storage.from(DOCUMENTS_BUCKET).upload(path, input.body, {
@@ -62,7 +71,7 @@ export function createSupabaseStorageProvider(): FileStorageProvider {
         throw new Error('Supabase Storage の所在情報が不足しています')
       }
 
-      const supabase = await createClient()
+      const supabase = await client()
       const { data, error } = await supabase.storage
         .from(location.bucket)
         .createSignedUrl(location.path, ttlSeconds)
@@ -70,6 +79,18 @@ export function createSupabaseStorageProvider(): FileStorageProvider {
       if (error) throw new Error(`閲覧 URL の発行に失敗しました: ${error.message}`)
 
       return data.signedUrl
+    },
+
+    async read(location: StoredFileLocation): Promise<Uint8Array> {
+      if (location.bucket === null || location.path === null) {
+        throw new Error('Supabase Storage の所在情報が不足しています')
+      }
+
+      const supabase = await client()
+      const { data, error } = await supabase.storage.from(location.bucket).download(location.path)
+      if (error) throw new Error(`ファイルの取得に失敗しました: ${error.message}`)
+
+      return new Uint8Array(await data.arrayBuffer())
     },
   }
 }

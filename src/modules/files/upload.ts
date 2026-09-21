@@ -79,14 +79,17 @@ export type UploadResult =
  */
 export async function resolveStorageProvider(
   organizationId: string,
+  options: { system?: boolean } = {},
 ): Promise<FileStorageProvider> {
+  const fallback = () => createSupabaseStorageProvider(options)
+
   let integrations: Awaited<ReturnType<typeof getIntegrationsForSystem>>
 
   try {
     integrations = await getIntegrationsForSystem(organizationId)
   } catch (cause) {
     console.error('[files] 連携設定を読めなかったため Supabase Storage を使います', cause)
-    return createSupabaseStorageProvider()
+    return fallback()
   }
 
   const drive = integrations.google_drive
@@ -103,7 +106,7 @@ export async function resolveStorageProvider(
         `[files] Google Drive 連携が有効ですが使えません: ${describeReadiness(readiness.reason)}`,
       )
     }
-    return createSupabaseStorageProvider()
+    return fallback()
   }
 
   // checkDriveReadiness が通っている時点で root_folder_id は非 null

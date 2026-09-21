@@ -92,8 +92,8 @@ npm run check:rls
 | `SUPABASE_SECRET_KEY` | 手順 2 の secret キー（`sb_secret_...`）。旧形式なら `SUPABASE_SERVICE_ROLE_KEY` |
 | `NEXT_PUBLIC_APP_URL` | 本番の公開 URL |
 | `CRON_SECRET` | ランダムな 32 文字以上（`openssl rand -base64 32`） |
-| `RESEND_API_KEY` | 手順 7 で取得 |
-| `RESEND_WEBHOOK_SECRET` | 手順 7 で取得 |
+| `RESEND_API_KEY` | 手順 7-1 で取得 |
+| `RESEND_WEBHOOK_SECRET` | 手順 7-2 で取得 |
 | `MAIL_SAFE_MODE` | 本番は `false`、それ以外は `true` |
 | `AI_PROVIDER` | `openai` または `anthropic`。空欄なら AI 読取は無効（手入力になる） |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | 使用するほうだけ。**取得手順は `docs/ai-setup.md`** |
@@ -206,22 +206,49 @@ base64 -i service-account.json | tr -d '\n'
 
 ---
 
-## 7. Resend でドメイン認証する
+## 7. Resend（請求書の送信・受領）を設定する
 
-1. Resend でアカウントを作成
-2. Domains → Add Domain
+請求書の作成・承認・PDF の確認は、ここを設定しなくても使えます。**送信と、メール転送での受領**に必要です。
+
+### 7-1. 送信
+
+1. Resend でアカウントを作成（無料プランで開始できます）
+2. API Keys → Create API Key（権限は Full access）→ 表示された値を Vercel の `RESEND_API_KEY` に**自分で**貼り付ける
+3. 動作確認の間は `MAIL_SAFE_MODE=true` と `MAIL_SAFE_ADDRESS=<自分のアドレス>` を設定する。
+   どの宛先に送っても、このアドレスにだけ届きます
+4. 取引先に実際に送る前に、Domains → Add Domain で送信元ドメインを認証する
    - **顧客ドメインのサブドメイン**を推奨（例: `mail.example.co.jp`）
-   - 本体ドメインを使うと、設定ミスが通常業務メールの到達性に影響します
-3. 表示された **SPF / DKIM / DMARC** レコードを DNS に登録
-4. 認証が完了するまで待つ（DNS の反映に数分〜数時間）
-5. API Keys から API キーを作成し、`RESEND_API_KEY` に設定
-6. Webhooks を設定
-   - 配信イベント: `https://<APP_URL>/api/webhooks/resend`
-   - Inbound（受領請求書）: `invoice@<サブドメイン>` を同じエンドポイントへ
-   - 署名検証キーを `RESEND_WEBHOOK_SECRET` に設定
+   - 表示された **SPF / DKIM / DMARC** レコードを DNS に登録し、Verified になるまで待つ
+   - 認証後、Company OS の 設定 → メール の「差出人アドレス」を `請求書@mail.example.co.jp` のように設定し、
+     `MAIL_SAFE_MODE=false` にして再デプロイする
 
 > **DNS 登録を省略しないでください。** 未登録では請求書メールが
 > 迷惑メールに振り分けられ、取引先に届きません（要件 19-6）。
+
+### 7-2. 受領（メール転送）
+
+1. Resend の Receiving（Inbound）で受信アドレスを確認する。
+   独自ドメインが無くても `…@<ID>.resend.app` のアドレスがすぐに使えます
+2. Company OS の 設定 → メール の「受領請求書の転送先」にそのアドレスを入れて保存する
+   （**このアドレスで会社を判定します**。一致しないメールは取り込みません）
+3. Resend の Webhooks → Add Endpoint
+   - URL: `https://<APP_URL>/api/webhooks/resend`
+   - Events: `email.received`（必須）、`email.delivered` / `email.bounced` / `email.complained`（送信結果の記録。任意）
+4. 作成後に表示される Signing Secret（`whsec_…`）を Vercel の `RESEND_WEBHOOK_SECRET` に**自分で**貼り付け、再デプロイする
+5. 取引先から請求書が届くメールアドレスで、2 の受信アドレスへの**自動転送**を設定する（Gmail・Outlook の転送設定）
+
+署名が合わない呼び出しは 401 で拒否され、何も登録されません。
+
+### 7-3. 予約送信を 5 分ごとに動かす
+
+Vercel の無料プランの Cron は 1 日 1 回しか動かないため、予約送信は Supabase から呼び出します。
+
+1. Vercel に `CRON_SECRET`（32 文字以上のランダムな文字列）が設定されていることを確認する
+2. `supabase/deploy/enable-scheduled-sending.sql` の 2 行（Company OS の URL と CRON_SECRET）を書き換え、
+   Supabase の SQL Editor で実行する
+3. 5 分後、同じファイル末尾の確認用 SQL で `status_code` が 200 になっていることを確認する
+
+設定しなかった場合も、Vercel 側の 1 日 1 回（10 時台）の実行で予約は送られます（遅れるだけです）。
 
 ---
 

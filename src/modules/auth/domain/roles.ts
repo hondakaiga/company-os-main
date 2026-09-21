@@ -53,6 +53,8 @@ export type Capability =
   | 'settlement.execute'
   | 'invoice.create'
   | 'invoice.send'
+  | 'received_invoice.create'
+  | 'received_invoice.manage'
   | 'master.manage'
   | 'organization.manage'
   | 'audit.view'
@@ -65,6 +67,9 @@ const REQUIRED_ROLE: Record<Capability, MemberRole> = {
   'settlement.execute': 'admin',
   'invoice.create': 'member',
   'invoice.send': 'admin',
+  // 受領請求書: 登録は member、確認・支払の記録は admin 以上（009 / 015 の RLS と一致）
+  'received_invoice.create': 'member',
+  'received_invoice.manage': 'admin',
   'master.manage': 'admin',
   'organization.manage': 'owner',
   'audit.view': 'admin',

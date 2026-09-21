@@ -77,8 +77,27 @@ export default async function PartnersPage() {
             <TextInput name="contact_name" hint />
           </Field>
 
+          <Field
+            label="敬称"
+            name="honorific"
+            hint="宛名の一番下の行に付きます。「自動」は担当者名があれば様、なければ御中です。"
+          >
+            <Select
+              name="honorific"
+              options={[
+                { value: '', label: '自動' },
+                { value: '御中', label: '御中' },
+                { value: '様', label: '様' },
+              ]}
+            />
+          </Field>
+
           <Field label="メールアドレス" name="email" hint="請求書の送信先になります。">
             <TextInput name="email" type="email" hint />
+          </Field>
+
+          <Field label="CC" name="cc_emails" hint="請求書を送るときの CC の初期値です。複数あるときはカンマで区切ります。">
+            <TextInput name="cc_emails" hint placeholder="a@example.co.jp, b@example.co.jp" />
           </Field>
 
           <Field label="住所" name="address">
@@ -153,8 +172,11 @@ export default async function PartnersPage() {
                       </td>
                       <td>
                         {partner.email ?? '—'}
+                        {partner.ccEmails.length > 0 && <div className="muted">CC: {partner.ccEmails.join(', ')}</div>}
                         {partner.contactName !== null && (
-                          <div className="muted">{partner.contactName} 様</div>
+                          <div className="muted">
+                            {partner.contactName} {partner.honorific ?? '様'}
+                          </div>
                         )}
                       </td>
                       <td>{term?.label ?? '未設定（翌月末）'}</td>

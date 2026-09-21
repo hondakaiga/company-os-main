@@ -77,6 +77,8 @@ describe('操作権限（要件 4-3 の表）', () => {
       'settlement.execute',
       'invoice.create',
       'invoice.send',
+      'received_invoice.create',
+      'received_invoice.manage',
       'master.manage',
       'organization.manage',
     ]
@@ -104,6 +106,12 @@ describe('操作権限（要件 4-3 の表）', () => {
     for (const capability of all) {
       expect(can('owner', capability)).toBe(true)
     }
+  })
+
+  it('受領請求書: 登録は member から、確認・支払の記録は admin 以上', () => {
+    expect(can('member', 'received_invoice.create')).toBe(true)
+    expect(can('member', 'received_invoice.manage')).toBe(false)
+    expect(can('admin', 'received_invoice.manage')).toBe(true)
   })
 
   it('監査ログの閲覧は admin 以上', () => {
