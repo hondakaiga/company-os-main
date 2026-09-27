@@ -79,10 +79,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     marginTop: 8,
     marginBottom: 14,
-    width: '60%',
+    width: '66%',
   },
-  amountLabel: { fontSize: 11, fontWeight: 'bold' },
-  amountValue: { fontSize: 18, fontWeight: 'bold' },
+  // 金額が長くなっても（億単位でも）枠からはみ出さないようにする。
+  // ラベルは縮めず、金額との間に余白を取る。
+  amountLabel: { fontSize: 11, fontWeight: 'bold', flexShrink: 0 },
+  amountValue: { fontSize: 18, fontWeight: 'bold', marginLeft: 10 },
   table: { borderTopWidth: 1, borderTopColor: INK },
   headerRow: { flexDirection: 'row', backgroundColor: TINT, borderBottomWidth: 1, borderBottomColor: INK },
   row: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE },
