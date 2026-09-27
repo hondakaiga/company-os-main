@@ -75,7 +75,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1.5,
     borderColor: INK,
-    paddingVertical: 8,
+    paddingTop: 4,
+    paddingBottom: 12,
     paddingHorizontal: 12,
     marginTop: 8,
     marginBottom: 14,
@@ -83,8 +84,17 @@ const styles = StyleSheet.create({
   },
   // 金額が長くなっても（億単位でも）枠からはみ出さないようにする。
   // ラベルは縮めず、金額との間に余白を取る。
-  amountLabel: { fontSize: 11, fontWeight: 'bold', flexShrink: 0 },
-  amountValue: { fontSize: 18, fontWeight: 'bold', marginLeft: 10 },
+  //
+  // 【枠と文字の位置あわせ】
+  //   Noto Sans JP は文字の上下に大きな余白（ascent/descent）を持つため、
+  //   既定のまま並べると文字が枠の下寄りになり、金額が枠線に触れて見える。
+  //   実際に PDF を書き出して画素を測り、ラベルと金額の両方が枠の中央に来る
+  //   値にしている（paddingTop 4 / paddingBottom 12 と、下の lineHeight）。
+  //   フォントや文字サイズを変えたら、必ず測り直すこと。
+  //     PDF_OUT=/tmp/a.pdf npx vitest run tests/integration/invoice-pdf.test.ts
+  //     pdftoppm -png -r 200 /tmp/a.pdf /tmp/a   → 枠の上下の余白を見る
+  amountLabel: { fontSize: 11, fontWeight: 'bold', flexShrink: 0, lineHeight: 0.8 },
+  amountValue: { fontSize: 18, fontWeight: 'bold', marginLeft: 10, lineHeight: 1.2 },
   table: { borderTopWidth: 1, borderTopColor: INK },
   headerRow: { flexDirection: 'row', backgroundColor: TINT, borderBottomWidth: 1, borderBottomColor: INK },
   row: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE },
