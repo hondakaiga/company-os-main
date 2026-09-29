@@ -48,7 +48,12 @@ const membershipRowSchema = z.object({
   is_active: z.boolean(),
   deleted_at: z.string().nullable(),
   organizations: z
-    .object({ name: z.string(), is_active: z.boolean() })
+    .object({
+      name: z.string(),
+      is_active: z.boolean(),
+      // 会社設定も同じ問い合わせで取る（往復を 1 回減らすため）
+      organization_settings: z.array(z.object({ key: z.string(), value: z.unknown() })).nullish(),
+    })
     .nullable(),
 })
 
@@ -63,19 +68,31 @@ const settingRowSchema = z.object({ key: z.string(), value: z.unknown() })
 export const resolveAuth = cache(async (): Promise<AuthResult> => {
   const supabase = await createClient()
 
-  // getUser() は Supabase Auth サーバーへ問い合わせてトークンを検証する。
-  // getSession() は Cookie を信用するだけなので、認可判断に使ってはならない。
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError || !userData.user) return { ok: false, reason: 'not_authenticated' }
+  // 【getClaims を使う理由】
+  //   getUser() は必ず Supabase Auth サーバーへ問い合わせる。画面を開くたびに
+  //   往復が 1 回増え、体感速度に直結する。
+  //   getClaims() は署名鍵が非対称なら手元で検証を完結させ、対称鍵のままなら
+  //   getUser() と同じくサーバーへ問い合わせる。つまり遅くなることはない。
+  //   どちらの場合も「Cookie を信用するだけ」にはならないため、認可判断に使える。
+  //   （getSession() は Cookie を信用するだけなので、ここで使ってはならない）
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims()
+  const claims = claimsData?.claims
+  if (claimsError || !claims?.sub) return { ok: false, reason: 'not_authenticated' }
 
-  const user = userData.user
-  const email = user.email
+  const userId = claims.sub
+  const email = typeof claims.email === 'string' ? claims.email : null
   if (!email) return { ok: false, reason: 'not_a_member' }
+
+  const metadata = (claims.user_metadata ?? {}) as Record<string, unknown>
 
   const { data: rows, error: membershipError } = await supabase
     .from('organization_members')
-    .select('id, organization_id, role, is_active, deleted_at, organizations(name, is_active)')
-    .eq('user_id', user.id)
+    // 会社設定は organizations 経由でまとめて取る。
+    // 別々に問い合わせると往復が 1 回増え、画面表示が目に見えて遅くなる。
+    .select(
+      'id, organization_id, role, is_active, deleted_at, organizations(name, is_active, organization_settings(key, value))',
+    )
+    .eq('user_id', userId)
 
   if (membershipError) {
     throw new Error(`所属の取得に失敗しました: ${membershipError.message}`)
@@ -104,16 +121,9 @@ export const resolveAuth = cache(async (): Promise<AuthResult> => {
 
   let settings = parseOrganizationSettings([]).settings
   if (candidate) {
-    const { data: settingRows, error: settingsError } = await supabase
-      .from('organization_settings')
-      .select('key, value')
-      .eq('organization_id', candidate.organizationId)
-
-    if (settingsError) {
-      throw new Error(`組織設定の取得に失敗しました: ${settingsError.message}`)
-    }
-
-    const parsedSettings = z.array(settingRowSchema).safeParse(settingRows ?? [])
+    const candidateRow = usable.find((row) => row.id === candidate.memberId)
+    const settingRows = candidateRow?.organizations?.organization_settings ?? []
+    const parsedSettings = z.array(settingRowSchema).safeParse(settingRows)
     settings = parseOrganizationSettings(parsedSettings.success ? parsedSettings.data : []).settings
   }
 
@@ -132,11 +142,11 @@ export const resolveAuth = cache(async (): Promise<AuthResult> => {
   return {
     ok: true,
     context: {
-      userId: user.id,
+      userId,
       email,
       displayName:
-        (user.user_metadata?.['full_name'] as string | undefined) ??
-        (user.user_metadata?.['name'] as string | undefined) ??
+        (metadata['full_name'] as string | undefined) ??
+        (metadata['name'] as string | undefined) ??
         null,
       organizationId: decision.membership.organizationId,
       organizationName,

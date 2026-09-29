@@ -59,11 +59,15 @@ export async function middleware(request: NextRequest) {
     },
   })
 
-  // getUser() を呼ぶことでトークンが検証され、必要なら更新される。
-  // この呼び出しを削除するとセッションが切れやすくなる。
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // トークンを検証し、必要なら更新する。この呼び出しを削除するとセッションが切れやすくなる。
+  //
+  // getUser() ではなく getClaims() を使うのは、署名鍵が非対称なら手元で検証が
+  // 完結し、毎リクエストの往復が 1 回減るため。対称鍵のままなら getUser() と
+  // 同じ動きになるので、遅くなることはない。
+  // なお、ここでの判定は「ログイン画面へ送るか」だけに使う。
+  // メンバーかどうかの確認は app/(app)/layout.tsx が改めて行う。
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const user = claimsData?.claims?.sub ? { id: claimsData.claims.sub } : null
 
   const { pathname } = request.nextUrl
 

@@ -126,7 +126,7 @@ a.button.secondary:hover { color: var(--text); }
   background: var(--surface);
   border-color: var(--border-strong);
   color: var(--text);
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .button.secondary:hover:not(:disabled) { background: var(--surface-sunken); }
@@ -291,7 +291,7 @@ th, td {
 th {
   font-size: 0.8rem;
   color: var(--text-muted);
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
   letter-spacing: 0.04em;
   border-bottom-color: var(--border-strong);
@@ -364,7 +364,7 @@ td.amount, th.amount { text-align: right; font-variant-numeric: tabular-nums; }
   padding: 7px 16px;
   border-radius: 999px;
   font-size: 0.86rem;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .filter-row .button:not(.secondary) { font-weight: 700; }
