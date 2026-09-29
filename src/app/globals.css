@@ -1,29 +1,47 @@
+/* ===========================================================================
+   A 案「Quiet」— 生成り地 ＋ 明朝の見出し
+   ---------------------------------------------------------------------------
+   見た目はすべてこの変数で決まる。個別の画面には色を書かない。
+   会社ごとに変えたくなったら、ここではなく organization_settings から
+   CSS 変数を差し込む形にすること（色をコードに散らさないため）。
+=========================================================================== */
 :root {
-  --bg: #f6f7f9;
+  --bg: #faf9f5;          /* 生成り。白より目が疲れにくく、書類らしい */
   --surface: #ffffff;
-  --border: #e3e6ea;
-  --text: #1a1d21;
-  --text-muted: #5b6470;
-  --accent: #1f6feb;
+  --surface-sunken: #fbfaf7;
+  --border: #e7e3d9;
+  --border-strong: #d8d2c6;
+  --text: #1c1b18;
+  --text-muted: #6f6a60;
+  --text-faint: #8a857c;
+  --accent: #1f4e5f;      /* 深い藍緑。青より落ち着き、押す場所が一目で分かる */
+  --accent-hover: #14343f;
   --accent-text: #ffffff;
-  --danger: #b3261e;
-  --warning: #9a5b00;
-  --success: #146c2e;
-  --radius: 10px;
+  --accent-tint: #eaf0f2;
+  --danger: #9c3b1b;
+  --warning: #7a6420;
+  --success: #2c5e3a;
+  --radius: 14px;
+  --radius-sm: 10px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #14171a;
-    --surface: #1c2024;
-    --border: #2d3339;
-    --text: #e8eaed;
-    --text-muted: #9aa4b0;
-    --accent: #4c8dff;
-    --accent-text: #0d1117;
-    --danger: #ff8a80;
-    --warning: #ffc46b;
-    --success: #7ee2a0;
+    --bg: #1b1a17;
+    --surface: #232120;
+    --surface-sunken: #1f1d1b;
+    --border: #3a3733;
+    --border-strong: #4a463f;
+    --text: #efece5;
+    --text-muted: #a9a297;
+    --text-faint: #8c857a;
+    --accent: #8fc2cf;
+    --accent-hover: #a9d4de;
+    --accent-text: #14262c;
+    --accent-tint: #24333a;
+    --danger: #e8a08a;
+    --warning: #e0c27a;
+    --success: #9ccfaa;
   }
 }
 
@@ -34,13 +52,23 @@ html, body {
   padding: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP",
-               "Yu Gothic UI", Meiryo, sans-serif;
+  font-family: "Zen Kaku Gothic New", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+               "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
   line-height: 1.7;
   -webkit-font-smoothing: antialiased;
 }
 
+/* 見出しは明朝。画面の性格がここで決まる */
+h1, h2, h3, .card h1, .panel h2 {
+  font-family: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", serif;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+h1 { font-size: 1.9rem; }
+
 a { color: var(--accent); }
+a:hover { color: var(--accent-hover); }
 
 .centered {
   min-height: 100dvh;
@@ -71,38 +99,47 @@ a { color: var(--accent); }
   justify-content: center;
   gap: 8px;
   width: 100%;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  /* 押す場所は指でも確実に当たる大きさにする（最小 44px） */
+  min-height: 46px;
+  padding: 12px 22px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   background: var(--accent);
   color: var(--accent-text);
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
+  transition: background-color 0.12s ease;
 }
 
-.button:disabled { opacity: 0.6; cursor: progress; }
+.button:hover:not(:disabled) { background: var(--accent-hover); }
+
+.button:disabled { opacity: 0.55; cursor: progress; }
 
 .button.secondary {
-  background: transparent;
+  background: var(--surface);
+  border-color: var(--border-strong);
   color: var(--text);
+  font-weight: 500;
 }
+
+.button.secondary:hover:not(:disabled) { background: var(--surface-sunken); }
 
 .notice {
   margin: 16px 0;
-  padding: 12px 14px;
-  border-radius: var(--radius);
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--surface-sunken);
   font-size: 0.9rem;
 }
 
 .notice.error { border-color: var(--danger); color: var(--danger); }
 
 .shell {
-  max-width: 960px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 24px;
+  padding: 28px 28px 64px;
 }
 
 .shell header {
@@ -112,16 +149,20 @@ a { color: var(--accent); }
   align-items: baseline;
   justify-content: space-between;
   padding-bottom: 16px;
-  border-bottom: 1px solid var(--border);
 }
+
+/* 画面いちばん上の会社名は、見出しと同じ明朝で出す */
+.shell header strong,
+.shell header b { font-family: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; }
 
 .badge {
   display: inline-block;
-  padding: 2px 10px;
+  padding: 3px 11px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  font-size: 0.8rem;
+  border: 1px solid var(--border-strong);
+  font-size: 0.78rem;
   color: var(--text-muted);
+  background: var(--surface);
 }
 
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
@@ -134,34 +175,37 @@ dl.kv dd { margin: 0; }
 .nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: 16px 0 24px;
+  gap: 22px;
+  margin: 18px 0 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
 }
 
 .nav a {
-  padding: 6px 12px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
+  padding: 2px 0;
+  border: 0;
   text-decoration: none;
-  font-size: 0.9rem;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
 }
 
-.nav a:hover { background: var(--surface); }
+.nav a:hover { color: var(--text); border-bottom-color: var(--border-strong); }
 
 /* ---------------------------------------------------------------------------
    設定画面
 --------------------------------------------------------------------------- */
 .panel {
   margin: 24px 0;
-  padding: 24px;
+  padding: 28px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
 .panel h2 {
-  margin: 0 0 4px;
-  font-size: 1.05rem;
+  margin: 0 0 6px;
+  font-size: 1.15rem;
 }
 
 .stack { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
@@ -196,15 +240,16 @@ input[type='date'],
 textarea,
 select {
   width: 100%;
-  padding: 9px 11px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
+  min-height: 44px;
+  padding: 11px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--text);
   font: inherit;
 }
 
-textarea { resize: vertical; }
+textarea { resize: vertical; min-height: 88px; }
 
 input:focus-visible,
 textarea:focus-visible,
@@ -238,10 +283,12 @@ th, td {
 }
 
 th {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--text-muted);
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
+  letter-spacing: 0.04em;
+  border-bottom-color: var(--border-strong);
 }
 
 tr.inactive { opacity: 0.55; }
@@ -261,9 +308,9 @@ td .badge { margin-right: 4px; }
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.85em;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--bg);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-sunken);
   border: 1px solid var(--border);
 }
 
@@ -287,9 +334,10 @@ td.amount, th.amount { text-align: right; font-variant-numeric: tabular-nums; }
 
 .figure {
   margin: 4px 0;
-  font-size: 1.9rem;
+  font-size: 2rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
 }
 
 .hint.warning { color: var(--warning); }
@@ -466,4 +514,11 @@ fieldset.field legend {
   white-space: pre-wrap;
   font-size: 0.95rem;
   line-height: 1.7;
+}
+
+/* 現在いる画面を下線と太字で示す */
+.nav a[aria-current='page'] {
+  color: var(--text);
+  font-weight: 700;
+  border-bottom-color: var(--accent);
 }

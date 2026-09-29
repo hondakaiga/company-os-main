@@ -1,4 +1,7 @@
+'use client'
+
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 
 import { can, type MemberRole } from '@/modules/auth/domain/roles'
 
@@ -9,6 +12,7 @@ import { can, type MemberRole } from '@/modules/auth/domain/roles'
  * ただし表示を隠すのは親切のためであり、実際の遮断は各ページと RLS が行う。
  */
 export function Nav({ role }: { role: MemberRole }) {
+  const pathname = usePathname()
   const links: Array<{ href: string; label: string }> = [{ href: '/', label: 'ホーム' }]
 
   // 経費は viewer 以外の全員が使う（viewer は閲覧のみだが一覧は見られる）
@@ -50,7 +54,15 @@ export function Nav({ role }: { role: MemberRole }) {
           どのページも DB を読む動的ページなので、先読みしても結果を使い回せない。
       */}
       {links.map((link) => (
-        <Link key={link.href} href={link.href} prefetch={false}>
+        <Link
+          key={link.href}
+          href={link.href}
+          prefetch={false}
+          // 今どの画面にいるかを下線と太字で示す（/ は完全一致でのみ現在地）
+          aria-current={
+            (link.href === '/' ? pathname === '/' : pathname.startsWith(link.href)) ? 'page' : undefined
+          }
+        >
           {link.label}
         </Link>
       ))}
