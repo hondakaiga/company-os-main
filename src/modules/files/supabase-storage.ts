@@ -7,6 +7,8 @@
 
 import 'server-only'
 
+import { createHash } from 'node:crypto'
+
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
@@ -21,6 +23,43 @@ import type {
 export const DOCUMENTS_BUCKET = 'documents'
 
 /**
+ * Supabase Storage のキーに使える文字。
+ * これ以外（日本語・全角カッコなど）が入ると "Invalid key" で保存に失敗する。
+ * 実際にはもう少し広い文字が通るが、記号ごとの可否に依存すると
+ * また同じ失敗を繰り返すため、確実に通る範囲だけに絞っている。
+ */
+const SUPABASE_SAFE_CHAR = /[^A-Za-z0-9._-]/g
+
+/**
+ * パスの 1 セグメントを Supabase Storage が受け付ける形に直す。
+ *
+ * 【なぜ必要か】
+ *   保存先は「区分／取引先名／請求日_件名.pdf」で、日本語が普通に入る。
+ *   Google Drive はそのまま扱えるが、Supabase Storage は ASCII の一部しか
+ *   受け付けず、日本語名の請求書を保存しようとすると必ず失敗する。
+ *
+ * 【名前がぶつからないようにする】
+ *   使えない文字を "_" にするだけだと、「A社」と「B社」が同じキーになってしまう。
+ *   元の文字列のハッシュを短く付けて、別の名前が同じキーにならないようにする。
+ *   同じ名前なら同じキーになるので、「同名なら次の候補を使う」仕組みは今までどおり働く。
+ *
+ * 【人が見る名前は変わらない】
+ *   利用者に見えるファイル名は files.filename に日本語のまま保存され、
+ *   ダウンロード時もそちらを使う。ここで直すのは保管庫の中の住所だけ。
+ */
+export function toStorageSegment(segment: string): string {
+  const safe = segment.replace(SUPABASE_SAFE_CHAR, '_')
+  if (safe === segment) return segment
+
+  const hash = createHash('sha256').update(segment).digest('hex').slice(0, 8)
+  const trimmed = safe.replace(/_+/g, '_').replace(/^_|_$/g, '')
+  const extension = /\.[A-Za-z0-9]+$/.exec(trimmed)?.[0] ?? ''
+  const base = extension === '' ? trimmed : trimmed.slice(0, -extension.length)
+
+  return `${base === '' ? 'file' : base}_${hash}${extension}`
+}
+
+/**
  * 保存パスを組み立てる。
  *
  * 先頭を organization_id にすることで、Storage のポリシーでも
@@ -30,6 +69,7 @@ export function buildStoragePath(input: PutFileInput): string {
   const segments = [input.organizationId, ...input.folders, input.fileName]
     .map((segment) => segment.replace(/^\/+|\/+$/g, ''))
     .filter((segment) => segment !== '')
+    .map(toStorageSegment)
 
   return segments.join('/')
 }
