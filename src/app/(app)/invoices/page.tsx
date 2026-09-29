@@ -55,7 +55,7 @@ export default async function InvoicesPage({
         「送信する」または「予約を承認」を押したときに、はじめて取引先へ送られます。
       </p>
 
-      <nav className="button-row" aria-label="絞り込み">
+      <nav className="button-row filter-row" aria-label="絞り込み">
         {TABS.map((item) => (
           <Link
             key={item.key}

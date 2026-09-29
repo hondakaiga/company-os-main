@@ -81,7 +81,7 @@ export default async function ReceivedInvoicesPage({
         </div>
       )}
 
-      <nav className="button-row" aria-label="絞り込み">
+      <nav className="button-row filter-row" aria-label="絞り込み">
         {TABS.map((item) => (
           <Link
             key={item.key}

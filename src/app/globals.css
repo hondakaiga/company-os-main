@@ -112,7 +112,13 @@ a:hover { color: var(--accent-hover); }
   transition: background-color 0.12s ease;
 }
 
+/* リンクをボタンの見た目で使う箇所があるため、下線と文字色を打ち消す */
+a.button { text-decoration: none; color: var(--accent-text); }
+a.button.secondary { color: var(--text); }
+
 .button:hover:not(:disabled) { background: var(--accent-hover); }
+a.button:hover { color: var(--accent-text); }
+a.button.secondary:hover { color: var(--text); }
 
 .button:disabled { opacity: 0.55; cursor: progress; }
 
@@ -175,7 +181,7 @@ dl.kv dd { margin: 0; }
 .nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 22px;
+  gap: 18px;
   margin: 18px 0 0;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--border);
@@ -349,6 +355,22 @@ td.amount, th.amount { text-align: right; font-variant-numeric: tabular-nums; }
 }
 
 .button-row .button { width: auto; min-width: 140px; }
+
+/* 一覧の絞り込みタブ。操作の主役ではないので、他のボタンより控えめにする */
+.filter-row .button {
+  width: auto;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.filter-row .button:not(.secondary) { font-weight: 700; }
+
+.filter-row .button.secondary { border-color: transparent; background: transparent; color: var(--text-muted); }
+.filter-row .button.secondary:hover { background: var(--surface); color: var(--text); }
 
 .uploaded-list {
   margin: 8px 0 0;
