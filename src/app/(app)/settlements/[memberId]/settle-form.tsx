@@ -1,8 +1,7 @@
 'use client'
 
 import { useActionState, useState } from 'react'
-import { useFormStatus } from 'react-dom'
-
+import { ConfirmSubmit } from '@/components/confirm-submit'
 import { executeSettlement } from '@/modules/settlements/actions'
 import {
   describeSettlementConfirmation,
@@ -115,35 +114,14 @@ export function SettleForm({
         この操作は<strong>記録上の精算</strong>です。実際の振込は別途行ってください。
       </p>
 
-      <SettleButton payerName={payerName} amount={amount} count={count} />
+      <ConfirmSubmit
+        label={`${YEN.format(amount)} 円を精算済みにする`}
+        confirmLabel="精算済みにする"
+        pendingLabel="処理しています…"
+        confirmation={describeSettlementConfirmation(payerName, amount, count)}
+        disabled={count === 0}
+      />
     </form>
   )
 }
 
-function SettleButton({
-  payerName,
-  amount,
-  count,
-}: {
-  payerName: string
-  amount: number
-  count: number
-}) {
-  const { pending } = useFormStatus()
-
-  return (
-    <button
-      type="submit"
-      className="button"
-      disabled={pending || count === 0}
-      onClick={(event) => {
-        const ok = window.confirm(describeSettlementConfirmation(payerName, amount, count))
-        if (!ok) event.preventDefault()
-      }}
-    >
-      {pending
-        ? '処理しています…'
-        : `${YEN.format(amount)} 円を精算済みにする`}
-    </button>
-  )
-}

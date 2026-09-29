@@ -450,3 +450,20 @@ fieldset.field legend {
   min-height: 36px;
 }
 .field label.radio input { width: auto; margin: 0; }
+
+/* 取り返しのつかない操作の確認パネル（ブラウザの confirm の代わり）。
+   画面内に出すことで、どの環境でも同じように確認してから押せる。 */
+.confirm-panel {
+  margin-top: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.confirm-panel .confirm-text {
+  margin: 0 0 12px;
+  white-space: pre-wrap;
+  font-size: 0.95rem;
+  line-height: 1.7;
+}

@@ -24,6 +24,14 @@ import { ApproveForm, DiscardForm, RecoverForm } from './approve-form'
 
 export const metadata = { title: '請求書 | Company OS' }
 
+/**
+ * 承認（送信）の Server Action は、この画面のルートとして実行される。
+ * 日本語フォントを埋め込んだ PDF の生成 → 保存 → メール送信までを 1 回で行うため、
+ * 既定の実行時間では初回（コールド起動）に足りないことがある。
+ * 足りないと途中で切られ、利用者には「押しても何も起きない」ように見える。
+ */
+export const maxDuration = 60
+
 const YEN = new Intl.NumberFormat('ja-JP')
 
 function tomorrowInJst(): string {

@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
+import { ConfirmSubmit } from '@/components/confirm-submit'
 import { approveInvoiceAction, discardInvoiceAction, recoverStuckInvoiceAction } from '@/modules/invoices/actions'
 import { IDLE } from '@/modules/shared/action-result'
 
@@ -12,7 +13,7 @@ const YEN = new Intl.NumberFormat('ja-JP')
  * 送信する / 予約を承認（docs/ui-rules.md 2-5：最も事故が起きやすい画面）。
  *
  * - 送信先を大きく表示し、ここで修正できる
- * - 押す前に「誰に・どの番号を・いくら」送るかを確認ダイアログで具体的に示す
+ * - 押す前に「誰に・どの番号を・いくら」送るかを画面内の確認パネルで具体的に示す
  * - 押した瞬間にボタンを無効化する（ただし二重送信を防ぐ本体は DB）
  */
 export function ApproveForm({
@@ -121,29 +122,14 @@ export function ApproveForm({
         </div>
       )}
 
-      <ConfirmButton
+      <ConfirmSubmit
         label={isRetry ? '再送する' : mode === 'now' ? '確認して送信する' : '確認して予約を承認'}
+        confirmLabel={mode === 'now' ? 'この内容で送信する' : 'この内容で予約する'}
+        pendingLabel="処理しています…"
         confirmation={confirmation}
         disabled={addresses.length === 0}
       />
     </form>
-  )
-}
-
-function ConfirmButton({ label, confirmation, disabled }: { label: string; confirmation: string; disabled: boolean }) {
-  const { pending } = useFormStatus()
-
-  return (
-    <button
-      type="submit"
-      className="button"
-      disabled={pending || disabled}
-      onClick={(event) => {
-        if (!window.confirm(confirmation)) event.preventDefault()
-      }}
-    >
-      {pending ? '処理しています…' : label}
-    </button>
   )
 }
 
@@ -165,28 +151,14 @@ export function DiscardForm({ invoiceId, invoiceNumber }: { invoiceId: string; i
         <input id="reason" name="reason" type="text" placeholder="例: 金額の誤り" />
       </div>
 
-      <DiscardButton invoiceNumber={invoiceNumber} />
+      <ConfirmSubmit
+        label="破棄する"
+        confirmLabel="破棄する"
+        pendingLabel="処理しています…"
+        confirmation={`請求書 ${invoiceNumber} を破棄します。\n番号は欠番にならないよう「破棄済み」として残り、元に戻せません。`}
+        danger
+      />
     </form>
-  )
-}
-
-function DiscardButton({ invoiceNumber }: { invoiceNumber: string }) {
-  const { pending } = useFormStatus()
-
-  return (
-    <button
-      type="submit"
-      className="button danger"
-      disabled={pending}
-      onClick={(event) => {
-        const ok = window.confirm(
-          `請求書 ${invoiceNumber} を破棄します。\n番号は欠番にならないよう「破棄済み」として残り、元に戻せません。`,
-        )
-        if (!ok) event.preventDefault()
-      }}
-    >
-      {pending ? '処理しています…' : '破棄する'}
-    </button>
   )
 }
 

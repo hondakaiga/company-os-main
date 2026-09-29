@@ -3,6 +3,8 @@
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
+import { ConfirmSubmit } from '@/components/confirm-submit'
+
 import { decideExpense } from '@/modules/approvals/actions'
 import { IDLE } from '@/modules/shared/action-result'
 
@@ -95,23 +97,16 @@ function DecisionButtons({
         差し戻す
       </button>
 
-      <button
-        type="submit"
+      {/* 却下は再申請できない。取り返しがつかない操作なので画面内で確認する。 */}
+      <ConfirmSubmit
+        label="却下する"
+        confirmLabel="却下する"
+        pendingLabel="処理しています…"
+        confirmation={`${payerName} の経費 ${yen} 円を却下します。\n却下した経費は再申請できません。`}
         name="decision"
         value="rejected"
-        className="button danger"
-        disabled={pending}
-        onClick={(event) => {
-          // 却下は再申請できない。取り返しがつかない操作なので確認する。
-          const ok = window.confirm(
-            `${payerName} の経費 ${yen} 円を却下します。\n` +
-              '却下した経費は再申請できません。よろしいですか？',
-          )
-          if (!ok) event.preventDefault()
-        }}
-      >
-        却下する
-      </button>
+        danger
+      />
     </div>
   )
 }

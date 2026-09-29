@@ -43,8 +43,14 @@ export function Nav({ role }: { role: MemberRole }) {
 
   return (
     <nav className="nav">
+      {/*
+        prefetch を切っている理由:
+          このナビはどの画面にも出るため、既定の先読みのままだと 1 画面を開くたびに
+          全ページ分のサーバー描画（DB 問い合わせつき）が走り、操作の反応が目に見えて遅くなる。
+          どのページも DB を読む動的ページなので、先読みしても結果を使い回せない。
+      */}
       {links.map((link) => (
-        <Link key={link.href} href={link.href}>
+        <Link key={link.href} href={link.href} prefetch={false}>
           {link.label}
         </Link>
       ))}
