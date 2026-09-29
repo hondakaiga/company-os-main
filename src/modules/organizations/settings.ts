@@ -148,6 +148,25 @@ export function toSettingRows(settings: Partial<OrganizationSettings>): Organiza
   return Object.entries(settings).map(([key, value]) => ({ key, value }))
 }
 
+/**
+ * 検証済みの値から「その画面が実際に送ってきた項目」だけを取り出す。
+ *
+ * 【なぜ必要か】
+ *   会社設定の画面は 7 つの区画に分かれていて、保存ボタンも区画ごとにある。
+ *   検証には全体スキーマの .partial() を使うが、zod は渡されなかった項目にも
+ *   .default() の値を入れて返す。検証結果をそのまま保存すると、
+ *   「会社情報」を保存しただけでメール設定や端数処理まで既定値に戻り、
+ *   他の区画の設定が消える。実際にこの事故が起きた。
+ *
+ *   端数処理が既定値に戻ると全請求書の金額がずれるため、実害が大きい。
+ */
+export function pickProvidedSettings<T extends Record<string, unknown>>(
+  input: Record<string, unknown>,
+  parsed: T,
+): Partial<T> {
+  return Object.fromEntries(Object.keys(input).map((key) => [key, parsed[key]])) as Partial<T>
+}
+
 /** 設定を空（＝すべて既定値）で作る。テストと seed で使う。 */
 export function defaultOrganizationSettings(): OrganizationSettings {
   return organizationSettingsSchema.parse({})

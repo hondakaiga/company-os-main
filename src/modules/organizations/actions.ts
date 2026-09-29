@@ -30,7 +30,7 @@ import {
 import { checkbox, integer, list, requiredText, text } from '@/modules/shared/form-data'
 
 import { getSettings, updateOrganization, upsertSettings } from './repository'
-import { organizationSettingsSchema } from './settings'
+import { organizationSettingsSchema, pickProvidedSettings } from './settings'
 
 const SETTINGS_PATH = '/settings'
 
@@ -54,6 +54,13 @@ async function saveSettings(
     return failure('入力内容を確認してください。', fieldErrorsFromZod(parsed.error.issues))
   }
 
+  // 【この画面が送ってきた key だけを保存する】
+  //   zod の .partial() は「渡されなかった key」にも .default() の値を入れて返す。
+  //   parsed.data をそのまま保存すると、会社情報を保存しただけでメール設定や
+  //   請求書番号の接頭辞・端数処理まで既定値で上書きされ、他の区画の設定が消える。
+  //   検証は全体スキーマで行い、書き込みは input の key に絞る。
+  const values = pickProvidedSettings(input, parsed.data)
+
   const { settings: before } = await getSettings(context.organizationId)
 
   if (organizationName !== null) {
@@ -63,9 +70,9 @@ async function saveSettings(
     })
   }
 
-  await upsertSettings(context.organizationId, context.userId, parsed.data)
+  await upsertSettings(context.organizationId, context.userId, values)
 
-  const changedKeys = Object.keys(parsed.data)
+  const changedKeys = Object.keys(values)
   await recordAudit(context, {
     action: 'organization.settings_changed',
     targetType: 'organization',
@@ -73,7 +80,7 @@ async function saveSettings(
     before: Object.fromEntries(
       changedKeys.map((key) => [key, before[key as keyof typeof before] ?? null]),
     ),
-    after: parsed.data,
+    after: values,
   })
 
   revalidatePath(SETTINGS_PATH)
