@@ -16,15 +16,17 @@
  *   空欄なら人間が入力するが、誤った値が入っていると見逃される。
  */
 
-import type { TaxRateType } from '@/modules/expenses/domain/expense'
-
-/** AI からの生の抽出結果。すべて信用しない前提で unknown 寄りに受ける。 */
+/**
+ * AI からの生の抽出結果。すべて信用しない前提で unknown 寄りに受ける。
+ *
+ * 【読み取るのは日付と金額だけ】
+ *   店舗名・税率・勘定科目は AI に推測させない。
+ *   これらは誤ると経理の記録として害になる一方、人が選ぶのは一瞬で済む。
+ *   「AI が埋めた値は正しい」と思い込ませないためにも、対象を絞る。
+ */
 export interface RawExtraction {
   date?: unknown
-  merchant?: unknown
   amount?: unknown
-  tax_rate?: unknown
-  category_hint?: unknown
   confidence?: unknown
 }
 
@@ -32,13 +34,8 @@ export interface RawExtraction {
 export interface ReceiptExtraction {
   /** 'YYYY-MM-DD'。読み取れなければ null。 */
   usedOn: string | null
-  /** 店舗・支払先の名称。 */
-  merchant: string | null
   /** 税込金額（円・整数）。 */
   amount: number | null
-  taxRateType: TaxRateType | null
-  /** 勘定科目の候補（AI が返した文字列）。 */
-  categoryHint: string | null
   /** 0〜1。読み取れなければ 0 として扱う。 */
   confidence: number
 }
@@ -133,39 +130,6 @@ export function normaliseAmount(value: unknown): number | null {
 }
 
 // ---------------------------------------------------------------------------
-// 税率
-// ---------------------------------------------------------------------------
-
-/**
- * 税率を区分に正規化する。
- *
- * 【判断がつかなければ null】
- *   null はフォーム側で「未選択」になり、人間が選ぶ。
- *   勝手に 10% を入れると、軽減税率の取引が 10% で申請されてしまう。
- */
-export function normaliseTaxRate(value: unknown): TaxRateType | null {
-  if (value === null || value === undefined) return null
-
-  if (typeof value === 'number') {
-    if (value === 10) return 'rate_10'
-    if (value === 8) return 'rate_8'
-    if (value === 0) return 'exempt'
-    return null
-  }
-
-  if (typeof value !== 'string') return null
-
-  const text = value.trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
-
-  if (/^10\s*%?$/.test(text)) return 'rate_10'
-  if (/^8\s*%?$/.test(text)) return 'rate_8'
-  if (/^0\s*%?$/.test(text) || text === '対象外' || text === '非課税' || text === 'exempt') return 'exempt'
-  if (text === '不明' || text === 'unknown') return 'unknown'
-
-  return null
-}
-
-// ---------------------------------------------------------------------------
 // 信頼度
 // ---------------------------------------------------------------------------
 
@@ -181,74 +145,11 @@ export function normaliseConfidence(value: unknown): number {
 // ---------------------------------------------------------------------------
 
 export function normaliseExtraction(raw: RawExtraction): ReceiptExtraction {
-  const merchant =
-    typeof raw.merchant === 'string' && raw.merchant.trim() !== ''
-      ? raw.merchant.trim().slice(0, 100)
-      : null
-
-  const categoryHint =
-    typeof raw.category_hint === 'string' && raw.category_hint.trim() !== ''
-      ? raw.category_hint.trim().slice(0, 50)
-      : null
-
   return {
     usedOn: normaliseDate(raw.date),
-    merchant,
     amount: normaliseAmount(raw.amount),
-    taxRateType: normaliseTaxRate(raw.tax_rate),
-    categoryHint,
     confidence: normaliseConfidence(raw.confidence),
   }
-}
-
-// ---------------------------------------------------------------------------
-// 勘定科目の対応づけ
-// ---------------------------------------------------------------------------
-
-export interface CategoryChoice {
-  id: string
-  code: string
-  name: string
-  isActive: boolean
-}
-
-/**
- * AI が返した科目候補を、会社が定義した勘定科目に対応づける。
- *
- * 【あいまい一致をしない】
- *   「旅費」と「旅費交通費」を機械的に結びつけると、
- *   会社によっては別の科目に誤って割り当てられる。
- *   完全一致（表記ゆれの正規化のみ）で対応づけ、外れたら null を返して人間に選ばせる。
- *
- * 会社ごとに科目名が違うため、ここに科目名をハードコードしてはならない。
- */
-export function matchCategory(
-  hint: string | null,
-  categories: readonly CategoryChoice[],
-): CategoryChoice | null {
-  if (hint === null) return null
-
-  const normalised = normaliseCategoryName(hint)
-  if (normalised === '') return null
-
-  const active = categories.filter((category) => category.isActive)
-
-  // 名前の完全一致（表記ゆれを吸収したうえで）
-  const byName = active.find((category) => normaliseCategoryName(category.name) === normalised)
-  if (byName) return byName
-
-  // コードの完全一致（AI が 'travel' のような英語コードを返した場合）
-  const byCode = active.find((category) => category.code.toLowerCase() === hint.trim().toLowerCase())
-  if (byCode) return byCode
-
-  return null
-}
-
-function normaliseCategoryName(name: string): string {
-  return name
-    .trim()
-    .replace(/[\s　]/g, '')
-    .replace(/[（）()]/g, '')
 }
 
 // ---------------------------------------------------------------------------
@@ -274,8 +175,6 @@ export function reviewFlags(
   const missingFields: string[] = []
   if (extraction.usedOn === null) missingFields.push('使用日')
   if (extraction.amount === null) missingFields.push('金額')
-  if (extraction.taxRateType === null) missingFields.push('税率')
-  if (extraction.merchant === null) missingFields.push('店舗名')
 
   return {
     lowConfidence: extraction.confidence < confidenceThreshold,

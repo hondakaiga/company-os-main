@@ -11,10 +11,8 @@ import sharp from 'sharp'
 
 import { createAnthropicProvider } from './anthropic'
 import {
-  matchCategory,
   normaliseExtraction,
   reviewFlags,
-  type CategoryChoice,
   type RawExtraction,
   type ReceiptExtraction,
   type ReviewFlags,
@@ -38,29 +36,31 @@ const SYSTEM_PROMPT = [
   '誤った値を返すことは、空欄で返すことより有害です。',
 ].join('\n')
 
+/**
+ * 読み取るのは日付と金額だけ。
+ *
+ * 店舗名・税率・勘定科目を AI に推測させると、誤った値がそのまま
+ * 経理の記録として残る。これらは人が選べば一瞬で済み、間違えても気づける。
+ * 一方、日付と金額の書き写しは手間がかかるうえ、書き間違いに気づきにくい。
+ * AI に任せる価値があるのはこの 2 つだけ、という判断。
+ */
 const USER_PROMPT = [
   'この領収書から次の項目を読み取り、JSON だけを返してください。',
   '',
   '{',
   '  "date": "YYYY-MM-DD 形式の日付。読み取れなければ null",',
-  '  "merchant": "店舗名・支払先。読み取れなければ null",',
   '  "amount": "税込の合計金額。数字のみ（カンマや円を含めない）。読み取れなければ null",',
-  '  "tax_rate": "主たる税率。10 / 8 / 0 のいずれか。判断できなければ null",',
-  '  "category_hint": "勘定科目の候補（例: 旅費交通費）。判断できなければ null",',
   '  "confidence": "全体の読み取り確信度。0 から 1 の小数"',
   '}',
   '',
   '注意:',
   '- 合計金額を返してください。小計や税額ではありません。',
-  '- 複数の税率が混在する場合は、金額が大きいほうの税率を返してください。',
   '- 手書きや不鮮明で判断できない項目は、必ず null にしてください。',
   '- confidence は控えめに見積もってください。',
 ].join('\n')
 
 export interface ExtractionResult {
   extraction: ReceiptExtraction
-  /** 会社の勘定科目に対応づけられた候補。対応づかなければ null。 */
-  matchedCategory: CategoryChoice | null
   flags: ReviewFlags
   provider: AiProviderName
   model: string
@@ -157,7 +157,6 @@ export async function prepareImage(bytes: Uint8Array): Promise<{ bytes: Uint8Arr
  */
 export async function extractReceipt(
   imageBytes: Uint8Array,
-  categories: readonly CategoryChoice[],
   config: ExtractionConfig,
 ): Promise<ExtractionResult | null> {
   try {
@@ -181,7 +180,6 @@ export async function extractReceipt(
 
     return {
       extraction,
-      matchedCategory: matchCategory(extraction.categoryHint, categories),
       flags: reviewFlags(extraction, config.confidenceThreshold),
       provider: response.model === config.model ? config.provider : config.provider,
       model: response.model,

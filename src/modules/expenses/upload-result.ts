@@ -6,15 +6,15 @@
  *   型と定数はここに置く。
  */
 
-/** AI が読み取った下書き。人間が確認して確定する。 */
+/**
+ * AI が読み取った下書き。人間が確認して確定する。
+ *
+ * 読み取るのは日付と金額だけ。店舗名・税率・勘定科目は人が選ぶ。
+ * 誤った値が経理の記録に残るより、選ぶ手間のほうが小さいという判断。
+ */
 export interface ReceiptDraft {
   usedOn: string | null
-  merchant: string | null
   amount: number | null
-  taxRateType: string | null
-  /** 会社の勘定科目に対応づいた場合のみ。 */
-  categoryId: string | null
-  categoryName: string | null
   confidence: number
   /** 「要確認」の表示文言。 */
   reviewMessages: string[]

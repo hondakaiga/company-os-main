@@ -48,11 +48,9 @@ export function ExpenseForm({
     setDraft(next)
 
     const filled = new Set<string>()
+    // AI が読み取るのは日付と金額だけ
     if (next.usedOn !== null) filled.add('used_on')
     if (next.amount !== null) filled.add('amount')
-    if (next.taxRateType !== null) filled.add('tax_rate_type')
-    if (next.merchant !== null) filled.add('partner_name_raw')
-    if (next.categoryId !== null) filled.add('category_id')
     setAiFilled(filled)
   }
 
@@ -208,12 +206,7 @@ export function ExpenseForm({
             <label htmlFor="category_id">
               勘定科目<span className="required"> ※必須</span>
             </label>
-            <select
-              key={`category-${draft?.categoryId ?? ''}`}
-              id="category_id"
-              name="category_id"
-              defaultValue={draft?.categoryId ?? ''}
-            >
+            <select id="category_id" name="category_id" defaultValue="">
               <option value="">選択してください</option>
               {categories.map((category) => (
                 <option key={category.value} value={category.value}>
@@ -255,12 +248,7 @@ export function ExpenseForm({
             <label htmlFor="tax_rate_type">
               税率<span className="required"> ※必須</span>
             </label>
-            <select
-              key={`tax-${draft?.taxRateType ?? ''}`}
-              id="tax_rate_type"
-              name="tax_rate_type"
-              defaultValue={draft?.taxRateType ?? 'rate_10'}
-            >
+            <select id="tax_rate_type" name="tax_rate_type" defaultValue="rate_10">
               {TAX_RATE_TYPES.map((rate) => (
                 <option key={rate} value={rate}>
                   {TAX_RATE_LABELS[rate]}
@@ -294,15 +282,7 @@ export function ExpenseForm({
 
           <div className="field">
             <label htmlFor="partner_name_raw">店舗名（マスタに無い場合）</label>
-            <input
-              key={`merchant-${draft?.merchant ?? ''}`}
-              id="partner_name_raw"
-              name="partner_name_raw"
-              type="text"
-              placeholder="JR東海"
-              defaultValue={draft?.merchant ?? ''}
-            />
-            {aiFilled.has('partner_name_raw') && <AiBadge />}
+            <input id="partner_name_raw" name="partner_name_raw" type="text" placeholder="JR東海" />
           </div>
 
           {/* 領収書の有無 */}

@@ -117,18 +117,7 @@ async function runExtraction(
   const config = resolveExtractionConfig()
   if (config === null) return undefined
 
-  const categories = await listCategories(context.organizationId)
-
-  const result = await extractReceipt(
-    bytes,
-    categories.map((category) => ({
-      id: category.id,
-      code: category.code,
-      name: category.name,
-      isActive: category.isActive,
-    })),
-    config,
-  )
+  const result = await extractReceipt(bytes, config)
 
   if (result === null) return undefined
 
@@ -145,11 +134,7 @@ async function runExtraction(
 
   return {
     usedOn: result.extraction.usedOn,
-    merchant: result.extraction.merchant,
     amount: result.extraction.amount,
-    taxRateType: result.extraction.taxRateType,
-    categoryId: result.matchedCategory?.id ?? null,
-    categoryName: result.matchedCategory?.name ?? null,
     confidence: result.extraction.confidence,
     reviewMessages: describeReview(result.flags, result.extraction),
     reviewId,
