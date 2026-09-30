@@ -69,6 +69,11 @@ export const organizationSettingsSchema = z.object({
   mail_bcc: z.array(z.string().email()).default([]),
   /** 受領請求書の転送先アドレス。 */
   inbound_address: z.string().email().nullable().default(null),
+  /**
+   * 障害の通知先。予約送信や受領請求書の取込が失敗したときに知らせる。
+   * 空なら通知しない（気づけないので、運用開始までに必ず設定すること）。
+   */
+  alert_recipients: z.array(z.string().email()).default([]),
 
   // ── 経費・精算 ────────────────────────────────────────────
   /** 月次集計メールの送信日（1-28）。既定は毎月 1 日。 */

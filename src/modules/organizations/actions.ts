@@ -192,6 +192,7 @@ export async function updateMailSettings(
       mail_from_name: text(formData, 'mail_from_name'),
       mail_bcc: list(formData, 'mail_bcc'),
       inbound_address: text(formData, 'inbound_address'),
+      alert_recipients: list(formData, 'alert_recipients'),
     },
     null,
     'メール設定を保存しました。',

@@ -19,6 +19,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { deliverInvoice } from '@/modules/invoices/send/delivery'
+import { notifyFailure } from '@/modules/mail/alert'
 import { claimDueInvoices } from '@/modules/invoices/send/system-repository'
 
 export const dynamic = 'force-dynamic'
@@ -60,10 +61,35 @@ async function handle(request: NextRequest) {
     }
   }
 
+  // 失敗を運用者へ知らせる。人が見ていない時間に動くため、
+  // ログに出すだけでは「送ったつもりで送られていない」状態に気づけない。
+  const failures = outcomes.filter((o) => !o.ok)
+  if (failures.length > 0) {
+    const byOrganization = new Map<string, typeof failures>()
+    for (const failure of failures) {
+      const target = claimed.find((c) => c.invoiceId === failure.invoiceId)
+      if (!target) continue
+      const list = byOrganization.get(target.organizationId) ?? []
+      list.push(failure)
+      byOrganization.set(target.organizationId, list)
+    }
+
+    for (const [organizationId, list] of byOrganization) {
+      await notifyFailure({
+        organizationId,
+        title: `予約送信に失敗しました（${list.length} 件）`,
+        detail:
+          '次の請求書が送信できませんでした。画面では「送信中」のまま残っています。\n' +
+          '請求書の画面を開き、原因を直してから再送してください。\n\n' +
+          list.map((f) => `・${f.invoiceId}\n　${f.message ?? '原因不明'}`).join('\n'),
+      })
+    }
+  }
+
   return NextResponse.json({
     claimed: claimed.length,
     sent: outcomes.filter((o) => o.ok).length,
-    failed: outcomes.filter((o) => !o.ok).length,
+    failed: failures.length,
     outcomes,
   })
 }

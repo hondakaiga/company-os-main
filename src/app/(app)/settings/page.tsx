@@ -213,6 +213,14 @@ export default async function SettingsPage() {
           >
             <TextInput name="inbound_address" type="email" defaultValue={settings.inbound_address} hint />
           </Field>
+
+          <Field
+            label="障害の通知先"
+            name="alert_recipients"
+            hint="1 行に 1 件。予約送信や受領請求書の取込が失敗したときに知らせます。空だと誰も気づけません。"
+          >
+            <TextArea name="alert_recipients" rows={2} defaultValue={listToText(settings.alert_recipients)} />
+          </Field>
         </Form>
       </section>
 
