@@ -4,7 +4,15 @@
  * 要件 5-7:
  *   集計対象は前月 1 日〜前月末日。
  *   「要確認」の警告は必須。放置されると消費税申告に影響するため。
+ *
+ * 【期間の計算はここに書かない】
+ *   何月何日から何日までを集計するかは shared/domain/month.ts に置き、
+ *   画面（/expenses/monthly）とメールの両方がそれを呼ぶ。
+ *   閏年や月末日の計算を 2 か所に書くと、片方だけ直したときに
+ *   「画面の合計とメールの合計が違う」という最悪の形で壊れる。
  */
+
+import { monthRange } from '@/modules/shared/domain/month'
 
 export interface MonthlyReportRow {
   label: string
@@ -53,20 +61,6 @@ function sum(rows: readonly MonthlyReportRow[]): { amount: number; count: number
   )
 }
 
-/** 前月の年月を求める。 */
-export function previousMonth(year: number, month: number): { year: number; month: number } {
-  return month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 }
-}
-
-/** 集計対象期間（前月 1 日〜前月末日）を 'YYYY-MM-DD' で返す。 */
-export function reportPeriod(year: number, month: number): { from: string; to: string } {
-  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
-  const lastDay = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!
-  const mm = String(month).padStart(2, '0')
-
-  return { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(lastDay).padStart(2, '0')}` }
-}
-
 export function buildSubject(input: MonthlyReportInput): string {
   return `【${input.organizationName}】${input.year}年${input.month}月の経費集計`
 }
@@ -74,7 +68,7 @@ export function buildSubject(input: MonthlyReportInput): string {
 export function buildBody(input: MonthlyReportInput): string {
   const payerTotal = sum(input.byPayer)
   const categoryTotal = sum(input.byCategory)
-  const period = reportPeriod(input.year, input.month)
+  const period = monthRange({ year: input.year, month: input.month })
 
   const reviewTotal =
     input.review.unknownCategory + input.review.unknownTaxRate + input.review.noReceipt

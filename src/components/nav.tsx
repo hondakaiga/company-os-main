@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-import { can, type MemberRole } from '@/modules/auth/domain/roles'
+import { can, canViewAll, type MemberRole } from '@/modules/auth/domain/roles'
 
 /**
  * 画面上部のナビゲーション。
@@ -17,6 +17,11 @@ export function Nav({ role }: { role: MemberRole }) {
 
   // 経費は viewer 以外の全員が使う（viewer は閲覧のみだが一覧は見られる）
   links.push({ href: '/expenses', label: '経費' })
+
+  // 月次集計は会社全体の金額を並べる画面なので、全件を見られるロールだけに出す
+  if (canViewAll(role)) {
+    links.push({ href: '/expenses/monthly', label: '月次集計' })
+  }
 
   // 請求書は閲覧を全員に、作成を member 以上に許す（送信は各画面で admin 以上に限る）
   links.push({ href: '/invoices', label: '請求書' })
@@ -45,6 +50,14 @@ export function Nav({ role }: { role: MemberRole }) {
     )
   }
 
+  // 【現在地は 1 つに絞る】
+  //   /expenses/monthly は「経費」にも「月次集計」にも前方一致するため、
+  //   単純な startsWith だと 2 つ同時に現在地として下線が付く。
+  //   一致したうちの最も長い href だけを現在地とする。
+  const current = links
+    .filter((link) => (link.href === '/' ? pathname === '/' : pathname.startsWith(link.href)))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href
+
   return (
     <nav className="nav">
       {/*
@@ -59,9 +72,7 @@ export function Nav({ role }: { role: MemberRole }) {
           href={link.href}
           prefetch={false}
           // 今どの画面にいるかを下線と太字で示す（/ は完全一致でのみ現在地）
-          aria-current={
-            (link.href === '/' ? pathname === '/' : pathname.startsWith(link.href)) ? 'page' : undefined
-          }
+          aria-current={link.href === current ? 'page' : undefined}
         >
           {link.label}
         </Link>

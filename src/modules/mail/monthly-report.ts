@@ -11,23 +11,25 @@ import 'server-only'
 import { z } from 'zod'
 
 import { createAdminClient } from '@/lib/supabase/admin'
-import { parseOrganizationSettings, type OrganizationSettingRow } from '@/modules/organizations/settings'
-
 import {
-  buildBody,
-  buildSubject,
-  previousMonth,
-  reportPeriod,
-  type MonthlyReportRow,
-} from './domain/monthly-report'
+  PAYMENT_METHODS,
+  TAX_RATE_TYPES,
+} from '@/modules/expenses/domain/expense'
+import {
+  summariseMonth,
+  type SummaryExpense,
+} from '@/modules/expenses/domain/monthly-summary'
+import { parseOrganizationSettings, type OrganizationSettingRow } from '@/modules/organizations/settings'
+import {
+  monthRange,
+  previousYearMonth,
+  type DateRange,
+  type YearMonth,
+} from '@/modules/shared/domain/month'
+
+import { buildBody, buildSubject } from './domain/monthly-report'
 import { recordEmail } from './repository'
 import { createResendProvider, resolveMailConfig } from './resend'
-
-const PAYMENT_METHOD_LABELS: Record<string, string> = {
-  personal_advance: '個人立替',
-  corporate_card: '法人カード',
-  petty_cash: '現金（小口）',
-}
 
 /**
  * 集計対象の経費。
@@ -38,8 +40,8 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
  */
 const expenseRowSchema = z.object({
   amount: z.number(),
-  payment_method: z.string(),
-  tax_rate_type: z.string(),
+  payment_method: z.enum(PAYMENT_METHODS),
+  tax_rate_type: z.enum(TAX_RATE_TYPES),
   has_receipt: z.boolean(),
   payer_member_id: z.string().nullable(),
   payer_name_other: z.string().nullable(),
@@ -47,6 +49,16 @@ const expenseRowSchema = z.object({
 })
 
 type ExpenseRow = z.infer<typeof expenseRowSchema>
+
+/**
+ * 集計に入れる状態。
+ *
+ * 下書きはまだ申請されていない。差戻し・却下は会社の費用にならない。
+ * これを「下書き以外すべて」にすると、却下した経費まで合計に入り、
+ * 税理士へ渡す数字が実際より大きくなる。
+ * 画面の月次集計（modules/expenses/monthly-summary）と同じ条件にしている。
+ */
+const COUNTED_STATUSES = ['submitted', 'approved', 'awaiting_settlement', 'settled'] as const
 
 const EXPENSE_SELECT =
   'amount, payment_method, tax_rate_type, has_receipt, payer_member_id, payer_name_other, category_id'
@@ -73,8 +85,8 @@ export async function sendMonthlyReports(today: string): Promise<MonthlyReportOu
     throw new Error(`日付の形式が不正です: ${today}`)
   }
 
-  const target = previousMonth(year, month)
-  const period = reportPeriod(target.year, target.month)
+  const target = previousYearMonth({ year, month })
+  const period = monthRange(target)
 
   const { data: organizations, error } = await supabase
     .from('organizations')
@@ -101,8 +113,8 @@ async function sendForOrganization(
   organizationId: string,
   organizationName: string,
   today: number,
-  target: { year: number; month: number },
-  period: { from: string; to: string },
+  target: YearMonth,
+  period: DateRange,
 ): Promise<MonthlyReportOutcome> {
   const supabase = createAdminClient()
 
@@ -133,7 +145,7 @@ async function sendForOrganization(
     .select(EXPENSE_SELECT)
     .eq('organization_id', organizationId)
     .is('deleted_at', null)
-    .neq('status', 'draft')
+    .in('status', COUNTED_STATUSES)
     .gte('used_on', period.from)
     .lte('used_on', period.to)
 
@@ -153,40 +165,34 @@ async function sendForOrganization(
   )
   const categoryById = new Map((categories ?? []).map((c) => [c.id, c]))
 
-  const byPayer = aggregate(
-    expenses.filter((e) => e.payment_method === 'personal_advance'),
-    (e) =>
-      e.payer_member_id !== null
-        ? (memberName.get(e.payer_member_id) ?? '不明')
-        : `${e.payer_name_other ?? '不明'}（その他）`,
+  // 【集計そのものは画面と同じ関数に任せる】
+  //   ここで独自に足し上げると、メールの数字と画面（/expenses/monthly）の数字が
+  //   食い違い、どちらが正しいのか誰にも分からなくなる。
+  const summary = summariseMonth(
+    expenses.map(
+      (row): SummaryExpense => ({
+        amount: row.amount,
+        paymentMethod: row.payment_method,
+        taxRateType: row.tax_rate_type,
+        hasReceipt: row.has_receipt,
+        categoryName: categoryById.get(row.category_id)?.name ?? '（科目不明）',
+        categoryIsUnknown: categoryById.get(row.category_id)?.is_unknown ?? false,
+        payerName:
+          row.payer_member_id !== null
+            ? (memberName.get(row.payer_member_id) ?? '（退職者）')
+            : `${row.payer_name_other ?? '不明'}（その他）`,
+      }),
+    ),
   )
-
-  const byPaymentMethod = aggregate(
-    expenses,
-    (e) => PAYMENT_METHOD_LABELS[e.payment_method] ?? e.payment_method,
-  )
-
-  const byCategory = aggregate(
-    expenses,
-    (e) => categoryById.get(e.category_id)?.name ?? '不明',
-  )
-
-  const review = {
-    unknownCategory: expenses.filter(
-      (e) => categoryById.get(e.category_id)?.is_unknown === true,
-    ).length,
-    unknownTaxRate: expenses.filter((e) => e.tax_rate_type === 'unknown').length,
-    noReceipt: expenses.filter((e) => !e.has_receipt).length,
-  }
 
   const input = {
     organizationName,
     year: target.year,
     month: target.month,
-    byPayer,
-    byPaymentMethod,
-    byCategory,
-    review,
+    byPayer: summary.byPayer,
+    byPaymentMethod: summary.byPaymentMethod,
+    byCategory: summary.byCategory,
+    review: summary.review,
     appUrl: process.env['NEXT_PUBLIC_APP_URL'] ?? null,
   }
 
@@ -231,19 +237,3 @@ async function sendForOrganization(
       }
 }
 
-function aggregate<T extends { amount: number }>(
-  items: readonly T[],
-  keyOf: (item: T) => string,
-): MonthlyReportRow[] {
-  const grouped = new Map<string, { amount: number; count: number }>()
-
-  for (const item of items) {
-    const key = keyOf(item)
-    const current = grouped.get(key) ?? { amount: 0, count: 0 }
-    grouped.set(key, { amount: current.amount + item.amount, count: current.count + 1 })
-  }
-
-  return [...grouped.entries()]
-    .map(([label, value]) => ({ label, amount: value.amount, count: value.count }))
-    .sort((a, b) => b.amount - a.amount)
-}
