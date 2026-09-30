@@ -23,7 +23,7 @@ import { readFileSync } from 'node:fs'
 const FILE = 'vercel.json'
 
 /** このリポジトリが使ってよい最上位の項目。 */
-const ALLOWED_TOP_LEVEL = new Set(['$schema', 'crons'])
+const ALLOWED_TOP_LEVEL = new Set(['$schema', 'regions', 'crons'])
 
 /** crons の各要素が持ってよい項目（Vercel の仕様）。 */
 const ALLOWED_CRON = new Set(['path', 'schedule'])
@@ -55,6 +55,21 @@ function main(): void {
         + ' Vercel が知らない項目があるとデプロイが失敗します。'
         + ` 意図的に使う場合は ${'scripts/check-vercel-json.ts'} の ALLOWED_TOP_LEVEL に足してください。`,
       )
+    }
+  }
+
+  // regions: サーバー処理を動かす場所。
+  // データベース（Supabase）と同じ地域に置かないと、画面を開くたびに
+  // 地球の反対側まで往復することになり、体感速度が大きく落ちる。
+  const regions = config['regions']
+  if (regions !== undefined) {
+    if (!Array.isArray(regions) || regions.length === 0) {
+      fail('"regions" は 1 つ以上の地域コードの配列である必要があります（例: ["sin1"]）')
+    }
+    for (const region of regions) {
+      if (typeof region !== 'string' || !/^[a-z]{3}\d$/.test(region)) {
+        fail(`"regions" に地域コードでない値 ${JSON.stringify(region)} があります（例: hnd1, sin1, iad1）`)
+      }
     }
   }
 
