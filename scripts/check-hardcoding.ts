@@ -52,7 +52,7 @@ const RULES: Rule[] = [
     pattern: /みずほ|三菱UFJ|三井住友|りそな銀行|ゆうちょ銀行|信用金庫|住信SBI/,
     message:
       '金融機関名が直接書かれています。'
-      + ' 振込先は organization_settings.bank_* から読んでください。',
+      + ' 振込先は public.bank_accounts（請求書には bank_snapshot）から読んでください。',
   },
   {
     id: 'branch-on-organization',

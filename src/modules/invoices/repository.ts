@@ -18,6 +18,8 @@ import { createClient } from '@/lib/supabase/server'
 
 import { paymentTermRuleSchema } from '@/modules/organizations/settings'
 
+import type { BankAccountSnapshot } from '@/modules/bank-accounts/domain/bank-account'
+
 import { isInvoiceStatus, type InvoiceStatus } from './domain/invoice'
 import type { PaymentTermRule } from './domain/due-date'
 
@@ -35,12 +37,29 @@ const billToSchema = z.object({
   address: z.string().nullable().optional(),
 })
 
+/**
+ * 請求書に凍結された振込先（016）。
+ *
+ * 口座マスタ（bank_accounts）を後から編集・削除しても、
+ * 発行済みの請求書の振込先は変わってはならないため、請求書側に焼き付けてある。
+ */
+const bankSnapshotSchema = z.object({
+  label: z.string().nullable().optional(),
+  bank_name: z.string().nullable().optional(),
+  bank_branch: z.string().nullable().optional(),
+  account_type: z.string().nullable().optional(),
+  account_number: z.string().nullable().optional(),
+  account_holder: z.string().nullable().optional(),
+})
+
 export const invoiceRowSchema = z.object({
   id: z.string(),
   organization_id: z.string(),
   invoice_number: z.string(),
   partner_id: z.string(),
   bill_to_snapshot: z.unknown(),
+  bank_account_id: z.string().nullable(),
+  bank_snapshot: z.unknown(),
   recipients: z.array(z.string()),
   cc: z.array(z.string()),
   requested_send_mode: z.string(),
@@ -73,7 +92,7 @@ export const invoiceRowSchema = z.object({
 })
 
 export const INVOICE_SELECT =
-  'id, organization_id, invoice_number, partner_id, bill_to_snapshot, recipients, cc, requested_send_mode, requested_send_at, issue_date, due_date, subject, note, status, ' +
+  'id, organization_id, invoice_number, partner_id, bill_to_snapshot, bank_account_id, bank_snapshot, recipients, cc, requested_send_mode, requested_send_at, issue_date, due_date, subject, note, status, ' +
   'subtotal_10, tax_10, subtotal_8, tax_8, subtotal_exempt, total, tax_round, scheduled_at, approved_by, approved_at, ' +
   'sent_at, pdf_file_id, corrects_invoice_id, discarded_at, discard_reason, send_error, send_attempts, last_send_attempt_at, created_by, created_at'
 
@@ -112,6 +131,10 @@ export interface Invoice {
   invoiceNumber: string
   partnerId: string
   billTo: BillTo
+  /** 選んだ振込先口座。口座を削除した後も、どれを選んだかの手がかりとして残る。 */
+  bankAccountId: string | null
+  /** 発行時点の振込先。未設定の組織・移行前の請求書では null。 */
+  bank: BankAccountSnapshot | null
   recipients: string[]
   cc: string[]
   /** 作成者が希望した送信タイミング。承認者の画面の初期値になる（実際の予約は承認時）。 */
@@ -148,6 +171,8 @@ export function toInvoice(row: z.infer<typeof invoiceRowSchema>): Invoice {
   const billTo = billToSchema.safeParse(row.bill_to_snapshot)
   const snapshot = billTo.success ? billTo.data : { name: '（宛名を読めません）' }
 
+  const bank = bankSnapshotSchema.safeParse(row.bank_snapshot)
+
   return {
     id: row.id,
     organizationId: row.organization_id,
@@ -162,6 +187,17 @@ export function toInvoice(row: z.infer<typeof invoiceRowSchema>): Invoice {
       postalCode: snapshot.postal_code ?? null,
       address: snapshot.address ?? null,
     },
+    bankAccountId: row.bank_account_id,
+    bank: bank.success
+      ? {
+          label: bank.data.label ?? '',
+          bankName: bank.data.bank_name ?? '',
+          bankBranch: bank.data.bank_branch ?? '',
+          accountType: bank.data.account_type ?? '',
+          accountNumber: bank.data.account_number ?? '',
+          accountHolder: bank.data.account_holder ?? '',
+        }
+      : null,
     recipients: row.recipients,
     cc: row.cc,
     requestedSendMode: row.requested_send_mode === 'schedule' ? 'schedule' : 'now',
@@ -372,6 +408,8 @@ export interface SaveInvoiceInput {
   items: ReadonlyArray<{ name: string; quantity: number; unitPrice: number; taxRate: number }>
   sendMode: 'now' | 'schedule'
   sendAt: string | null
+  /** 振込先。null なら既定の口座が使われる（DB 側で解決する）。 */
+  bankAccountId: string | null
 }
 
 export async function saveInvoice(input: SaveInvoiceInput): Promise<RpcResult> {
@@ -393,6 +431,7 @@ export async function saveInvoice(input: SaveInvoiceInput): Promise<RpcResult> {
     })),
     target_send_mode: input.sendMode,
     target_send_at: input.sendAt as string,
+    target_bank_account_id: input.bankAccountId as string,
   })
 
   if (error) throw new Error(`請求書の保存に失敗しました: ${error.message}`)

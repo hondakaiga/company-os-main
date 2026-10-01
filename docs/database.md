@@ -37,6 +37,12 @@ SQL の正本は migration ファイルです。矛盾があれば migration が
 | `008_invoices.sql` | 請求書・明細・採番 |
 | `009_received_invoices_and_mail.sql` | 受領請求書・メール送信記録 |
 | `010_views.sql` | 集計ビュー・電子帳簿保存法の検索ビュー |
+| `011_storage.sql` | 領収書・PDF の保存場所（Storage）のポリシー |
+| `012_expense_approval.sql` | 経費の承認・差戻し・却下 |
+| `013_settlement_execution.sql` | 精算の実行・取消 |
+| `014_settings_nullable.sql` | 会社設定の未入力を許す（導入直後に保存できるようにする） |
+| `015_invoice_issuance.sql` | 請求書の作成・送信・予約・破棄・復旧 |
+| `016_bank_accounts.sql` | 振込先口座（複数登録・請求書ごとの選択・論理削除） |
 
 **既存の migration ファイルは書き換えません。** 変更は必ず新しい番号のファイルで行います。
 
@@ -53,6 +59,7 @@ erDiagram
     organizations ||--o{ expense_categories : has
     organizations ||--o{ payment_terms : has
     organizations ||--o{ integrations : has
+    organizations ||--o{ bank_accounts : has
     organizations ||--o{ audit_logs : has
 
     users ||--o{ organization_members : links
@@ -69,6 +76,7 @@ erDiagram
     settlements }o--o| settlements : reverses
 
     partners ||--o{ invoices : "billed to"
+    bank_accounts ||--o{ invoices : "paid into"
     payment_terms ||--o{ partners : defines
     invoices ||--|{ invoice_items : contains
     invoices }o--o| invoices : corrects
@@ -181,7 +189,31 @@ returning last_number;
 
 同じ理由で `bill_to_snapshot` に宛名を凍結保存しています。
 
-### 4-8. 送信済み請求書の不変性
+### 4-8. 振込先は口座マスタ、請求書には凍結して持つ
+
+振込先は `bank_accounts` に複数登録し、請求書を作るときに選びます。
+選んだ内容は `invoices.bank_snapshot` に凍結し、`bank_account_id` は
+「どれを選んだか」を辿るためだけに持ちます。
+
+**なぜ会社設定から移したか。** 以前は `organization_settings` の
+`bank_*` に 1 組だけ持っていました。会社が口座を使い分ける場合、
+請求書を出すたびに会社設定を書き換えることになり、
+「戻し忘れたまま別の口座で請求した」という事故が起きます。
+
+**なぜ請求書に凍結するか。** どの口座で請求したかは取引の記録そのものです。
+口座を後から編集・削除しても、過去の請求書の振込先は変わってはいけません
+（`guard_invoice_update()` は送信済み請求書の `bank_snapshot` の変更も拒否します）。
+
+**なぜ論理削除か。** 行を消すと過去の請求書からの参照が切れます。
+`deleted_at` を入れるだけにし、一覧と選択肢から外します。
+最後の 1 件は `app.delete_bank_account()` が拒否します
+（振込先が無いと請求書を発行できなくなるため）。
+既定の口座は組織に 1 つだけで、部分一意インデックスで保証します。
+
+会社設定の `bank_*` は、移行前に発行した請求書の PDF を再生成するときの
+予備としてだけ残しています（新しく書き込む経路はありません）。
+
+### 4-9. 送信済み請求書の不変性
 
 `app.guard_invoice_update()` トリガが、`status = 'sent'` の請求書の
 金額・宛名・番号・ステータスの変更を拒否します。訂正は
@@ -189,7 +221,7 @@ returning last_number;
 
 破棄済み（`discarded`）の請求書を復活させることもできません。番号の再利用を防ぐためです。
 
-### 4-9. 追記のみのテーブルは 3 重に守る
+### 4-10. 追記のみのテーブルは 3 重に守る
 
 `audit_logs` / `settlements` / `settlement_items` / `approvals` / `email_events` は
 以下の 3 つで更新・削除を禁止します。
@@ -201,7 +233,7 @@ returning last_number;
 トリガがあるため、`service_role` や `postgres` 権限でも変更できません。
 これは電子帳簿保存法の真実性確保（要件 11-2 案 A）の実装です。
 
-### 4-10. ビューには必ず `security_invoker = true`
+### 4-11. ビューには必ず `security_invoker = true`
 
 指定しないと、ビュー作成者の権限で下位テーブルの RLS が評価され、
 **組織分離が完全に無効になります**。`scripts/check-rls.ts` が指定漏れを検出します。

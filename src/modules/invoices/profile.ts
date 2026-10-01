@@ -19,6 +19,8 @@ import {
   type OrganizationSettings,
 } from '@/modules/organizations/settings'
 
+import { isAccountType, type BankAccountSnapshot } from '@/modules/bank-accounts/domain/bank-account'
+
 import { buildPdfModel, type PdfIssuerInput, type PdfModel } from './domain/pdf-model'
 import { renderInvoicePdf } from './pdf'
 import type { Invoice, InvoiceItem } from './repository'
@@ -50,7 +52,22 @@ export async function loadOrganizationProfile(organizationId: string): Promise<O
   return { name: parsed.name, legalName: parsed.legal_name, settings }
 }
 
-export function issuerFromProfile(profile: OrganizationProfile): PdfIssuerInput {
+/**
+ * PDF の発行者欄を組み立てる。
+ *
+ * 【振込先は請求書から取る】
+ *   振込先は口座マスタ（bank_accounts）にあり、どの口座で請求したかは
+ *   請求書に凍結されている（invoices.bank_snapshot）。
+ *   後から口座を編集・削除しても、過去の請求書を再生成したときに
+ *   振込先が変わってしまってはならないため、ここでは請求書側の内容を使う。
+ *
+ *   bank を渡さない場合（移行前に作られた請求書）は、会社設定の
+ *   bank_* を予備として使う。新しい請求書は必ず bank を持つ。
+ */
+export function issuerFromProfile(
+  profile: OrganizationProfile,
+  bank: BankAccountSnapshot | null = null,
+): PdfIssuerInput {
   const s = profile.settings
   return {
     companyName: profile.name,
@@ -60,12 +77,21 @@ export function issuerFromProfile(profile: OrganizationProfile): PdfIssuerInput 
     address: s.address,
     tel: s.tel,
     email: s.contact_email,
-    bankName: s.bank_name,
-    bankBranch: s.bank_branch,
-    bankAccountType: s.bank_account_type,
-    bankAccountNumber: s.bank_account_number,
-    bankAccountHolder: s.bank_account_holder,
+    bankName: bank === null ? s.bank_name : nullIfBlank(bank.bankName),
+    bankBranch: bank === null ? s.bank_branch : nullIfBlank(bank.bankBranch),
+    bankAccountType: bank === null ? s.bank_account_type : accountTypeOrNull(bank.accountType),
+    bankAccountNumber: bank === null ? s.bank_account_number : nullIfBlank(bank.accountNumber),
+    bankAccountHolder: bank === null ? s.bank_account_holder : nullIfBlank(bank.accountHolder),
   }
+}
+
+function nullIfBlank(value: string): string | null {
+  return value.trim() === '' ? null : value
+}
+
+/** 未知の種別は印字しない（「普通」「当座」以外を勝手に補わない）。 */
+function accountTypeOrNull(value: string): 'ordinary' | 'checking' | null {
+  return isAccountType(value) ? value : null
 }
 
 export function pdfModelFor(invoice: Invoice, items: readonly InvoiceItem[], profile: OrganizationProfile): PdfModel {
@@ -92,7 +118,7 @@ export function pdfModelFor(invoice: Invoice, items: readonly InvoiceItem[], pro
         total: invoice.total,
       },
     },
-    issuerFromProfile(profile),
+    issuerFromProfile(profile, invoice.bank),
   )
 }
 

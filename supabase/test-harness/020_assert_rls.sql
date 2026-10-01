@@ -1085,6 +1085,327 @@ begin
 end
 $$;
 
+-- -----------------------------------------------------------------------------
+-- 振込先口座（複数登録・請求書ごとの選択・論理削除）
+--
+-- 【ここで守りたいこと】
+--   請求書に印字した振込先は、取引の記録そのものである。
+--   口座を後から編集・削除しても、過去の請求書の振込先が変わってはならない。
+-- -----------------------------------------------------------------------------
+
+-- 登録は admin 以上。member は登録できない。
+do $$
+declare
+  org_a    uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  blocked  boolean := false;
+begin
+  perform set_config('role', 'authenticated', true);
+
+  -- member は口座を登録できない（マスタ管理と同じ扱い）
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+  begin
+    insert into public.bank_accounts
+      (organization_id, label, bank_name, bank_branch, account_type, account_number, account_holder)
+    values (org_a, '社員が勝手に作った口座', 'X銀行', '本店', 'ordinary', '1234567', 'ホゲ');
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, 'memberは振込先口座を登録できない');
+
+  -- admin は登録できる
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  insert into public.bank_accounts
+    (id, organization_id, label, bank_name, bank_branch, account_type,
+     account_number, account_holder, is_default, sort_order)
+  values
+    ('a8000000-0000-4000-8000-000000000001', org_a, 'メイン口座',
+     'あ銀行', '一番支店', 'ordinary', '1111111', 'カ）エーシヤ', true, 0),
+    ('a8000000-0000-4000-8000-000000000002', org_a, '売上入金用',
+     'い銀行', '二番支店', 'checking', '2222222', 'カ）エーシヤ', false, 1);
+
+  perform pg_temp.assert(
+    (select count(*) from public.bank_accounts where organization_id = org_a) = 2,
+    'adminは振込先口座を複数登録できる'
+  );
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- 口座番号は数字だけ。既定は組織に 1 つだけ。
+do $$
+declare
+  org_a   uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  blocked boolean;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+
+  blocked := false;
+  begin
+    insert into public.bank_accounts
+      (organization_id, label, bank_name, bank_branch, account_type, account_number, account_holder)
+    values (org_a, 'ハイフン入り', 'う銀行', '三番支店', 'ordinary', '123-4567', 'カ）エーシヤ');
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '口座番号に数字以外が混ざると登録できない');
+
+  blocked := false;
+  begin
+    insert into public.bank_accounts
+      (organization_id, label, bank_name, bank_branch, account_type, account_number, account_holder, is_default)
+    values (org_a, '二つ目の既定', 'え銀行', '四番支店', 'ordinary', '3333333', 'カ）エーシヤ', true);
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '既定の口座は組織に1つしか置けない');
+
+  -- 種別は普通・当座のみ
+  blocked := false;
+  begin
+    insert into public.bank_accounts
+      (organization_id, label, bank_name, bank_branch, account_type, account_number, account_holder)
+    values (org_a, '貯蓄預金', 'お銀行', '五番支店', 'savings', '4444444', 'カ）エーシヤ');
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '口座種別は普通・当座だけ');
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- 既定の切り替え
+do $$
+declare
+  result jsonb;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+
+  result := app.set_default_bank_account('a8000000-0000-4000-8000-000000000002');
+  perform pg_temp.assert((result->>'ok')::boolean, '既定の口座を切り替えられる');
+  perform pg_temp.assert(
+    (select is_default from public.bank_accounts where id = 'a8000000-0000-4000-8000-000000000002')
+    and not (select is_default from public.bank_accounts where id = 'a8000000-0000-4000-8000-000000000001'),
+    '切り替え後、既定はちょうど1つ'
+  );
+
+  -- 元に戻す（以降の請求書テストは「メイン口座」を既定として進める）
+  result := app.set_default_bank_account('a8000000-0000-4000-8000-000000000001');
+  perform pg_temp.assert((result->>'ok')::boolean, '既定を元の口座に戻せる');
+
+  -- member は切り替えられない
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+  result := app.set_default_bank_account('a8000000-0000-4000-8000-000000000002');
+  perform pg_temp.assert(
+    not (result->>'ok')::boolean and result->>'reason' = 'insufficient_role',
+    'memberは既定の口座を切り替えられない'
+  );
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- 請求書は、指定が無ければ既定の口座を凍結する
+do $$
+declare
+  result jsonb;
+  inv_id uuid;
+  snap   jsonb;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+
+  result := app.save_invoice(
+    null, 'a2000000-0000-4000-8000-000000000001', '2026-09-30', '2026-10-31',
+    '口座テスト（既定）', null,
+    '[{"name":"作業","quantity":1,"unit_price":10000,"tax_rate":10}]'::jsonb);
+  perform pg_temp.assert((result->>'ok')::boolean, '振込先を指定しなくても請求書を作れる');
+
+  inv_id := (result->>'invoice_id')::uuid;
+  select bank_snapshot into snap from public.invoices where id = inv_id;
+
+  perform pg_temp.assert(snap->>'bank_name' = 'あ銀行', '指定が無いときは既定の口座が入る');
+  perform pg_temp.assert(snap->>'account_number' = '1111111', '口座番号も凍結される');
+  perform pg_temp.assert(
+    (select bank_account_id from public.invoices where id = inv_id)
+      = 'a8000000-0000-4000-8000-000000000001',
+    'どの口座を選んだかも残る'
+  );
+
+  -- 件名だけ直したときに振込先が既定へ戻らないこと
+  result := app.save_invoice(
+    inv_id, 'a2000000-0000-4000-8000-000000000001', '2026-09-30', '2026-10-31',
+    '口座テスト（件名を修正）', null,
+    '[{"name":"作業","quantity":1,"unit_price":10000,"tax_rate":10}]'::jsonb);
+  perform pg_temp.assert((result->>'ok')::boolean, '請求書を修正できる');
+  perform pg_temp.assert(
+    (select bank_snapshot->>'bank_name' from public.invoices where id = inv_id) = 'あ銀行',
+    '修正しても振込先は変わらない'
+  );
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- 請求書ごとに振込先を選べる／他組織の口座は選べない
+do $$
+declare
+  result  jsonb;
+  inv_id  uuid;
+  org_b_account uuid;
+begin
+  perform set_config('role', 'authenticated', true);
+
+  -- B 社に口座を 1 つ作る（他組織の口座を選べないことを確かめるため）
+  perform auth.set_test_user('22222222-2222-4222-8222-222222222221');
+  insert into public.bank_accounts
+    (id, organization_id, label, bank_name, bank_branch, account_type,
+     account_number, account_holder, is_default)
+  values ('b8000000-0000-4000-8000-000000000001', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          'B社の口座', 'か銀行', '本店', 'ordinary', '9999999', 'カ）ビーシヤ', true);
+  org_b_account := 'b8000000-0000-4000-8000-000000000001';
+
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+
+  result := app.save_invoice(
+    null, 'a2000000-0000-4000-8000-000000000001', '2026-09-30', '2026-10-31',
+    '口座テスト（選択）', null,
+    '[{"name":"作業","quantity":1,"unit_price":10000,"tax_rate":10}]'::jsonb,
+    'now', null, 'a8000000-0000-4000-8000-000000000002');
+  perform pg_temp.assert((result->>'ok')::boolean, '請求書ごとに振込先を選べる');
+
+  inv_id := (result->>'invoice_id')::uuid;
+  perform pg_temp.assert(
+    (select bank_snapshot->>'bank_name' from public.invoices where id = inv_id) = 'い銀行',
+    '選んだ口座が凍結される'
+  );
+  perform pg_temp.assert(
+    (select bank_snapshot->>'account_type' from public.invoices where id = inv_id) = 'checking',
+    '当座預金も区別して残る'
+  );
+
+  -- 他組織の口座 ID を渡しても通らない
+  result := app.save_invoice(
+    null, 'a2000000-0000-4000-8000-000000000001', '2026-09-30', '2026-10-31',
+    '口座テスト（他組織）', null,
+    '[{"name":"作業","quantity":1,"unit_price":10000,"tax_rate":10}]'::jsonb,
+    'now', null, org_b_account);
+  perform pg_temp.assert(
+    not (result->>'ok')::boolean and result->>'reason' = 'bank_account_not_found',
+    '他組織の口座を振込先にはできない'
+  );
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- 論理削除：最後の 1 つは消せない／消しても過去の請求書は変わらない
+do $$
+declare
+  result jsonb;
+  inv_id uuid;
+begin
+  perform set_config('role', 'authenticated', true);
+
+  -- 過去の請求書（い銀行で発行したもの）を覚えておく
+  select id into inv_id from public.invoices
+   where subject = '口座テスト（選択）'
+   order by created_at desc limit 1;
+
+  -- member は消せない
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+  result := app.delete_bank_account('a8000000-0000-4000-8000-000000000002');
+  perform pg_temp.assert(
+    not (result->>'ok')::boolean and result->>'reason' = 'insufficient_role',
+    'memberは振込先口座を削除できない'
+  );
+
+  -- admin は消せる。既定ではない口座を消しても既定は動かない。
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  result := app.delete_bank_account('a8000000-0000-4000-8000-000000000002');
+  perform pg_temp.assert((result->>'ok')::boolean, 'adminは振込先口座を削除できる');
+  perform pg_temp.assert(
+    (select deleted_at is not null from public.bank_accounts
+      where id = 'a8000000-0000-4000-8000-000000000002'),
+    '削除は論理削除（行は残る）'
+  );
+
+  -- 消した口座で発行した請求書の振込先は、そのまま残る
+  perform pg_temp.assert(
+    (select bank_snapshot->>'bank_name' from public.invoices where id = inv_id) = 'い銀行',
+    '口座を削除しても過去の請求書の振込先は変わらない'
+  );
+
+  -- 最後の 1 つは消せない
+  result := app.delete_bank_account('a8000000-0000-4000-8000-000000000001');
+  perform pg_temp.assert(
+    not (result->>'ok')::boolean and result->>'reason' = 'last_account',
+    '最後の1つは消せない（振込先が無くなると請求書を出せない）'
+  );
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- 既定の口座を消したときは、残りのどれかが既定になる
+do $$
+declare
+  result jsonb;
+  n      integer;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+
+  insert into public.bank_accounts
+    (id, organization_id, label, bank_name, bank_branch, account_type,
+     account_number, account_holder, is_default, sort_order)
+  values ('a8000000-0000-4000-8000-000000000003', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          '予備口座', 'き銀行', '本店', 'ordinary', '5555555', 'カ）エーシヤ', false, 2);
+
+  -- いまの既定（メイン口座）を消す
+  result := app.delete_bank_account('a8000000-0000-4000-8000-000000000001');
+  perform pg_temp.assert(
+    (result->>'ok')::boolean and (result->>'was_default')::boolean,
+    '既定の口座も（他に口座があれば）消せる'
+  );
+
+  select count(*) into n from public.bank_accounts
+   where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+     and deleted_at is null and is_default;
+  perform pg_temp.assert(n = 1, '既定を消したら残りの1つが既定になる');
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+-- 送信済みの請求書は振込先も書き換えられない（電子帳簿保存法）
+do $$
+declare
+  inv_id  uuid;
+  blocked boolean := false;
+begin
+  select id into inv_id from public.invoices where subject = '口座テスト（選択）'
+   order by created_at desc limit 1;
+
+  -- 送信済みに見立てる（トリガの検査だけを確かめたいので直接更新する）
+  update public.invoices
+     set status      = 'sent',
+         approved_by = 'a0000000-0000-4000-8000-000000000002',
+         approved_at = now(),
+         sent_at     = now()
+   where id = inv_id;
+
+  begin
+    update public.invoices
+       set bank_snapshot = jsonb_build_object('bank_name', 'すり替えた銀行')
+     where id = inv_id;
+  exception when others then blocked := true;
+  end;
+
+  perform pg_temp.assert(blocked, '送信済みの請求書は振込先を書き換えられない');
+end
+$$;
+
 \echo ''
 \echo '================================================'
 \echo ' すべての RLS / 不変性チェックに合格しました'

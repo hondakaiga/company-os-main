@@ -50,6 +50,11 @@ export const AUDIT_ACTIONS = [
   'expense_category.updated',
   'partner.created',
   'partner.updated',
+  // 振込先口座。どの口座で請求したかは取引の記録なので、口座の変更も追えるようにする
+  'bank_account.created',
+  'bank_account.updated',
+  'bank_account.deleted',
+  'bank_account.default_changed',
   'member.added',
   'member.removed',
   'member.role_changed',

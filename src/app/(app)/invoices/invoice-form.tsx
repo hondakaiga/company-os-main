@@ -21,6 +21,17 @@ export interface PartnerOption {
   paymentTermRule: PaymentTermRule | null
 }
 
+/** 選べる振込先（登録済みの口座。既定が先頭）。 */
+export interface BankAccountOption {
+  id: string
+  /** 「メイン口座」など、見分けるための名前。PDF には出ない。 */
+  label: string
+  /** 「銀行名 支店名 普通 1234567」。選んだ内容を目で確かめるために出す。 */
+  description: string
+  accountHolder: string
+  isDefault: boolean
+}
+
 /** 「＋ 新規取引先」で選べる値（会社設定の区分と、支払サイトのマスタ）。 */
 export interface NewPartnerChoices {
   categories: string[]
@@ -39,6 +50,10 @@ export interface InvoiceFormDefaults {
   subject: string
   note: string | null
   items: ItemRowInput[]
+  /** この請求書に設定されている振込先。新規作成では null（既定の口座が選ばれる）。 */
+  bankAccountId: string | null
+  /** 振込先が一覧から削除されている場合に、その口座の名前を出すために使う。 */
+  bankLabel: string | null
   sendMode: 'now' | 'schedule'
   /** 'YYYY-MM-DDTHH:mm'（日本時間） */
   sendAt: string | null
@@ -60,12 +75,14 @@ const EMPTY_ROW: ItemRowInput = { name: '', quantity: '1', unitPrice: '', taxRat
  */
 export function InvoiceForm({
   partners,
+  bankAccounts,
   defaults,
   taxRound,
   newPartnerChoices,
   today,
 }: {
   partners: readonly PartnerOption[]
+  bankAccounts: readonly BankAccountOption[]
   defaults: InvoiceFormDefaults
   taxRound: TaxRound
   newPartnerChoices: NewPartnerChoices
@@ -84,6 +101,18 @@ export function InvoiceForm({
   )
   const [bulk, setBulk] = useState(hasExemptRow ? '' : rowsToBulk(defaults.items))
   const [sendMode, setSendMode] = useState<'now' | 'schedule'>(defaults.sendMode)
+
+  // 振込先: 既定の口座を最初から選んでおく。
+  // この請求書の振込先が一覧から削除されている場合は、空（＝変更しない）で開く。
+  const savedBankIsKnown = bankAccounts.some((account) => account.id === defaults.bankAccountId)
+  const [bankAccountId, setBankAccountId] = useState(
+    savedBankIsKnown
+      ? defaults.bankAccountId!
+      : defaults.bankLabel !== null
+        ? ''
+        : (bankAccounts.find((account) => account.isDefault)?.id ?? bankAccounts[0]?.id ?? ''),
+  )
+  const selectedBank = bankAccounts.find((account) => account.id === bankAccountId)
   const [newTermId, setNewTermId] = useState(newPartnerChoices.paymentTerms[0]?.id ?? '')
 
   const isNewPartner = partnerId === NEW_PARTNER
@@ -267,6 +296,50 @@ export function InvoiceForm({
           <input id="subject" name="subject" type="text" defaultValue={defaults.subject} required />
           <p className="hint">ファイル名になります。例：8月分改善コンサル費</p>
         </div>
+      </section>
+
+      <section className="panel stack">
+        <h2>振込先</h2>
+
+        {bankAccounts.length === 0 ? (
+          <p className="notice">
+            振込先が 1 件も登録されていません。このままでも請求書は作れますが、PDF に振込先が印字されません。
+            「振込先」の画面（管理者のみ）で登録してください。
+          </p>
+        ) : (
+          <div className="field">
+            <label htmlFor="bank_account_id">振込先</label>
+            <select
+              id="bank_account_id"
+              name="bank_account_id"
+              value={bankAccountId}
+              onChange={(event) => setBankAccountId(event.target.value)}
+            >
+              {!savedBankIsKnown && defaults.bankLabel !== null && (
+                <option value="">{defaults.bankLabel}（一覧から削除済み・変更しない）</option>
+              )}
+              {bankAccounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.label}
+                  {account.isDefault ? '（既定）' : ''}
+                </option>
+              ))}
+            </select>
+            {selectedBank !== undefined ? (
+              <p className="hint">
+                {selectedBank.description} ／ 口座名義 {selectedBank.accountHolder}
+              </p>
+            ) : (
+              <p className="hint">この請求書に設定されている振込先をそのまま使います。</p>
+            )}
+            <p className="hint">
+              この内容が PDF に印字され、請求書に残ります。あとで口座を編集・削除しても、この請求書の振込先は変わりません。
+            </p>
+            {state.fieldErrors?.['bank_account_id'] !== undefined && (
+              <p className="hint warning">{state.fieldErrors['bank_account_id']}</p>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="panel stack">

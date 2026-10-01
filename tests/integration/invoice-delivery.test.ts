@@ -98,6 +98,8 @@ function baseInvoice(overrides: Partial<Invoice> = {}): Invoice {
     invoiceNumber: 'INV-2026-0001',
     partnerId: 'p-1',
     billTo: { name: '株式会社取引先', lines: [] } as unknown as Invoice['billTo'],
+    bankAccountId: null,
+    bank: null,
     recipients: ['keiri@example.co.jp'],
     cc: [],
     requestedSendMode: 'now',

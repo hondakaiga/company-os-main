@@ -206,6 +206,10 @@ export async function saveInvoiceAction(
     return failure('支払期日を正しく入力してください。', { due_date: 'YYYY-MM-DD の形式で入力してください。' })
   }
 
+  // 振込先: 画面で選ぶ。空欄（既定のまま）なら DB が既定の口座を使う。
+  // 存在しない口座・他組織の口座は DB 側で弾かれる（bank_account_not_found）。
+  const bankAccountId = text(formData, 'bank_account_id')
+
   const result = await saveInvoice({
     invoiceId,
     partnerId: partner.id,
@@ -221,6 +225,7 @@ export async function saveInvoiceAction(
     })),
     sendMode,
     sendAt,
+    bankAccountId,
   })
 
   if (!result.ok) return failure(reasonMessage(result))
@@ -240,6 +245,7 @@ export async function saveInvoiceAction(
       itemCount: parsed.items.length,
       requestedSendMode: sendMode,
       requestedSendAt: sendAt,
+      bankAccountId,
     },
   })
 

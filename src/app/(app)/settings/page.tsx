@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { Checkbox, Field, Form, Select, TextArea, TextInput } from '@/components/form'
@@ -5,7 +6,6 @@ import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import {
   updateAuthSettings,
-  updateBankInfo,
   updateCompanyInfo,
   updateExpenseSettings,
   updateFileCategories,
@@ -95,35 +95,13 @@ export default async function SettingsPage() {
       {/* ── 振込先 ───────────────────────────────────────── */}
       <section className="panel">
         <h2>振込先</h2>
-        <Form action={updateBankInfo} description="請求書 PDF の下部に印字されます。">
-          <Field label="銀行名" name="bank_name">
-            <TextInput name="bank_name" defaultValue={settings.bank_name} />
-          </Field>
-
-          <Field label="支店名" name="bank_branch">
-            <TextInput name="bank_branch" defaultValue={settings.bank_branch} />
-          </Field>
-
-          <Field label="口座種別" name="bank_account_type">
-            <Select
-              name="bank_account_type"
-              defaultValue={settings.bank_account_type}
-              options={[
-                { value: '', label: '未設定' },
-                { value: 'ordinary', label: '普通' },
-                { value: 'checking', label: '当座' },
-              ]}
-            />
-          </Field>
-
-          <Field label="口座番号" name="bank_account_number">
-            <TextInput name="bank_account_number" defaultValue={settings.bank_account_number} />
-          </Field>
-
-          <Field label="口座名義" name="bank_account_holder">
-            <TextInput name="bank_account_holder" defaultValue={settings.bank_account_holder} />
-          </Field>
-        </Form>
+        <p className="muted">
+          振込先は複数登録でき、請求書ごとに選べるため、別の画面で管理します。
+          会社設定を書き換えなくても、請求書を作るときに口座を選べます。
+        </p>
+        <p>
+          <Link href="/settings/bank-accounts">振込先の管理へ</Link>
+        </p>
       </section>
 
       {/* ── 請求書 ───────────────────────────────────────── */}

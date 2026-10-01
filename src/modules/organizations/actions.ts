@@ -122,26 +122,12 @@ export async function updateCompanyInfo(
 
 // ---------------------------------------------------------------------------
 // 振込先
+//   振込先は会社設定から public.bank_accounts へ移した（016）。
+//   複数の口座を登録して請求書ごとに選ぶため、ここには保存する関数を置かない。
+//   管理は modules/bank-accounts/actions.ts にある。
+//   会社設定の bank_* は、移行前に発行した請求書の PDF を再生成するときの
+//   予備としてだけ残している（新しく書き込む経路は無い）。
 // ---------------------------------------------------------------------------
-
-export async function updateBankInfo(
-  _previous: ActionResult,
-  formData: FormData,
-): Promise<ActionResult> {
-  const accountType = text(formData, 'bank_account_type')
-
-  return saveSettings(
-    {
-      bank_name: text(formData, 'bank_name'),
-      bank_branch: text(formData, 'bank_branch'),
-      bank_account_type: accountType,
-      bank_account_number: text(formData, 'bank_account_number'),
-      bank_account_holder: text(formData, 'bank_account_holder'),
-    },
-    null,
-    '振込先を保存しました。',
-  )
-}
 
 // ---------------------------------------------------------------------------
 // 請求書

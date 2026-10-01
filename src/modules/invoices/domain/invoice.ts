@@ -112,6 +112,8 @@ const REASON_MESSAGES: Record<string, string> = {
   invalid_mode: '送信方法が不正です。',
   not_discardable: 'この請求書は破棄できません（送信済み・送信中・破棄済み）。',
   not_sending: 'この請求書は送信中ではありません。画面を再読み込みしてください。',
+  bank_account_not_found:
+    '選んだ振込先が見つかりません。別の口座を選ぶか、「振込先」の画面で登録し直してください。',
   still_sending: '送信を始めてから 10 分たっていません。しばらく待ってから確認してください。',
 }
 

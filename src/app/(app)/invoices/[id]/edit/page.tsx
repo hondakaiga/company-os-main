@@ -6,7 +6,12 @@ import { canEditInvoice, isoToJstParts } from '@/modules/invoices/domain/invoice
 import { getInvoice } from '@/modules/invoices/repository'
 
 import { InvoiceForm } from '../../invoice-form'
-import { loadNewPartnerChoices, loadPartnerOptions, todayInJst } from '../../load-form-data'
+import {
+  loadBankAccountOptions,
+  loadNewPartnerChoices,
+  loadPartnerOptions,
+  todayInJst,
+} from '../../load-form-data'
 
 export const metadata = { title: '請求書の修正 | Company OS' }
 
@@ -20,8 +25,9 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
   const { invoice, items } = loaded
   if (!canEditInvoice(invoice.status, context.role)) redirect(`/invoices/${id}`)
 
-  const [partners, newPartnerChoices] = await Promise.all([
+  const [partners, bankAccounts, newPartnerChoices] = await Promise.all([
     loadPartnerOptions(context.organizationId),
+    loadBankAccountOptions(context.organizationId),
     loadNewPartnerChoices(context.organizationId, context.settings.file_categories),
   ])
   const requestedAt = isoToJstParts(invoice.requestedSendAt)
@@ -45,6 +51,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
 
       <InvoiceForm
         partners={partners}
+        bankAccounts={bankAccounts}
         taxRound={context.settings.tax_round}
         newPartnerChoices={newPartnerChoices}
         today={todayInJst()}
@@ -54,6 +61,8 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
           invoiceId: invoice.id,
           invoiceNumber: invoice.invoiceNumber,
           partnerId: invoice.partnerId,
+          bankAccountId: invoice.bankAccountId,
+          bankLabel: invoice.bank?.label ?? null,
           issueDate: invoice.issueDate,
           dueDate: invoice.dueDate,
           subject: invoice.subject,

@@ -6,7 +6,12 @@ import { can } from '@/modules/auth/domain/roles'
 import { getInvoice } from '@/modules/invoices/repository'
 
 import { InvoiceForm } from '../invoice-form'
-import { loadNewPartnerChoices, loadPartnerOptions, todayInJst } from '../load-form-data'
+import {
+  loadBankAccountOptions,
+  loadNewPartnerChoices,
+  loadPartnerOptions,
+  todayInJst,
+} from '../load-form-data'
 
 export const metadata = { title: '請求書の作成 | Company OS' }
 
@@ -25,8 +30,9 @@ export default async function NewInvoicePage({
   const context = await requireMember()
   if (!can(context.role, 'invoice.create')) redirect('/invoices')
 
-  const [partners, newPartnerChoices, source] = await Promise.all([
+  const [partners, bankAccounts, newPartnerChoices, source] = await Promise.all([
     loadPartnerOptions(context.organizationId),
+    loadBankAccountOptions(context.organizationId),
     loadNewPartnerChoices(context.organizationId, context.settings.file_categories),
     from !== undefined ? getInvoice(context.organizationId, from) : Promise.resolve(null),
   ])
@@ -49,6 +55,7 @@ export default async function NewInvoicePage({
 
       <InvoiceForm
         partners={partners}
+        bankAccounts={bankAccounts}
         taxRound={context.settings.tax_round}
         newPartnerChoices={newPartnerChoices}
         today={todayInJst()}
@@ -58,6 +65,9 @@ export default async function NewInvoicePage({
           invoiceId: null,
           invoiceNumber: null,
           partnerId: source?.invoice.partnerId ?? null,
+          // 再発行では元の請求書と同じ口座を初期値にする（振込先が変わると入金の照合が崩れる）
+          bankAccountId: source?.invoice.bankAccountId ?? null,
+          bankLabel: null,
           // GAS 版と同じく空欄で開く（空欄なら保存した日が請求日になる）
           issueDate: '',
           dueDate: null,

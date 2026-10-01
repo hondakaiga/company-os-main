@@ -39,6 +39,7 @@ export function Nav({ role }: { role: MemberRole }) {
     links.push(
       { href: '/settings/categories', label: '勘定科目' },
       { href: '/settings/partners', label: '取引先' },
+      { href: '/settings/bank-accounts', label: '振込先' },
     )
   }
 

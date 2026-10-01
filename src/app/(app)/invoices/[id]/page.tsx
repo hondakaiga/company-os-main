@@ -156,6 +156,16 @@ export default async function InvoiceDetailPage({
           <dd>{formatDate(invoice.issueDate)}</dd>
           <dt>支払期日</dt>
           <dd>{formatDate(invoice.dueDate)}</dd>
+          <dt>振込先</dt>
+          <dd>
+            {model.bankLines.length > 0 ? (
+              model.bankLines.join(' ／ ')
+            ) : (
+              <span className="warning">
+                未設定です。このまま送ると PDF に振込先が印字されません（「振込先」の画面で登録できます）。
+              </span>
+            )}
+          </dd>
           <dt>ご請求金額（税込）</dt>
           <dd>
             <strong style={{ fontSize: '1.3rem' }}>{YEN.format(invoice.total)}円</strong>

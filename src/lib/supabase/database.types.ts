@@ -131,6 +131,60 @@ export interface Database {
         }
         Relationships: []
       }
+      bank_accounts: {
+        Row: {
+          organization_id: string
+          id: string
+          label: string
+          bank_name: string
+          bank_branch: string
+          account_type: string
+          account_number: string
+          account_holder: string
+          is_default: boolean
+          sort_order: number
+          deleted_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          label: string
+          bank_name: string
+          bank_branch: string
+          account_type: string
+          account_number: string
+          account_holder: string
+          is_default?: boolean
+          sort_order?: number
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          label?: string
+          bank_name?: string
+          bank_branch?: string
+          account_type?: string
+          account_number?: string
+          account_holder?: string
+          is_default?: boolean
+          sort_order?: number
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       departments: {
         Row: {
           organization_id: string
@@ -586,6 +640,8 @@ export interface Database {
           send_error: string | null
           send_attempts: number
           last_send_attempt_at: string | null
+          bank_account_id: string | null
+          bank_snapshot: Json | null
         }
         Insert: {
           organization_id: string
@@ -627,6 +683,8 @@ export interface Database {
           send_error?: string | null
           send_attempts?: number
           last_send_attempt_at?: string | null
+          bank_account_id?: string | null
+          bank_snapshot?: Json | null
         }
         Update: {
           organization_id?: string
@@ -668,6 +726,8 @@ export interface Database {
           send_error?: string | null
           send_attempts?: number
           last_send_attempt_at?: string | null
+          bank_account_id?: string | null
+          bank_snapshot?: Json | null
         }
         Relationships: []
       }
@@ -1264,6 +1324,12 @@ export interface Database {
         }
         Returns: Json
       }
+      delete_bank_account: {
+        Args: {
+          target_id?: string | null
+        }
+        Returns: Json
+      }
       discard_invoice: {
         Args: {
           target_invoice_id?: string | null
@@ -1326,6 +1392,13 @@ export interface Database {
           target_items?: Json | null
           target_send_mode?: string | null
           target_send_at?: string | null
+          target_bank_account_id?: string | null
+        }
+        Returns: Json
+      }
+      set_default_bank_account: {
+        Args: {
+          target_id?: string | null
         }
         Returns: Json
       }
