@@ -36,3 +36,7 @@ Thumbs.db
 *.log
 npm-debug.log*
 .claude/settings.local.json
+
+# バックアップ（取引先・金額・メールアドレスが平文で入るため、絶対にコミットしない）
+backups/
+*.dump
