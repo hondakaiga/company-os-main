@@ -4,10 +4,13 @@ import { useActionState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import {
+  dismissReceivedInvoiceAction,
   markReceivedInvoicePaidAction,
+  restoreReceivedInvoiceAction,
   saveReceivedInvoiceAction,
   unconfirmReceivedInvoiceAction,
 } from '@/modules/received-invoices/actions'
+import { DISMISS_REASON_MAX } from '@/modules/received-invoices/domain/received-invoice'
 import { IDLE, type ActionResult } from '@/modules/shared/action-result'
 
 function Messages({ state }: { state: ActionResult }) {
@@ -165,6 +168,50 @@ export function UnconfirmForm({ id }: { id: string }) {
       <input type="hidden" name="id" value={id} />
       <Messages state={state} />
       <Submit label="確認を取り消して修正する" secondary />
+    </form>
+  )
+}
+
+/**
+ * 請求書ではないメールを一覧から外す（admin 以上・未確認のものだけ）。
+ *
+ * 削除ではない。理由を残して一覧から外すだけで、いつでも戻せる。
+ */
+export function DismissForm({ id }: { id: string }) {
+  const [state, formAction] = useActionState(dismissReceivedInvoiceAction, IDLE)
+  return (
+    <form action={formAction} className="stack">
+      <input type="hidden" name="id" value={id} />
+      <Messages state={state} />
+      <div className="field">
+        <label htmlFor="dismiss_reason">
+          対象外にする理由 <span className="required">※必須</span>
+        </label>
+        <input
+          id="dismiss_reason"
+          name="dismiss_reason"
+          type="text"
+          maxLength={DISMISS_REASON_MAX}
+          placeholder="例: 広告メールのため"
+          required
+        />
+        <p className="hint">
+          あとから見た人が判断を確かめられるように残します。削除ではないので、間違えても戻せます。
+        </p>
+      </div>
+      <Submit label="対象外にする" secondary />
+    </form>
+  )
+}
+
+/** 対象外にしたものを戻す。 */
+export function RestoreForm({ id }: { id: string }) {
+  const [state, formAction] = useActionState(restoreReceivedInvoiceAction, IDLE)
+  return (
+    <form action={formAction} className="stack">
+      <input type="hidden" name="id" value={id} />
+      <Messages state={state} />
+      <Submit label="対象外から戻す" secondary />
     </form>
   )
 }

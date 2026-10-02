@@ -37,6 +37,8 @@ const rowSchema = z.object({
   confirmed_by: z.string().nullable(),
   confirmed_at: z.string().nullable(),
   note: z.string().nullable(),
+  dismissed_at: z.string().nullable(),
+  dismiss_reason: z.string().nullable(),
   raw_email: z.unknown().nullable(),
   partners: z.object({ name: z.string() }).nullable().optional(),
 })
@@ -44,7 +46,7 @@ const rowSchema = z.object({
 const SELECT =
   'id, organization_id, partner_id, issuer_name_raw, invoice_number_raw, amount, issue_date, due_date, file_id, ' +
   'status, paid_on, payment_method, received_at, source, sender_email, subject, ai_confidence, confirmed_by, ' +
-  'confirmed_at, note, raw_email, partners(name)'
+  'confirmed_at, note, dismissed_at, dismiss_reason, raw_email, partners(name)'
 
 export interface ReceivedInvoice {
   id: string
@@ -68,6 +70,10 @@ export interface ReceivedInvoice {
   confirmedBy: string | null
   confirmedAt: string | null
   note: string | null
+  /** 請求書ではないと判断して一覧から外した日時。null なら通常の 1 件。 */
+  dismissedAt: string | null
+  /** 対象外にした理由。 */
+  dismissReason: string | null
   /** 添付が無いメールなど、取り込めなかった理由（Webhook が記録する）。 */
   intakeIssue: string | null
 }
@@ -95,13 +101,22 @@ function toReceived(row: z.infer<typeof rowSchema>): ReceivedInvoice {
     confirmedBy: row.confirmed_by,
     confirmedAt: row.confirmed_at,
     note: row.note,
+    dismissedAt: row.dismissed_at,
+    dismissReason: row.dismiss_reason,
     intakeIssue: raw !== null && typeof raw?.intake_issue === 'string' ? raw.intake_issue : null,
   }
 }
 
+/**
+ * 一覧。
+ *
+ * 【対象外は既定で出さない】
+ *   請求書でないメールを「対象外」にしたものは、どの絞り込みにも出さない。
+ *   消してはいないので、status: 'dismissed' を指定すれば見られる。
+ */
 export async function listReceivedInvoices(
   organizationId: string,
-  filter: { status?: ReceivedInvoiceStatus | 'open' } = {},
+  filter: { status?: ReceivedInvoiceStatus | 'open' | 'dismissed' } = {},
 ): Promise<ReceivedInvoice[]> {
   const supabase = await createClient()
 
@@ -112,8 +127,13 @@ export async function listReceivedInvoices(
     .order('received_at', { ascending: false })
     .limit(300)
 
-  if (filter.status === 'open') query = query.neq('status', 'paid')
-  else if (filter.status !== undefined) query = query.eq('status', filter.status)
+  if (filter.status === 'dismissed') {
+    query = query.not('dismissed_at', 'is', null)
+  } else {
+    query = query.is('dismissed_at', null)
+    if (filter.status === 'open') query = query.neq('status', 'paid')
+    else if (filter.status !== undefined) query = query.eq('status', filter.status)
+  }
 
   const { data, error } = await query
   if (error) throw new Error(`受領請求書の取得に失敗しました: ${error.message}`)
@@ -194,6 +214,8 @@ export async function updateReceivedInvoice(
     status: ReceivedInvoiceStatus
     paid_on: string | null
     payment_method: string | null
+    dismissed_at: string | null
+    dismiss_reason: string | null
   }>,
 ): Promise<string | null> {
   const supabase = await createClient()

@@ -32,6 +32,41 @@ export function receivedStatusTone(status: ReceivedInvoiceStatus): 'orange' | 'b
   }
 }
 
+// ---------------------------------------------------------------------------
+// 対象外（請求書ではないメール）
+//
+// メール転送では、受信アドレスに届いたメールがすべて 1 件として登録される。
+// AI に請求書かどうかを判定させて自動で捨てる作りにはしていない
+// （本物の請求書を捨てて支払いを落とす方が実害が大きい）。
+// 人が理由を書いて一覧から外す。行は消さず、いつでも戻せる。
+// ---------------------------------------------------------------------------
+
+/** 対象外にする理由の最大文字数。 */
+export const DISMISS_REASON_MAX = 200
+
+/** 対象外にできるのは「未確認」で、まだ外していないものだけ。 */
+export function canDismiss(status: ReceivedInvoiceStatus, dismissedAt: string | null): boolean {
+  return status === 'unconfirmed' && dismissedAt === null
+}
+
+export type DismissReasonCheck = { ok: true; reason: string } | { ok: false; message: string }
+
+/**
+ * 対象外にする理由を確かめる。
+ * 理由を必須にするのは、後から見た人が「なぜ請求書でないと判断したか」を
+ * 確かめられるようにするため（DB のトリガでも空を拒否する）。
+ */
+export function checkDismissReason(input: string | null): DismissReasonCheck {
+  const reason = (input ?? '').trim()
+  if (reason === '') {
+    return { ok: false, message: '対象外にする理由を入力してください（例: 広告メールのため）。' }
+  }
+  if (reason.length > DISMISS_REASON_MAX) {
+    return { ok: false, message: `理由は ${DISMISS_REASON_MAX} 文字までにしてください。` }
+  }
+  return { ok: true, reason }
+}
+
 export const SOURCE_LABELS: Record<string, string> = {
   inbound_email: 'メール転送',
   upload: '画面から登録',

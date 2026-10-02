@@ -43,6 +43,7 @@ SQL の正本は migration ファイルです。矛盾があれば migration が
 | `014_settings_nullable.sql` | 会社設定の未入力を許す（導入直後に保存できるようにする） |
 | `015_invoice_issuance.sql` | 請求書の作成・送信・予約・破棄・復旧 |
 | `016_bank_accounts.sql` | 振込先口座（複数登録・請求書ごとの選択・論理削除） |
+| `017_received_invoice_dismiss.sql` | 受領請求書の「対象外」（請求書でないメールの仕分け） |
 
 **既存の migration ファイルは書き換えません。** 変更は必ず新しい番号のファイルで行います。
 

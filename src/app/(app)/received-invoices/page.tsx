@@ -16,11 +16,17 @@ export const metadata = { title: '受領請求書 | Company OS' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
-const TABS: Array<{ key: string; label: string; status: ReceivedInvoiceStatus | 'open' | undefined }> = [
+const TABS: Array<{
+  key: string
+  label: string
+  status: ReceivedInvoiceStatus | 'open' | 'dismissed' | undefined
+}> = [
   { key: 'open', label: '未払い（要対応）', status: 'open' },
   { key: 'unconfirmed', label: '未確認', status: 'unconfirmed' },
   { key: 'paid', label: '支払済', status: 'paid' },
   { key: 'all', label: 'すべて', status: undefined },
+  // 請求書ではなかったメール。消していないので、ここから中身を確かめて戻せる
+  { key: 'dismissed', label: '対象外', status: 'dismissed' },
 ]
 
 function todayInJst(): string {
@@ -73,6 +79,11 @@ export default async function ReceivedInvoicesPage({
         AI の読み取り結果は下書きです。{canManage ? '内容を確かめてから「確認済にする」を押してください。' : '管理者が確認します。'}
       </p>
 
+      <p className="muted">
+        転送されたメールは、請求書でないものも 1 件として並びます（請求書を取りこぼさないためです）。
+        請求書でないものは開いて「対象外にする」を押すと一覧から外れます。削除ではないので、「対象外」タブから戻せます。
+      </p>
+
       {(overdue > 0 || dueSoon > 0 || unconfirmed > 0) && (
         <div className="notice error" role="status">
           {overdue > 0 && <p style={{ margin: 0 }}>支払期日を過ぎた未払いの請求書が <strong>{overdue} 件</strong>あります。</p>}
@@ -123,7 +134,10 @@ export default async function ReceivedInvoicesPage({
                       <td>
                         <Link href={`/received-invoices/${row.id}`}>{formatDate(row.receivedAt.slice(0, 10))}</Link>
                       </td>
-                      <td>{row.partnerName ?? row.issuerName ?? <span className="muted">（未入力）</span>}</td>
+                      <td>
+                        {row.partnerName ?? row.issuerName ?? <span className="muted">（未入力）</span>}
+                        {row.subject !== null && <div className="muted">{row.subject}</div>}
+                      </td>
                       <td>{row.invoiceNumber ?? '—'}</td>
                       <td className="amount">{row.amount === null ? '—' : `${YEN.format(row.amount)}円`}</td>
                       <td>
@@ -132,10 +146,19 @@ export default async function ReceivedInvoicesPage({
                         {due === 'due_soon' && <div className="warning">まもなく期日</div>}
                       </td>
                       <td>
-                        <span className={`badge tone-${receivedStatusTone(row.status)}`}>
-                          {RECEIVED_STATUS_LABELS[row.status]}
-                        </span>
-                        {row.intakeIssue !== null && <div className="warning">要確認</div>}
+                        {row.dismissedAt !== null ? (
+                          <>
+                            <span className="badge">対象外</span>
+                            {row.dismissReason !== null && <div className="muted">{row.dismissReason}</div>}
+                          </>
+                        ) : (
+                          <>
+                            <span className={`badge tone-${receivedStatusTone(row.status)}`}>
+                              {RECEIVED_STATUS_LABELS[row.status]}
+                            </span>
+                            {row.intakeIssue !== null && <div className="warning">要確認</div>}
+                          </>
+                        )}
                       </td>
                       <td>{SOURCE_LABELS[row.source] ?? row.source}</td>
                     </tr>

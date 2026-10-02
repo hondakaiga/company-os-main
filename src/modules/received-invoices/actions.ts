@@ -7,6 +7,8 @@
  *   内容の修正・確認 → saveReceivedInvoiceAction （admin 以上）
  *   支払済にする → markReceivedInvoicePaidAction （admin 以上）
  *   確認を取り消す → unconfirmReceivedInvoiceAction（admin 以上。支払済は戻せない）
+ *   対象外にする → dismissReceivedInvoiceAction    （admin 以上。未確認のものだけ）
+ *   対象外から戻す → restoreReceivedInvoiceAction  （admin 以上）
  *
  * 状態の遷移と、確認済・支払済の内容の保護は DB のトリガ（015 の 14）が最終的に守る。
  */
@@ -24,7 +26,11 @@ import { listPartners } from '@/modules/partners/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { checkbox, integer, requiredText, text } from '@/modules/shared/form-data'
 
-import { RECEIVED_STATUS_LABELS } from './domain/received-invoice'
+import {
+  canDismiss,
+  checkDismissReason,
+  RECEIVED_STATUS_LABELS,
+} from './domain/received-invoice'
 import { readInvoiceDraft } from './intake'
 import {
   getReceivedInvoice,
@@ -292,4 +298,81 @@ export async function unconfirmReceivedInvoiceAction(
   revalidatePath(PATH)
   revalidatePath(`${PATH}/${id}`)
   return success('確認を取り消しました。内容を修正して、もう一度「確認済にする」を押してください。')
+}
+
+// ---------------------------------------------------------------------------
+// 対象外にする / 戻す（請求書ではないメールの仕分け）
+//
+//   メール転送では、受信アドレスに届いたメールがすべて 1 件として登録される。
+//   AI に請求書かどうかを判定させて自動で捨てる作りにはしていない。
+//   本物の請求書を捨てて支払いを落とす方が、広告メールが 1 行並ぶより実害が大きい。
+//   そのため人が理由を書いて外す。行は消さないので、いつでも戻せる。
+// ---------------------------------------------------------------------------
+
+export async function dismissReceivedInvoiceAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'received_invoice.manage')
+
+  const id = requiredText(formData, 'id')
+
+  const checked = checkDismissReason(text(formData, 'dismiss_reason'))
+  if (!checked.ok) return failure(checked.message, { dismiss_reason: checked.message })
+
+  const current = await getReceivedInvoice(context.organizationId, id)
+  if (current === null) return failure('受領請求書が見つかりません。')
+  if (!canDismiss(current.status, current.dismissedAt)) {
+    return failure(
+      `「${RECEIVED_STATUS_LABELS[current.status]}」の請求書は対象外にできません。`
+        + '先に「確認を取り消して修正する」で未確認に戻してください。',
+    )
+  }
+
+  const reason = await updateReceivedInvoice(context.organizationId, id, {
+    dismissed_at: new Date().toISOString(),
+    dismiss_reason: checked.reason,
+  })
+  if (reason !== null) return failure(reason)
+
+  await recordAudit(context, {
+    action: 'received_invoice.dismissed',
+    targetType: 'received_invoice',
+    targetId: id,
+    before: { status: current.status, subject: current.subject, senderEmail: current.senderEmail },
+    after: { dismissReason: checked.reason },
+  })
+
+  revalidatePath(PATH)
+  revalidatePath(`${PATH}/${id}`)
+  return success('対象外にしました。一覧には出なくなりますが、記録は残っています。')
+}
+
+export async function restoreReceivedInvoiceAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'received_invoice.manage')
+
+  const id = requiredText(formData, 'id')
+
+  const current = await getReceivedInvoice(context.organizationId, id)
+  if (current === null) return failure('受領請求書が見つかりません。')
+  if (current.dismissedAt === null) return failure('この請求書は対象外になっていません。')
+
+  const reason = await updateReceivedInvoice(context.organizationId, id, { dismissed_at: null })
+  if (reason !== null) return failure(reason)
+
+  await recordAudit(context, {
+    action: 'received_invoice.restored',
+    targetType: 'received_invoice',
+    targetId: id,
+    before: { dismissReason: current.dismissReason },
+  })
+
+  revalidatePath(PATH)
+  revalidatePath(`${PATH}/${id}`)
+  return success('対象外から戻しました。内容を確かめて「確認済にする」を押してください。')
 }

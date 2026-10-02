@@ -541,6 +541,119 @@ begin
 end;
 $$;
 
+-- -----------------------------------------------------------------------------
+-- 受領請求書: 「対象外」（請求書ではないメール）の仕分け（017）
+--
+--   メール転送では請求書以外のメールも 1 件として登録される。
+--   それを消さずに一覧から外せること、外したものが会計の記録に化けないことを確かめる。
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  beta       uuid := (select id from public.organizations where slug = 'beta');
+  owner_user uuid;
+  staff_user uuid;
+  recv       uuid;
+  blocked    boolean;
+  touched    integer;
+begin
+  set role postgres;
+  select user_id into owner_user from public.organization_members
+   where organization_id = beta and role = 'owner' limit 1;
+  select user_id into staff_user from public.organization_members
+   where organization_id = beta and role = 'member' limit 1;
+
+  -- Webhook が登録したメール（請求書ではない広告メール）を 1 件作る
+  insert into public.received_invoices
+    (organization_id, source, status, subject, sender_email, inbound_email_id, inbound_attachment_key)
+  values (beta, 'inbound_email', 'unconfirmed', '【広告】新サービスのご案内',
+          'ad@example.com', 'email_ad_1', 'no-attachment')
+  returning id into recv;
+
+  perform set_config('role', 'authenticated', true);
+  raise notice '--- 受領請求書: 対象外にする ---';
+
+  -- 理由が空では外せない（なぜ請求書でないと判断したかが残らない）
+  perform auth.set_test_user(owner_user);
+  blocked := false;
+  begin
+    update public.received_invoices set dismissed_at = now() where id = recv;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '理由を書かずに対象外にはできない');
+
+  -- member は外せない（マスタ・会計の操作と同じ扱い）
+  perform auth.set_test_user(staff_user);
+  update public.received_invoices
+     set dismissed_at = now(), dismiss_reason = '請求書ではない'
+   where id = recv;
+  get diagnostics touched = row_count;
+  perform pg_temp.assert(touched = 0, 'member は受領請求書を対象外にできない');
+
+  -- admin 以上なら理由つきで外せる。実行者を DB が記録する
+  perform auth.set_test_user(owner_user);
+  update public.received_invoices
+     set dismissed_at = now(), dismiss_reason = '広告メールのため'
+   where id = recv;
+
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert(
+    (select dismissed_at is not null
+        and dismiss_reason = '広告メールのため'
+        and dismissed_by = (select id from public.organization_members
+                             where organization_id = beta and user_id = owner_user)
+       from public.received_invoices where id = recv),
+    '理由つきで対象外にでき、実行者と日時が残る'
+  );
+  perform pg_temp.assert(
+    (select count(*) from public.received_invoices where id = recv) = 1,
+    '対象外にしても行は消えない（記録が残る）'
+  );
+  perform set_config('role', 'authenticated', true);
+
+  -- 対象外のまま確認済にはできない
+  blocked := false;
+  begin
+    update public.received_invoices
+       set status = 'confirmed', amount = 10000, due_date = current_date + 30
+     where id = recv;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '対象外のまま確認済にはできない');
+
+  -- 戻せる。戻すと理由と実行者が消える
+  update public.received_invoices set dismissed_at = null where id = recv;
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert(
+    (select dismissed_at is null and dismiss_reason is null and dismissed_by is null
+       from public.received_invoices where id = recv),
+    '対象外から戻すと理由と実行者が消える'
+  );
+  perform set_config('role', 'authenticated', true);
+
+  -- 戻したあとは通常どおり確認済にできる
+  update public.received_invoices
+     set status = 'confirmed', amount = 10000, due_date = current_date + 30
+   where id = recv;
+  perform pg_temp.assert(
+    (select status from public.received_invoices where id = recv) = 'confirmed',
+    '戻したあとは確認済にできる'
+  );
+
+  -- 確認済・支払済は対象外にできない（会計上の記録のため）
+  blocked := false;
+  begin
+    update public.received_invoices
+       set dismissed_at = now(), dismiss_reason = 'あとから外す'
+     where id = recv;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '確認済の受領請求書は対象外にできない');
+
+  perform set_config('role', 'postgres', true);
+end;
+$$;
+
 \echo ''
 \echo '================================================'
 \echo ' 請求書（発行・予約・破棄）と受領の登録に合格しました'

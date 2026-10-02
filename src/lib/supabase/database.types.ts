@@ -1023,6 +1023,9 @@ export interface Database {
           ai_confidence: number | null
           inbound_email_id: string | null
           inbound_attachment_key: string | null
+          dismissed_at: string | null
+          dismissed_by: string | null
+          dismiss_reason: string | null
         }
         Insert: {
           organization_id: string
@@ -1051,6 +1054,9 @@ export interface Database {
           ai_confidence?: number | null
           inbound_email_id?: string | null
           inbound_attachment_key?: string | null
+          dismissed_at?: string | null
+          dismissed_by?: string | null
+          dismiss_reason?: string | null
         }
         Update: {
           organization_id?: string
@@ -1079,6 +1085,9 @@ export interface Database {
           ai_confidence?: number | null
           inbound_email_id?: string | null
           inbound_attachment_key?: string | null
+          dismissed_at?: string | null
+          dismissed_by?: string | null
+          dismiss_reason?: string | null
         }
         Relationships: []
       }

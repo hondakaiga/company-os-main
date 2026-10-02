@@ -45,6 +45,9 @@ export const AUDIT_ACTIONS = [
   'received_invoice.paid',
   'received_invoice.updated',
   'received_invoice.unconfirmed',
+  // 請求書ではないメールを一覧から外した／戻した（行は消さない）
+  'received_invoice.dismissed',
+  'received_invoice.restored',
   'organization.settings_changed',
   'expense_category.created',
   'expense_category.updated',

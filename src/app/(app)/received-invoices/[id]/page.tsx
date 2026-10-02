@@ -7,6 +7,7 @@ import { getFile } from '@/modules/files/repository'
 import { formatDate, formatJstDateTime } from '@/modules/invoices/domain/invoice'
 import { listPartners } from '@/modules/partners/repository'
 import {
+  canDismiss,
   dueState,
   RECEIVED_STATUS_LABELS,
   receivedStatusTone,
@@ -14,7 +15,7 @@ import {
 } from '@/modules/received-invoices/domain/received-invoice'
 import { getReceivedInvoice } from '@/modules/received-invoices/repository'
 
-import { EditForm, NoteForm, PaidForm, UnconfirmForm } from './forms'
+import { DismissForm, EditForm, NoteForm, PaidForm, RestoreForm, UnconfirmForm } from './forms'
 
 export const metadata = { title: '受領請求書 | Company OS' }
 
@@ -38,9 +39,12 @@ export default async function ReceivedInvoiceDetailPage({
   if (row === null) notFound()
 
   const canManage = can(context.role, 'received_invoice.manage')
+  const dismissed = row.dismissedAt !== null
+  // 対象外にしたものは内容を編集させない（戻してから直す）
+  const editable = canManage && row.status === 'unconfirmed' && !dismissed
   const [file, partners] = await Promise.all([
     row.fileId !== null ? getFile(context.organizationId, row.fileId) : Promise.resolve(null),
-    canManage && row.status === 'unconfirmed' ? listPartners(context.organizationId) : Promise.resolve([]),
+    editable ? listPartners(context.organizationId) : Promise.resolve([]),
   ])
 
   const today = todayInJst()
@@ -54,7 +58,11 @@ export default async function ReceivedInvoiceDetailPage({
       <div className="page-head">
         <h1>
           受領請求書{' '}
-          <span className={`badge tone-${receivedStatusTone(row.status)}`}>{RECEIVED_STATUS_LABELS[row.status]}</span>
+          {dismissed ? (
+            <span className="badge">対象外</span>
+          ) : (
+            <span className={`badge tone-${receivedStatusTone(row.status)}`}>{RECEIVED_STATUS_LABELS[row.status]}</span>
+          )}
         </h1>
         {fileUrl !== null && (
           <a href={fileUrl} target="_blank" rel="noreferrer" className="button secondary">
@@ -74,7 +82,17 @@ export default async function ReceivedInvoiceDetailPage({
         </p>
       )}
 
-      {row.intakeIssue !== null && <p className="notice error">{row.intakeIssue}</p>}
+      {dismissed && (
+        <div className="notice">
+          <p style={{ margin: 0 }}>
+            <strong>対象外にしています</strong>
+            {row.dismissReason !== null ? `（理由: ${row.dismissReason}）` : ''}。
+            一覧には出ませんが、記録は残っています。請求書だった場合は下の「対象外から戻す」を押してください。
+          </p>
+        </div>
+      )}
+
+      {row.intakeIssue !== null && !dismissed && <p className="notice error">{row.intakeIssue}</p>}
       {due === 'overdue' && <p className="notice error">支払期日（{formatDate(row.dueDate!)}）を過ぎています。</p>}
       {due === 'due_soon' && <p className="notice">支払期日（{formatDate(row.dueDate!)}）が近づいています。</p>}
       {lowConfidence && (
@@ -138,7 +156,7 @@ export default async function ReceivedInvoiceDetailPage({
 
       <section className="panel">
         <h2>内容</h2>
-        {canManage && row.status === 'unconfirmed' ? (
+        {editable ? (
           <EditForm
             values={{
               id: row.id,
@@ -186,6 +204,23 @@ export default async function ReceivedInvoiceDetailPage({
           <div style={{ marginTop: 16 }}>
             <UnconfirmForm id={row.id} />
           </div>
+        </section>
+      )}
+
+      {canManage && (dismissed || canDismiss(row.status, row.dismissedAt)) && (
+        <section className="panel">
+          <h2>{dismissed ? '対象外から戻す' : '請求書ではない場合'}</h2>
+          {dismissed ? (
+            <RestoreForm id={row.id} />
+          ) : (
+            <>
+              <p className="muted">
+                転送されたメールは、請求書でないものも 1 件として登録されます（請求書を取りこぼさないためです）。
+                これが請求書でなければ、理由を書いて一覧から外せます。行は消えないので、あとで戻せます。
+              </p>
+              <DismissForm id={row.id} />
+            </>
+          )}
         </section>
       )}
     </main>

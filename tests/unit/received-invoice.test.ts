@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import {
   acceptedAttachmentType,
+  canDismiss,
+  checkDismissReason,
+  DISMISS_REASON_MAX,
   dueState,
   extractAddress,
   guessPartner,
@@ -157,5 +160,37 @@ describe('Webhook の署名検証（Svix 形式）', () => {
       ok: false,
       reason: 'missing_headers',
     })
+  })
+})
+
+describe('対象外（請求書ではないメール）の仕分け', () => {
+  it('未確認で、まだ外していないものだけ外せる', () => {
+    expect(canDismiss('unconfirmed', null)).toBe(true)
+  })
+
+  it('確認済・支払済は外せない（会計上の記録のため）', () => {
+    expect(canDismiss('confirmed', null)).toBe(false)
+    expect(canDismiss('paid', null)).toBe(false)
+  })
+
+  it('すでに外したものは二重に外せない', () => {
+    expect(canDismiss('unconfirmed', '2026-10-02T00:00:00Z')).toBe(false)
+  })
+
+  it('理由は必須（空・空白だけは受け付けない）', () => {
+    expect(checkDismissReason(null).ok).toBe(false)
+    expect(checkDismissReason('').ok).toBe(false)
+    expect(checkDismissReason('   ').ok).toBe(false)
+  })
+
+  it('前後の空白は落として受け付ける', () => {
+    const result = checkDismissReason('  広告メールのため  ')
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.reason).toBe('広告メールのため')
+  })
+
+  it('長すぎる理由は受け付けない', () => {
+    expect(checkDismissReason('あ'.repeat(DISMISS_REASON_MAX)).ok).toBe(true)
+    expect(checkDismissReason('あ'.repeat(DISMISS_REASON_MAX + 1)).ok).toBe(false)
   })
 })
