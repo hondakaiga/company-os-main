@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
+import { useRef } from 'react'
 
 import { can, canViewAll, type MemberRole } from '@/modules/auth/domain/roles'
 
@@ -13,6 +14,9 @@ import { can, canViewAll, type MemberRole } from '@/modules/auth/domain/roles'
  */
 export function Nav({ role }: { role: MemberRole }) {
   const pathname = usePathname()
+  const router = useRouter()
+  // 同じリンクを何度も先読みしないように、済んだものを覚えておく
+  const prefetched = useRef<Set<string>>(new Set())
   const links: Array<{ href: string; label: string }> = [{ href: '/', label: 'ホーム' }]
 
   // 経費は viewer 以外の全員が使う（viewer は閲覧のみだが一覧は見られる）
@@ -59,19 +63,44 @@ export function Nav({ role }: { role: MemberRole }) {
     .filter((link) => (link.href === '/' ? pathname === '/' : pathname.startsWith(link.href)))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href
 
+  /**
+   * マウスを乗せた（スマホなら指を触れた）時点で、その画面の取得を始める。
+   *
+   * 【なぜクリックまで待たないか】
+   *   どの画面も DB を読む動的ページなので、クリックしてから取りに行くと
+   *   回線 + 関数の起動 + DB の往復（0.3〜0.5 秒、冷えていれば 1 秒以上）を
+   *   そのまま待つことになる。
+   *   人はクリックの前に 0.1〜0.3 秒ほどマウスを乗せているので、
+   *   そこで先に取り始めれば、押したときにはほぼ揃っている。
+   *
+   * 【なぜ全リンクを自動で先読みしないか】
+   *   Link の既定の先読みは、画面に入ったリンクを片端から取りに行く。
+   *   どのページもサーバーで DB を読むため、1 画面開くたびに
+   *   全ページ分の問い合わせが走り、かえって遅くなる（以前それで遅くなった）。
+   *   「触れたものだけ」に絞るのが、速さと負荷の釣り合いが取れる。
+   */
+  function warm(href: string): void {
+    if (prefetched.current.has(href)) return
+    prefetched.current.add(href)
+    router.prefetch(href)
+  }
+
   return (
     <nav className="nav">
       {/*
-        prefetch を切っている理由:
-          このナビはどの画面にも出るため、既定の先読みのままだと 1 画面を開くたびに
-          全ページ分のサーバー描画（DB 問い合わせつき）が走り、操作の反応が目に見えて遅くなる。
-          どのページも DB を読む動的ページなので、先読みしても結果を使い回せない。
+        自動の先読み（prefetch）は切ったうえで、上の warm() で
+        「マウスを乗せたリンクだけ」を先読みする。
+        既定のままだと 1 画面開くたびに全ページ分のサーバー描画（DB 問い合わせつき）が
+        走り、かえって遅くなる。
       */}
       {links.map((link) => (
         <Link
           key={link.href}
           href={link.href}
           prefetch={false}
+          onMouseEnter={() => warm(link.href)}
+          onFocus={() => warm(link.href)}
+          onTouchStart={() => warm(link.href)}
           // 今どの画面にいるかを下線と太字で示す（/ は完全一致でのみ現在地）
           aria-current={link.href === current ? 'page' : undefined}
         >

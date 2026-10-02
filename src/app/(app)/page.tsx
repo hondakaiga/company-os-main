@@ -1,4 +1,7 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
+
+import { SkeletonPanel } from '@/components/skeleton'
 
 import { requireMember } from '@/modules/auth/context'
 import { can, canViewAll } from '@/modules/auth/domain/roles'
@@ -20,28 +23,29 @@ const YEN = new Intl.NumberFormat('ja-JP')
  */
 export default async function HomePage() {
   const context = await requireMember()
-
-  // 本人の未精算額は全員に見せる（要件 5-6）
-  const own = await getUnsettledTotal(context.organizationId, context.memberId)
-
   const showAll = canViewAll(context.role)
 
+  /**
+   * 【金額の集計は待たずに画面を出す】
+   *   以前は未精算額の集計を待ってから画面を組み立てていたため、
+   *   「あなたの未精算額」と「組織全体」の問い合わせが順番に走り、
+   *   待ち時間が足し算になっていた。
+   *   Suspense で包むと、枠（見出し・リンク・操作一覧）が先に出て、
+   *   2 つの集計は同時に走り、終わった方から埋まる。
+   */
   return (
     <main>
       <h1>ホーム</h1>
 
-      <section className="panel">
-        <h2>あなたの未精算額</h2>
-        <p className="figure">{YEN.format(own.amount)} 円</p>
-        <p className="muted">
-          承認済みだが、まだ会社から返金されていない立替の合計です（{own.count} 件）。
-        </p>
-        <p>
-          <Link href="/expenses">自分の経費を見る</Link>
-        </p>
-      </section>
+      <Suspense fallback={<SkeletonPanel lines={3} />}>
+        <OwnUnsettled organizationId={context.organizationId} memberId={context.memberId} />
+      </Suspense>
 
-      {showAll && <OrganizationSummary organizationId={context.organizationId} role={context.role} />}
+      {showAll && (
+        <Suspense fallback={<SkeletonPanel lines={5} />}>
+          <OrganizationSummary organizationId={context.organizationId} role={context.role} />
+        </Suspense>
+      )}
 
       <section className="panel">
         <h2>よく使う操作</h2>
@@ -62,6 +66,24 @@ export default async function HomePage() {
         </ul>
       </section>
     </main>
+  )
+}
+
+/** 本人の未精算額（全員に見せる：要件 5-6）。 */
+async function OwnUnsettled({ organizationId, memberId }: { organizationId: string; memberId: string }) {
+  const own = await getUnsettledTotal(organizationId, memberId)
+
+  return (
+    <section className="panel">
+      <h2>あなたの未精算額</h2>
+      <p className="figure">{YEN.format(own.amount)} 円</p>
+      <p className="muted">
+        承認済みだが、まだ会社から返金されていない立替の合計です（{own.count} 件）。
+      </p>
+      <p>
+        <Link href="/expenses">自分の経費を見る</Link>
+      </p>
+    </section>
   )
 }
 
