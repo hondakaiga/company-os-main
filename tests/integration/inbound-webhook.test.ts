@@ -23,11 +23,16 @@ vi.mock('@/modules/received-invoices/inbound/system-repository', () => ({
   recordEmailEvent: async () => true,
 }))
 
+const DEFAULT_ATTACHMENTS = [
+  { id: 'att-1', filename: '請求書.pdf', content_type: 'application/pdf', size: 10, download_url: 'https://x.resend.com/a' },
+  { id: 'att-2', filename: 'logo.gif', content_type: 'image/gif', size: 10, download_url: 'https://x.resend.com/b' },
+]
+
+/** Resend の添付一覧。テストごとに差し替える。 */
+let attachmentList: Array<Record<string, unknown>> = DEFAULT_ATTACHMENTS
+
 vi.mock('@/modules/received-invoices/inbound/resend-api', () => ({
-  listInboundAttachments: async () => [
-    { id: 'att-1', filename: '請求書.pdf', content_type: 'application/pdf', size: 10, download_url: 'https://x.resend.com/a' },
-    { id: 'att-2', filename: 'logo.gif', content_type: 'image/gif', size: 10, download_url: 'https://x.resend.com/b' },
-  ],
+  listInboundAttachments: async () => attachmentList,
   downloadInboundAttachment: async () => new Uint8Array([0x25, 0x50, 0x44, 0x46]),
 }))
 
@@ -55,6 +60,7 @@ describe('受領請求書のメール取り込み', () => {
   beforeEach(() => {
     inserted.length = 0
     existing.clear()
+    attachmentList = DEFAULT_ATTACHMENTS
   })
 
   it('会社の受信アドレス宛てなら、PDF 添付だけを未確認として登録する', async () => {
@@ -79,11 +85,22 @@ describe('受領請求書のメール取り込み', () => {
     expect(inserted).toHaveLength(0)
   })
 
-  it('添付のないメールも「要確認」として 1 件登録する（取りこぼさない）', async () => {
+  it('添付のないメールは登録しない（請求書は必ずファイルで届く）', async () => {
     const outcome = await handleResendWebhook(received(['invoice@a.resend.app'], []))
+    expect(outcome).toMatchObject({ created: 0, skipped: 1 })
+    expect(inserted).toHaveLength(0)
+  })
+
+  it('PDF・画像でない添付（Excel など）は「要確認」として 1 件登録する', async () => {
+    // 添付はあるが、受け入れる形式が 1 つも無い場合。
+    // 中身は読めないが、ここで捨てると Excel で届いた請求書の支払いが落ちる。
+    attachmentList = [
+      { id: 'att-x', filename: '請求書.xlsx', content_type: 'application/vnd.ms-excel', size: 10, download_url: 'https://x.resend.com/x' },
+    ]
+    const outcome = await handleResendWebhook(received(['invoice@a.resend.app'], [{ id: 'att-x' }]))
     expect(outcome).toMatchObject({ created: 1 })
     expect(inserted[0]).toMatchObject({ attachmentKey: 'no-attachment', fileId: null })
-    expect((inserted[0]!['rawEmail'] as Record<string, unknown>)['intake_issue']).toMatch(/添付ファイルがない/)
+    expect((inserted[0]!['rawEmail'] as Record<string, unknown>)['intake_issue']).toMatch(/PDF・画像以外/)
   })
 
   it('送信したメールの配信結果は記録に回す。知らない種類は無視する', async () => {

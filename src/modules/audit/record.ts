@@ -48,6 +48,8 @@ export const AUDIT_ACTIONS = [
   // 請求書ではないメールを一覧から外した／戻した（行は消さない）
   'received_invoice.dismissed',
   'received_invoice.restored',
+  // 添付のないメールが届いたが、請求書ではないため取り込まなかった
+  'received_invoice.ignored',
   'organization.settings_changed',
   'expense_category.created',
   'expense_category.updated',

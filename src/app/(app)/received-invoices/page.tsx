@@ -16,17 +16,23 @@ export const metadata = { title: '受領請求書 | Company OS' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
-const TABS: Array<{
+interface Tab {
   key: string
   label: string
   status: ReceivedInvoiceStatus | 'open' | 'dismissed' | undefined
-}> = [
+  /** 管理者だけに見せるタブ。 */
+  adminOnly?: boolean
+}
+
+const TABS: Tab[] = [
   { key: 'open', label: '未払い（要対応）', status: 'open' },
   { key: 'unconfirmed', label: '未確認', status: 'unconfirmed' },
   { key: 'paid', label: '支払済', status: 'paid' },
   { key: 'all', label: 'すべて', status: undefined },
-  // 請求書ではなかったメール。消していないので、ここから中身を確かめて戻せる
-  { key: 'dismissed', label: '対象外', status: 'dismissed' },
+  // 請求書ではなかったメール。
+  // 普段の一覧（上の 4 つ）には一切出さない。間違えて外したときに戻せるよう、
+  // 管理者の画面にだけ残す。
+  { key: 'dismissed', label: '対象外', status: 'dismissed', adminOnly: true },
 ]
 
 function todayInJst(): string {
@@ -41,7 +47,10 @@ export default async function ReceivedInvoicesPage({
   const { tab } = await searchParams
   const context = await requireMember()
 
-  const active = TABS.find((item) => item.key === tab) ?? TABS[0]!
+  const canManage = can(context.role, 'received_invoice.manage')
+  const visibleTabs = TABS.filter((item) => item.adminOnly !== true || canManage)
+
+  const active = visibleTabs.find((item) => item.key === tab) ?? visibleTabs[0]!
   const rows = await listReceivedInvoices(
     context.organizationId,
     active.status !== undefined ? { status: active.status } : {},
@@ -53,7 +62,6 @@ export default async function ReceivedInvoicesPage({
   const unconfirmed = rows.filter((row) => row.status === 'unconfirmed').length
 
   const inbound = context.settings.inbound_address
-  const canManage = can(context.role, 'received_invoice.manage')
 
   return (
     <main>
@@ -80,8 +88,9 @@ export default async function ReceivedInvoicesPage({
       </p>
 
       <p className="muted">
-        転送されたメールは、請求書でないものも 1 件として並びます（請求書を取りこぼさないためです）。
-        請求書でないものは開いて「対象外にする」を押すと一覧から外れます。削除ではないので、「対象外」タブから戻せます。
+        添付ファイルのないメール（広告・連絡など）は取り込まれません。
+        PDF 以外の添付（Excel など）は、中身を読み取れないため「要確認」として並びます。
+        請求書でないものを受け取ってしまったときは、開いて「対象外にする」を押すと一覧から外れます。
       </p>
 
       {(overdue > 0 || dueSoon > 0 || unconfirmed > 0) && (
@@ -93,7 +102,7 @@ export default async function ReceivedInvoicesPage({
       )}
 
       <nav className="button-row filter-row" aria-label="絞り込み">
-        {TABS.map((item) => (
+        {visibleTabs.map((item) => (
           <Link
             key={item.key}
             href={`/received-invoices?tab=${item.key}`}
@@ -129,8 +138,15 @@ export default async function ReceivedInvoicesPage({
               <tbody>
                 {rows.map((row) => {
                   const due = dueState(row.status, row.dueDate, today)
+                  // 行の左端の色で、一覧を眺めただけで「手を付けていないもの」が分かるようにする
+                  const rowClass =
+                    due === 'overdue'
+                      ? 'row-overdue'
+                      : row.status === 'unconfirmed' && row.dismissedAt === null
+                        ? 'row-unconfirmed'
+                        : undefined
                   return (
-                    <tr key={row.id}>
+                    <tr key={row.id} className={rowClass}>
                       <td>
                         <Link href={`/received-invoices/${row.id}`}>{formatDate(row.receivedAt.slice(0, 10))}</Link>
                       </td>

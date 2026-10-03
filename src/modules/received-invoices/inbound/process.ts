@@ -4,9 +4,17 @@
  *   email.received … 転送されてきた請求書を取り込む（受領請求書・未確認）
  *   email.delivered / email.bounced など … 送信した請求書の配信結果を記録する
  *
- * 【取りこぼさない】
- *   添付が無い・PDF でないメールも「未確認」の 1 件として登録し、一覧に出す
- *   （docs/integrations.md 5-8）。人が見て不要なら備考に書いて残す。
+ * 【添付のないメールは登録しない】
+ *   請求書は必ずファイルで届く（PDF が大半、まれに Excel・Word）。
+ *   添付が 1 つも無いメールは請求書ではないため、一覧に出さない。
+ *   出すと、広告や連絡のメールが毎日並び、本当に見るべき請求書が埋もれる。
+ *   ただし「届いたのに何も起きなかった」が追えないと障害調査ができないため、
+ *   監査ログには残す（received_invoice.ignored）。
+ *
+ * 【PDF 以外の添付は登録する】
+ *   Excel や Word で請求書を送ってくる取引先がまれにいる。
+ *   中身は読み取れないが、「PDF ではない添付が届いた」ことは一覧に出し、
+ *   人が開いて判断できるようにする。ここで捨てると支払いが落ちる。
  *
  * 【二重に取り込まない】
  *   Resend は応答が遅いと Webhook を再送する。メール ID と添付 ID の組で一意にしている。
@@ -132,16 +140,31 @@ async function handleReceived(data: ReceivedData): Promise<WebhookOutcome> {
   let created = 0
   let skipped = 0
 
+  // ── 添付が 1 つも無いメールは請求書ではない。登録せずログだけ残す ──
+  if (attachments.length === 0) {
+    console.warn('[inbound] 添付のないメールのため取り込みませんでした', {
+      emailId: data.email_id,
+      from: data.from ?? null,
+      subject,
+    })
+    await recordSystemAudit(organizationId, 'webhook', {
+      action: 'received_invoice.ignored',
+      targetType: 'inbound_email',
+      targetId: data.email_id,
+      after: { reason: 'no_attachment', senderEmail, subject },
+    })
+    return { handled: 'received', organizationId, created: 0, skipped: 1 }
+  }
+
   if (targets.length === 0) {
     const key = 'no-attachment'
     if (await isAlreadyReceived(organizationId, data.email_id, key)) {
       return { handled: 'received', organizationId, created: 0, skipped: 1 }
     }
 
-    const issue =
-      attachments.length === 0
-        ? '添付ファイルがないメールでした。本文を確認してください。'
-        : 'PDF・画像以外の添付ファイルだけのメールでした。元のメールを確認してください。'
+    // ここに来るのは「添付はあるが PDF・画像ではない」場合だけ
+    // （Excel・Word の請求書など。中身は読めないが、人が開いて判断できるようにする）
+    const issue = 'PDF・画像以外の添付ファイルでした。元のメールを開いて確認してください。'
 
     const id = await insertInboundReceivedInvoice({
       organizationId,

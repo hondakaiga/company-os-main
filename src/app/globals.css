@@ -169,6 +169,10 @@ a.button.secondary:hover { color: var(--text); }
   font-size: 0.78rem;
   color: var(--text-muted);
   background: var(--surface);
+  /* 「未確認」が「未確」「認」で折り返すと、丸い枠が崩れて読みにくい */
+  white-space: nowrap;
+  line-height: 1.5;
+  font-weight: 600;
 }
 
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
@@ -462,10 +466,20 @@ tfoot td { border-top: 2px solid var(--border); border-bottom: none; }
 --------------------------------------------------------------------------- */
 
 /* 状態の色。色だけに頼らず、必ずテキストのラベルと併記する（docs/ui-rules.md 4 章） */
-.badge.tone-blue   { border-color: var(--accent);  color: var(--accent); }
-.badge.tone-green  { border-color: var(--success); color: var(--success); }
-.badge.tone-orange { border-color: var(--warning); color: var(--warning); }
-.badge.tone-red    { border-color: var(--danger);  color: var(--danger); }
+/*
+  状態は「色の違い」で一目で分かるようにする。
+  枠線の色だけだと、一覧を眺めたときにどれが未確認か分からない（実際に分からないと指摘された）。
+  地色を薄く敷いて、文字・枠・地の 3 つで差をつける。
+  色は :root の変数から作るので、ダークモードでも自動で合う。
+*/
+.badge.tone-blue   { border-color: var(--accent);  color: var(--accent);  background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.badge.tone-green  { border-color: var(--success); color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.badge.tone-orange { border-color: var(--warning); color: var(--warning); background: color-mix(in srgb, var(--warning) 16%, transparent); }
+.badge.tone-red    { border-color: var(--danger);  color: var(--danger);  background: color-mix(in srgb, var(--danger) 14%, transparent); }
+
+/* 行全体でも状態が分かるように、未確認の行の左端に印を付ける */
+tr.row-unconfirmed td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+tr.row-overdue td:first-child     { box-shadow: inset 3px 0 0 var(--danger); }
 
 td.amount, th.amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
