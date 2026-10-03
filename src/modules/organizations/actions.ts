@@ -202,6 +202,7 @@ export async function updateExpenseSettings(
       monthly_report_recipients: list(formData, 'monthly_report_recipients'),
       receipt_input_limit_days: limitDays ?? undefined,
       allow_self_approval: checkbox(formData, 'allow_self_approval'),
+      expense_category_enabled: checkbox(formData, 'expense_category_enabled'),
     },
     null,
     '経費の設定を保存しました。',

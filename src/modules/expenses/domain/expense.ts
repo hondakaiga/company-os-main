@@ -140,8 +140,16 @@ export interface ExpenseWarning {
 }
 
 export interface ValidationContext {
-  /** 選択された勘定科目が「わからない」科目か。 */
+  /** 選択された分類が「わからない」か。 */
   categoryIsUnknown: boolean
+  /**
+   * 分類を必須にするか。
+   *
+   * 会社設定で「勘定科目として扱う」を on にしている会社だけ必須にする。
+   * off の会社では「用途」という任意の項目で、未選択なら「わからない」に寄せる。
+   * 経理担当者がいない会社に、正式な科目の選択を強いないため。
+   */
+  categoryRequired?: boolean
 }
 
 export type ExpenseValidation =
@@ -182,8 +190,8 @@ export function validateExpense(
     })
   }
 
-  // ── 勘定科目 ──────────────────────────────────────────────
-  if (input.categoryId === null) {
+  // ── 分類（勘定科目 / 用途）────────────────────────────────
+  if (context.categoryRequired === true && input.categoryId === null) {
     errors.push({ field: 'categoryId', message: '勘定科目を選択してください。' })
   }
 
@@ -244,7 +252,9 @@ export function collectWarnings(
     })
   }
 
-  if (context.categoryIsUnknown) {
+  // 勘定科目として扱っている会社でだけ警告する。
+  // 「用途」は任意の項目なので、未選択を要確認にすると全件が要確認になってしまう。
+  if (context.categoryIsUnknown && context.categoryRequired === true) {
     warnings.push({
       code: 'category_unknown',
       message: '勘定科目が「わからない」です。経理担当者が後から確認します。',

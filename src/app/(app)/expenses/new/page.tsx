@@ -25,7 +25,7 @@ export default async function NewExpensePage() {
     <main>
       <h1>経費を申請</h1>
       <p className="muted">
-        領収書を先にアップロードしてから、内容を入力します。
+        領収書を撮って送ると、日付と金額を自動で読み取ります。残りは支払方法と用途を押すだけです。
       </p>
 
       <ExpenseForm
@@ -37,7 +37,11 @@ export default async function NewExpensePage() {
           }))}
         categories={categories
           .filter((category) => category.isActive)
+          // 勘定科目として扱わない会社では「わからない」を選択肢に出さない。
+          // 任意の項目なので、選ばなければ「わからない」として記録される。
+          .filter((category) => context.settings.expense_category_enabled || !category.isUnknown)
           .map((category) => ({ value: category.id, label: category.name }))}
+        categoryRequired={context.settings.expense_category_enabled}
         partners={partners.map((partner) => ({ value: partner.id, label: partner.name }))}
         defaultPayerMemberId={context.memberId}
         today={todayInJst()}

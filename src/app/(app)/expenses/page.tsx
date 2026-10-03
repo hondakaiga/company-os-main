@@ -66,7 +66,7 @@ export default async function ExpensesPage() {
                   <th>使用日</th>
                   <th>立替者</th>
                   <th>内容</th>
-                  <th>勘定科目</th>
+                  <th>{context.settings.expense_category_enabled ? '勘定科目' : '用途'}</th>
                   <th className="amount">金額</th>
                   <th>支払方法</th>
                   <th>状態</th>

@@ -80,6 +80,10 @@ export default async function MonthlySummaryPage({
   const choices = recentYearMonths(thisMonth, MONTH_CHOICES)
 
   const { from, to, summary } = await loadMonthlySummary(context.organizationId, selected)
+
+  // 呼び名は会社設定で変わる（勘定科目として扱うか、用途として扱うか）
+  const categoryRequired = context.settings.expense_category_enabled
+  const categoryLabel = categoryRequired ? '勘定科目' : '用途'
   const selectedKey = formatYearMonth(selected)
 
   return (
@@ -130,7 +134,7 @@ export default async function MonthlySummaryPage({
       </section>
 
       <section className="panel">
-        <h2>勘定科目別</h2>
+        <h2>{categoryLabel}別</h2>
         <Rows groups={summary.byCategory} empty="この月の経費はありません。" />
       </section>
 
@@ -152,7 +156,9 @@ export default async function MonthlySummaryPage({
       <section className="panel">
         <h2>要確認</h2>
         <ul>
-          <li>勘定科目が「わからない」: {summary.review.unknownCategory} 件</li>
+          {categoryRequired && (
+            <li>勘定科目が「わからない」: {summary.review.unknownCategory} 件</li>
+          )}
           <li>税率が「不明」: {summary.review.unknownTaxRate} 件</li>
           <li>領収書「なし」: {summary.review.noReceipt} 件</li>
         </ul>

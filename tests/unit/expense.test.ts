@@ -33,7 +33,14 @@ function input(overrides: Partial<ExpenseInput> = {}): ExpenseInput {
   }
 }
 
-const NORMAL = { categoryIsUnknown: false }
+/**
+ * 検査の既定。
+ *
+ * categoryRequired は会社設定で変わる。
+ * - true  … 勘定科目として扱う会社。分類は必須
+ * - false … 既定。分類は「用途」という任意の項目で、未選択は要確認にしない
+ */
+const NORMAL = { categoryIsUnknown: false, categoryRequired: true }
 
 describe('validateExpense: 正常系', () => {
   it('正しい入力を受け入れる', () => {
@@ -141,6 +148,15 @@ describe('validateExpense: 必須項目', () => {
     expect(fields).toContain('description')
   })
 
+  it('用途として扱う会社では分類は必須にならない', () => {
+    const result = validateExpense(input({ categoryId: null }), {
+      categoryIsUnknown: false,
+      categoryRequired: false,
+    })
+
+    expect(result.ok).toBe(true)
+  })
+
   it('使用日の形式が不正なら拒否する', () => {
     expect(validateExpense(input({ usedOn: '2026/09/01' }), NORMAL).ok).toBe(false)
   })
@@ -163,10 +179,22 @@ describe('collectWarnings: 入力者を止めずに可視化する（要件 5-3 
   })
 
   it('勘定科目「わからない」は警告になるがエラーにはならない', () => {
-    const result = validateExpense(input(), { categoryIsUnknown: true })
+    const result = validateExpense(input(), { categoryIsUnknown: true, categoryRequired: true })
 
     expect(result.ok).toBe(true)
     expect(result.warnings.map((w) => w.code)).toContain('category_unknown')
+  })
+
+  it('用途として扱う会社では、分類が未選択でも要確認にしない', () => {
+    // 任意の項目なので、未選択を要確認にすると全件が要確認になり、
+    // 本当に見るべきもの（領収書なし・税率不明）が埋もれる
+    const result = validateExpense(input({ categoryId: null }), {
+      categoryIsUnknown: true,
+      categoryRequired: false,
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.warnings.map((w) => w.code)).not.toContain('category_unknown')
   })
 
   it('領収書「なし」は警告になるがエラーにはならない', () => {
@@ -193,7 +221,7 @@ describe('collectWarnings: 入力者を止めずに可視化する（要件 5-3 
   it('要確認が重なってもすべて返す', () => {
     const result = validateExpense(
       input({ taxRateType: 'unknown', hasReceipt: false, receiptFileIds: [] }),
-      { categoryIsUnknown: true },
+      { categoryIsUnknown: true, categoryRequired: true },
     )
 
     expect(result.ok).toBe(true)

@@ -91,7 +91,9 @@ const SECTIONS: SectionDefinition[] = [
     links: [
       { href: '/settings', label: '会社情報', capability: 'organization.manage' },
       { href: '/settings/partners', label: '取引先', capability: 'master.manage' },
-      { href: '/settings/categories', label: '勘定科目', capability: 'master.manage' },
+      // 呼び名は会社設定で「勘定科目」にも「用途」にもなるため、
+      // メニューはどちらにも通じる「経費の分類」にしている
+      { href: '/settings/categories', label: '経費の分類', capability: 'master.manage' },
       { href: '/settings/bank-accounts', label: '振込先', capability: 'master.manage' },
       { href: '/settings/members', label: 'メンバー', capability: 'organization.manage' },
       { href: '/settings/integrations', label: '外部連携', capability: 'organization.manage' },

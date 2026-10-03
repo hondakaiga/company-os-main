@@ -88,6 +88,18 @@ export const organizationSettingsSchema = z.object({
   receipt_input_limit_days: z.number().int().min(1).default(37),
   /** 自己承認を許可するか。既定は禁止。 */
   allow_self_approval: z.boolean().default(false),
+  /**
+   * 経費の分類を「勘定科目」として扱うか。
+   *
+   * 既定は false。主な対象（経理担当者がいない小規模事業者）には
+   * 正式な勘定科目を選べる人がいないため、既定では「用途」として
+   * ワンタップで選ぶ簡易な分類にする。
+   * 税理士が勘定科目でのデータを求める会社だけ true にする。
+   *
+   * true / false のどちらでも分類そのものは残る（集計に必要なため）。
+   * 変わるのは「必須かどうか」と「呼び名」だけで、過去のデータは壊れない。
+   */
+  expense_category_enabled: z.boolean().default(false),
 
   // ── 認証 ──────────────────────────────────────────────────
   /** 許可するメールドメイン。空配列なら制限しない（メンバー登録は別途必要）。 */

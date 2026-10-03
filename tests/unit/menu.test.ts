@@ -22,7 +22,7 @@ describe('上部メニュー', () => {
 
   it('admin も 5 つすべてが出る（会社設定の中身は減る）', () => {
     expect(keys('admin')).toEqual(['home', 'expenses', 'invoices', 'settlements', 'settings'])
-    expect(labels('admin', 'settings')).toEqual(['取引先', '勘定科目', '振込先'])
+    expect(labels('admin', 'settings')).toEqual(['取引先', '経費の分類', '振込先'])
   })
 
   it('member には精算と設定を出さない（押しても権限がないため）', () => {

@@ -241,6 +241,17 @@ export default async function SettingsPage() {
             label="自分が申請した経費を自分で承認できるようにする"
             defaultChecked={settings.allow_self_approval}
           />
+
+          <Checkbox
+            name="expense_category_enabled"
+            label="経費の分類を「勘定科目」として扱う（申請時に必須にする）"
+            defaultChecked={settings.expense_category_enabled}
+          />
+          <p className="hint">
+            off のままなら「用途」としてワンタップで選ぶ任意の項目になります。
+            正式な勘定科目での記録を税理士から求められている場合だけ on にしてください。
+            分類の中身は「経費の分類」の画面で変更できます。
+          </p>
         </Form>
       </section>
 

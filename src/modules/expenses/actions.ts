@@ -187,9 +187,20 @@ async function saveExpense(formData: FormData, submit: boolean): Promise<ActionR
   const input = readExpenseForm(formData)
 
   const categories = await listCategories(context.organizationId)
-  const category = categories.find((item) => item.id === input.categoryId)
 
-  const validation = validateExpense(input, { categoryIsUnknown: category?.isUnknown ?? false })
+  // 会社設定で「勘定科目として扱う」を on にしている会社だけ、分類を必須にする。
+  // off の会社では画面に「用途」という任意の項目として出しており、
+  // 未選択のまま申請できる。その場合は「わからない」に寄せて記録する。
+  const categoryRequired = context.settings.expense_category_enabled
+  const fallback = categoryRequired
+    ? undefined
+    : categories.find((item) => item.isUnknown && item.isActive)
+  const category = categories.find((item) => item.id === input.categoryId) ?? fallback
+
+  const validation = validateExpense(input, {
+    categoryIsUnknown: category?.isUnknown ?? false,
+    categoryRequired,
+  })
 
   if (!validation.ok) {
     const fieldErrors: Record<string, string> = {}
