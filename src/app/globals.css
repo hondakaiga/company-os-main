@@ -203,6 +203,40 @@ dl.kv dd { margin: 0; }
 .nav a:hover { color: var(--text); border-bottom-color: var(--border-strong); }
 
 /* ---------------------------------------------------------------------------
+   2 段目のメニュー（選んでいるタブの中身）
+
+   1 段目と同じ見た目にすると、どちらが上位か分からなくなる。
+   小さく・薄く・区切り線なしにして、1 段目に従属して見えるようにする。
+--------------------------------------------------------------------------- */
+.subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.subnav a {
+  padding: 2px 0;
+  border: 0;
+  text-decoration: none;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+}
+
+.subnav a:hover { color: var(--text); border-bottom-color: var(--border-strong); }
+
+.subnav a[aria-current='page'] {
+  color: var(--text);
+  font-weight: 700;
+  border-bottom-color: var(--accent);
+}
+
+/* ---------------------------------------------------------------------------
    設定画面
 --------------------------------------------------------------------------- */
 .panel {
