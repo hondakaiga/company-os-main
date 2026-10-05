@@ -11,6 +11,7 @@ import {
   updateFileCategories,
   updateInvoiceSettings,
   updateMailSettings,
+  updatePerformanceSettings,
 } from '@/modules/organizations/actions'
 import { getOrganization, getSettings } from '@/modules/organizations/repository'
 import { listToText } from '@/modules/shared/form-data'
@@ -253,6 +254,31 @@ export default async function SettingsPage() {
             分類の中身は「経費の分類」の画面で変更できます。
           </p>
         </Form>
+      </section>
+
+      {/* ── 実績管理 ─────────────────────────────────────── */}
+      <section className="panel">
+        <h2>実績管理</h2>
+        <Form action={updatePerformanceSettings}>
+          <Checkbox
+            name="performance_enabled"
+            label="実績管理を使う"
+            defaultChecked={settings.performance_enabled}
+          />
+          <p className="hint">
+            携帯販売の実績（キャリアごとの MNP・新規などの件数）を記録し、生産性を集計する機能です。
+            この業務がない会社では off のままにしてください。
+            on にすると上部メニューに「実績」が出ます。
+          </p>
+        </Form>
+
+        {settings.performance_enabled && (
+          <p>
+            <Link href="/settings/performance">実績のマスタ（キャリア・現場）へ</Link>
+            {' / '}
+            <Link href="/performance/submission-settings">提出設定へ</Link>
+          </p>
+        )}
       </section>
 
       {/* ── ファイル区分 ─────────────────────────────────── */}

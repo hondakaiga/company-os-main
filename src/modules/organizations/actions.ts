@@ -210,6 +210,28 @@ export async function updateExpenseSettings(
 }
 
 // ---------------------------------------------------------------------------
+// 実績管理
+//
+// 業種特化の機能なので、使う会社だけが有効にする。
+// 無効な会社では上部メニューに「実績」が出ず、画面も開かない。
+// ---------------------------------------------------------------------------
+
+export async function updatePerformanceSettings(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const enabled = checkbox(formData, 'performance_enabled')
+
+  return saveSettings(
+    { performance_enabled: enabled },
+    null,
+    enabled
+      ? '実績管理を有効にしました。上部メニューに「実績」が出ます。先に「実績のマスタ」でキャリアと現場を登録してください。'
+      : '実績管理を無効にしました。登録済みの実績は残っています。',
+  )
+}
+
+// ---------------------------------------------------------------------------
 // 認証
 // ---------------------------------------------------------------------------
 

@@ -1,0 +1,482 @@
+'use client'
+
+/**
+ * 実績の入力フォーム（スマホ前提）。
+ *
+ * 【「稼働なし」は 2 タップで終わる】
+ *   土日・休業日も提出対象なので、休みの日は「稼働なし」を出す運用になる。
+ *   画面を開いた時点で日付は当日が入っているため、
+ *     ①「稼働なし」を押す → ②「登録する」を押す
+ *   の 2 タップで完了する。ここが 3 タップ以上になると提出率が落ちて、
+ *   提出状況の画面が機能しなくなる。
+ *
+ * 【1 日に複数の現場を登録できる】
+ *   移植元のシステムは同日・同キャリアで複数現場があると
+ *   現場・クライアントが最後のものだけ残り、内訳が失われていた。
+ *   「＋ 実績を追加」で行を増やし、すべてを別の明細として保存する。
+ *
+ * 【キャリアを選ぶと現場が絞られる】
+ *   現場はキャリアに紐づく（「現場A / docomo」と「現場A / KDDI」は別物）。
+ *   DB の複合外部キーが矛盾を拒否するが、そもそも選べないようにする。
+ */
+
+import Link from 'next/link'
+import { useActionState, useState } from 'react'
+import { useFormStatus } from 'react-dom'
+
+import { ChoiceGroup } from '@/components/choice-group'
+import { ConfirmSubmit } from '@/components/confirm-submit'
+import {
+  deletePerformanceDayAction,
+  savePerformanceDayAction,
+} from '@/modules/performance/actions'
+import {
+  PERFORMANCE_ITEMS,
+  PERFORMANCE_ITEM_LABELS,
+  type CarrierItemUsage,
+  type PerformanceCounts,
+  type PerformanceItem,
+} from '@/modules/performance/domain/performance'
+import { IDLE } from '@/modules/shared/action-result'
+
+export interface CarrierChoice {
+  id: string
+  name: string
+  usage: CarrierItemUsage
+}
+
+export interface SiteChoice {
+  id: string
+  carrierId: string
+  name: string
+}
+
+export interface ClientChoice {
+  id: string
+  name: string
+}
+
+/** 画面上の 1 明細。id はキーのためだけに使う。 */
+interface EntryRow {
+  key: number
+  carrierId: string
+  siteId: string
+  clientId: string
+  counts: PerformanceCounts
+}
+
+const EMPTY_COUNTS: PerformanceCounts = {
+  mnp: 0,
+  new: 0,
+  up: 0,
+  card: 0,
+  denki: 0,
+  hikari: 0,
+}
+
+/** 直近に使った組み合わせがあれば、それを初期値にする。 */
+export interface RecentCombination {
+  carrierId: string
+  siteId: string
+  clientId: string
+}
+
+function newRow(key: number, recent: RecentCombination | null): EntryRow {
+  return {
+    key,
+    carrierId: recent?.carrierId ?? '',
+    siteId: recent?.siteId ?? '',
+    clientId: recent?.clientId ?? '',
+    counts: { ...EMPTY_COUNTS },
+  }
+}
+
+export function PerformanceForm({
+  carriers,
+  sites,
+  clients,
+  defaultDate,
+  maxDate,
+  recent,
+  existing,
+  memberId,
+  memberName,
+  onBehalf,
+}: {
+  carriers: readonly CarrierChoice[]
+  sites: readonly SiteChoice[]
+  clients: readonly ClientChoice[]
+  /** 既定の使用日（当日、または編集中の日）。 */
+  defaultDate: string
+  /** 選べる最大の日付（JST の今日）。未来日を選ばせない。 */
+  maxDate: string
+  recent: RecentCombination | null
+  /** 編集するときの既存の内容。 */
+  existing?: {
+    dayId: string
+    worked: boolean
+    note: string | null
+    entries: Array<{ carrierId: string; siteId: string; clientId: string; counts: PerformanceCounts }>
+  }
+  /** 誰の実績として登録するか。 */
+  memberId: string
+  memberName: string
+  /** 管理者が他の人の代理で入力しているか。 */
+  onBehalf: boolean
+}) {
+  const [state, formAction] = useActionState(savePerformanceDayAction, IDLE)
+
+  const [worked, setWorked] = useState<string>(
+    existing === undefined ? '' : existing.worked ? 'true' : 'false',
+  )
+
+  const [rows, setRows] = useState<EntryRow[]>(() => {
+    if (existing !== undefined && existing.entries.length > 0) {
+      return existing.entries.map((entry, index) => ({ key: index, ...entry }))
+    }
+    // 新規なら 1 行だけ開いておく（毎回「追加」を押させない）
+    return [newRow(0, recent)]
+  })
+
+  const [nextKey, setNextKey] = useState(rows.length)
+
+  const updateRow = (key: number, patch: Partial<Omit<EntryRow, 'key'>>): void => {
+    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)))
+  }
+
+  const updateCount = (key: number, item: PerformanceItem, value: number): void => {
+    setRows((current) =>
+      current.map((row) =>
+        row.key === key ? { ...row, counts: { ...row.counts, [item]: value } } : row,
+      ),
+    )
+  }
+
+  const addRow = (): void => {
+    // 2 行目以降は、直前の行と同じキャリア・クライアントを引き継ぐ
+    // （同じ日に同じクライアントの別現場へ行くことが多い）
+    const last = rows[rows.length - 1]
+    setRows((current) => [
+      ...current,
+      {
+        key: nextKey,
+        carrierId: last?.carrierId ?? '',
+        siteId: '',
+        clientId: last?.clientId ?? '',
+        counts: { ...EMPTY_COUNTS },
+      },
+    ])
+    setNextKey((value) => value + 1)
+  }
+
+  const removeRow = (key: number): void => {
+    setRows((current) => (current.length <= 1 ? current : current.filter((row) => row.key !== key)))
+  }
+
+  const carrierOptions = carriers.map((carrier) => ({ value: carrier.id, label: carrier.name }))
+
+  const isEditing = existing !== undefined
+
+  return (
+    <>
+      {onBehalf && (
+        <p className="notice" role="status">
+          <strong>{memberName}</strong> の実績として登録します（代理入力）。
+        </p>
+      )}
+
+      {state.status !== 'idle' && state.message !== undefined && (
+        <p className={state.status === 'error' ? 'notice error' : 'notice success'} role="status">
+          {state.message}
+        </p>
+      )}
+
+      {state.fieldErrors !== undefined && Object.keys(state.fieldErrors).length > 0 && (
+        <ul className="notice error">
+          {Object.entries(state.fieldErrors).map(([field, message]) => (
+            <li key={field}>{message}</li>
+          ))}
+        </ul>
+      )}
+
+      <form action={formAction} className="stack">
+        <input type="hidden" name="member_id" value={memberId} />
+        {isEditing && <input type="hidden" name="day_id" value={existing.dayId} />}
+
+        <section className="panel">
+          <div className="field">
+            <label htmlFor="work_date">
+              使用日<span className="required"> ※必須</span>
+            </label>
+            <input
+              id="work_date"
+              name="work_date"
+              type="date"
+              defaultValue={defaultDate}
+              max={maxDate}
+              required
+              // 編集では日付を変えられない（変えたいなら削除して登録し直す）
+              readOnly={isEditing}
+              aria-describedby="work_date-hint"
+            />
+            <p className="hint" id="work_date-hint">
+              {isEditing
+                ? '登録済みの実績の日付は変更できません。別の日にする場合は削除して登録し直してください。'
+                : '今日の分を登録する場合はそのままで構いません。'}
+            </p>
+          </div>
+
+          <fieldset className="field">
+            <legend>
+              稼働<span className="required"> ※必須</span>
+            </legend>
+            <ChoiceGroup
+              name="worked"
+              value={worked}
+              onChange={setWorked}
+              options={[
+                { value: 'true', label: '稼働あり' },
+                { value: 'false', label: '稼働なし' },
+              ]}
+            />
+            <p className="hint">
+              休みの日も「稼働なし」で出してください。出していない日は「未提出」として管理者に表示されます。
+            </p>
+          </fieldset>
+        </section>
+
+        {/* 稼働なしのときは明細の欄をすべて消す（2 タップで終わらせるため） */}
+        {worked === 'true' && (
+          <>
+            {carriers.length === 0 || sites.length === 0 || clients.length === 0 ? (
+              <p className="notice error" role="alert">
+                実績を登録するための準備ができていません。
+                {carriers.length === 0 && ' キャリアが未登録です。'}
+                {sites.length === 0 && ' 現場が未登録です。'}
+                {clients.length === 0 && ' クライアント（取引先）が未登録です。'}
+                管理者に登録を依頼してください。
+              </p>
+            ) : (
+              <>
+                {rows.map((row, index) => {
+                  const carrier = carriers.find((item) => item.id === row.carrierId)
+                  const availableSites = sites.filter((site) => site.carrierId === row.carrierId)
+                  const items = PERFORMANCE_ITEMS.filter(
+                    (item) => carrier === undefined || carrier.usage[item],
+                  )
+
+                  return (
+                    <section className="panel" key={row.key}>
+                      <div className="page-head">
+                        <h2 style={{ fontSize: '1rem' }}>実績 {index + 1}</h2>
+                        {rows.length > 1 && (
+                          <button
+                            type="button"
+                            className="button secondary"
+                            onClick={() => removeRow(row.key)}
+                          >
+                            この行を削除
+                          </button>
+                        )}
+                      </div>
+
+                      <fieldset className="field">
+                        <legend>
+                          キャリア<span className="required"> ※必須</span>
+                        </legend>
+                        <ChoiceGroup
+                          name={`entries.${index}.carrier_id`}
+                          value={row.carrierId}
+                          // キャリアを変えたら現場を選び直す（現場はキャリアに紐づくため）
+                          onChange={(value) => updateRow(row.key, { carrierId: value, siteId: '' })}
+                          options={carrierOptions}
+                        />
+                      </fieldset>
+
+                      <div className="field">
+                        <label htmlFor={`entries.${index}.site_id`}>
+                          現場<span className="required"> ※必須</span>
+                        </label>
+                        <select
+                          id={`entries.${index}.site_id`}
+                          name={`entries.${index}.site_id`}
+                          value={row.siteId}
+                          onChange={(event) => updateRow(row.key, { siteId: event.target.value })}
+                          disabled={row.carrierId === ''}
+                        >
+                          <option value="">
+                            {row.carrierId === '' ? '先にキャリアを選んでください' : '選択してください'}
+                          </option>
+                          {availableSites.map((site) => (
+                            <option key={site.id} value={site.id}>
+                              {site.name}
+                            </option>
+                          ))}
+                        </select>
+                        {row.carrierId !== '' && availableSites.length === 0 && (
+                          <p className="hint warning">
+                            このキャリアの現場が登録されていません。管理者に登録を依頼してください。
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="field">
+                        <label htmlFor={`entries.${index}.client_id`}>
+                          クライアント<span className="required"> ※必須</span>
+                        </label>
+                        <select
+                          id={`entries.${index}.client_id`}
+                          name={`entries.${index}.client_id`}
+                          value={row.clientId}
+                          onChange={(event) => updateRow(row.key, { clientId: event.target.value })}
+                        >
+                          <option value="">選択してください</option>
+                          {clients.map((client) => (
+                            <option key={client.id} value={client.id}>
+                              {client.name}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="hint">
+                          一覧に無い場合は管理者に追加を依頼してください。
+                        </p>
+                      </div>
+
+                      <div className="field">
+                        <span className="muted">件数</span>
+                        <div className="choice-group" style={{ alignItems: 'flex-end' }}>
+                          {items.map((item) => (
+                            <span key={item} style={{ display: 'inline-block', width: 96 }}>
+                              <label
+                                htmlFor={`entries.${index}.${item}`}
+                                style={{ display: 'block', fontSize: '0.82rem' }}
+                              >
+                                {PERFORMANCE_ITEM_LABELS[item]}
+                              </label>
+                              <input
+                                id={`entries.${index}.${item}`}
+                                name={`entries.${index}.${item}`}
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                max={999}
+                                value={row.counts[item]}
+                                onChange={(event) =>
+                                  updateCount(row.key, item, Number(event.target.value) || 0)
+                                }
+                              />
+                            </span>
+                          ))}
+                        </div>
+                        {carrier !== undefined && items.length < PERFORMANCE_ITEMS.length && (
+                          <p className="hint">
+                            {carrier.name} で扱わない項目は表示していません。
+                          </p>
+                        )}
+                      </div>
+                    </section>
+                  )
+                })}
+
+                <div className="button-row">
+                  <button type="button" className="button secondary" onClick={addRow}>
+                    ＋ 実績を追加
+                  </button>
+                </div>
+                <p className="muted">
+                  同じ日に別の現場で稼働した場合は「実績を追加」で行を増やしてください。
+                  稼働日数は 1 日のまま、現場ごとの内訳が残ります。
+                </p>
+              </>
+            )}
+          </>
+        )}
+
+        <details className="more">
+          <summary>備考を入力する</summary>
+          <div className="stack" style={{ marginTop: 16 }}>
+            <div className="field">
+              <label htmlFor="note">備考</label>
+              <textarea
+                id="note"
+                name="note"
+                rows={3}
+                defaultValue={existing?.note ?? ''}
+                placeholder="稼働なしの理由など（任意）"
+              />
+            </div>
+          </div>
+        </details>
+
+        <div className="button-row">
+          <SubmitButton disabled={worked === ''} isEditing={isEditing} />
+        </div>
+      </form>
+
+      {isEditing && (
+        <DeleteForm dayId={existing.dayId} memberName={memberName} onBehalf={onBehalf} />
+      )}
+    </>
+  )
+}
+
+function SubmitButton({ disabled, isEditing }: { disabled: boolean; isEditing: boolean }) {
+  const { pending } = useFormStatus()
+
+  return (
+    <button type="submit" className="button" disabled={pending || disabled}>
+      {pending ? '登録しています…' : isEditing ? '更新する' : '登録する'}
+    </button>
+  )
+}
+
+/**
+ * 論理削除。
+ *
+ * 削除しても行は残り、同じ日をもう一度登録できる。
+ * ただし数字が消えるので確認を出す（window.confirm は使わない）。
+ */
+function DeleteForm({
+  dayId,
+  memberName,
+  onBehalf,
+}: {
+  dayId: string
+  memberName: string
+  onBehalf: boolean
+}) {
+  const [state, formAction] = useActionState(deletePerformanceDayAction, IDLE)
+
+  return (
+    <section className="panel">
+      <h2 style={{ fontSize: '1rem' }}>この実績を削除する</h2>
+
+      {state.status !== 'idle' && state.message !== undefined && (
+        <p className={state.status === 'error' ? 'notice error' : 'notice success'} role="status">
+          {state.message}
+        </p>
+      )}
+
+      {state.status === 'success' ? (
+        <p>
+          <Link href="/performance">実績の一覧へ戻る</Link>
+        </p>
+      ) : (
+        <form action={formAction}>
+          <input type="hidden" name="day_id" value={dayId} />
+          <ConfirmSubmit
+            label="削除する"
+            confirmLabel="削除する"
+            pendingLabel="削除しています…"
+            confirmation={
+              onBehalf
+                ? `${memberName} のこの日の実績を削除します。\n集計からも外れます。同じ日をもう一度登録できます。`
+                : 'この日の実績を削除します。\n集計からも外れます。同じ日をもう一度登録できます。'
+            }
+            danger
+          />
+        </form>
+      )}
+    </section>
+  )
+}

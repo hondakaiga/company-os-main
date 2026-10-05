@@ -1,0 +1,361 @@
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+
+import { requireMember } from '@/modules/auth/context'
+import { canViewAll } from '@/modules/auth/domain/roles'
+import { formatDate } from '@/modules/invoices/domain/invoice'
+import { listMembers } from '@/modules/members/repository'
+import {
+  comparisonRange,
+  describeComparison,
+  formatMonthOverMonth,
+  monthOverMonth,
+  monthOverMonthTone,
+} from '@/modules/performance/domain/month-over-month'
+import {
+  PERFORMANCE_ITEMS,
+  PERFORMANCE_ITEM_LABELS,
+} from '@/modules/performance/domain/performance'
+import {
+  PRODUCTIVITY_MODES,
+  PRODUCTIVITY_MODE_LABELS,
+  caseCount,
+  formatProductivity,
+  parseProductivityMode,
+  productivity,
+  sumTotals,
+} from '@/modules/performance/domain/productivity'
+import { describeWeekdays } from '@/modules/performance/domain/submission'
+import {
+  listCarriers,
+  listClients,
+  listDays,
+  listMonthlyByMember,
+  listSites,
+  listSubmissionSettings,
+  sumRange,
+} from '@/modules/performance/repository'
+import {
+  formatYearMonth,
+  monthRange,
+  parseYearMonth,
+  previousYearMonth,
+  recentYearMonths,
+  yearMonthOfDate,
+} from '@/modules/shared/domain/month'
+
+export const metadata = { title: '登録者別の実績 | Company OS' }
+
+function todayInJst(): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
+}
+
+/** 登録者 1 人の月次履歴と日ごとの実績。 */
+export default async function PerformanceMemberPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ memberId: string }>
+  searchParams: Promise<{ month?: string; mode?: string }>
+}) {
+  const context = await requireMember()
+  if (!context.settings.performance_enabled) redirect('/settings/no-permission')
+  if (!canViewAll(context.role)) redirect('/settings/no-permission')
+
+  const { memberId } = await params
+  const { month, mode: modeParam } = await searchParams
+
+  const today = todayInJst()
+  const mode = parseProductivityMode(modeParam)
+  const thisMonth = yearMonthOfDate(today) ?? { year: 2026, month: 1 }
+  const selected = parseYearMonth(month) ?? thisMonth
+  const previous = previousYearMonth(selected)
+  const range = monthRange(selected)
+  const comparison = comparisonRange(selected, today)
+
+  const members = await listMembers(context.organizationId)
+  const member = members.find((item) => item.id === memberId)
+  if (member === undefined) notFound()
+
+  const [days, carriers, sites, clients, settings, currentRange, previousRange, history] =
+    await Promise.all([
+      listDays(context.organizationId, {
+        memberId,
+        from: range.from,
+        to: range.to,
+        limit: 100,
+      }),
+      listCarriers(context.organizationId),
+      listSites(context.organizationId),
+      listClients(context.organizationId),
+      listSubmissionSettings(context.organizationId),
+      sumRange(
+        context.organizationId,
+        { from: range.from, to: comparison.currentUntil },
+        { memberId },
+      ),
+      sumRange(
+        context.organizationId,
+        {
+          from: `${previous.year}-${String(previous.month).padStart(2, '0')}-01`,
+          to: comparison.previousUntil,
+        },
+        { memberId },
+      ),
+      // 直近 6 か月の月次履歴
+      Promise.all(
+        recentYearMonths(thisMonth, 6).map(async (item) => ({
+          yearMonth: item,
+          rows: await listMonthlyByMember(context.organizationId, item, { memberId }),
+        })),
+      ),
+    ])
+
+  const displayName = member.displayName ?? member.invitedEmail
+  const setting = settings.find((item) => item.memberId === memberId)
+
+  const carrierName = (id: string): string =>
+    carriers.find((carrier) => carrier.id === id)?.name ?? '（不明）'
+  const siteName = (id: string): string => sites.find((site) => site.id === id)?.name ?? '（不明）'
+  const clientName = (id: string): string =>
+    clients.find((client) => client.id === id)?.name ?? '（不明）'
+
+  const currentProductivity = productivity(currentRange.counts, currentRange.workedDays, mode)
+  const change = monthOverMonth(
+    currentProductivity,
+    productivity(previousRange.counts, previousRange.workedDays, mode),
+  )
+
+  return (
+    <main>
+      <div className="page-head">
+        <h1>{displayName} の実績</h1>
+        <Link href="/performance/summary" className="button secondary">
+          全体へ戻る
+        </Link>
+      </div>
+
+      <p className="muted">
+        提出対象:{' '}
+        {setting === undefined
+          ? '未設定'
+          : setting.isRequired
+            ? describeWeekdays(setting.weekdays)
+            : '対象外'}
+        {setting?.note !== null && setting?.note !== undefined && `（${setting.note}）`}
+      </p>
+
+      <nav className="button-row filter-row" aria-label="生産性の表示">
+        {PRODUCTIVITY_MODES.map((item) => (
+          <Link
+            key={item}
+            href={`/performance/members/${memberId}?month=${formatYearMonth(selected)}&mode=${item}`}
+            className={item === mode ? 'button' : 'button secondary'}
+            aria-current={item === mode ? 'page' : undefined}
+          >
+            {PRODUCTIVITY_MODE_LABELS[item]}
+          </Link>
+        ))}
+      </nav>
+
+      <nav className="button-row filter-row" aria-label="月の切り替え">
+        {recentYearMonths(thisMonth, 6).map((item) => (
+          <Link
+            key={formatYearMonth(item)}
+            href={`/performance/members/${memberId}?month=${formatYearMonth(item)}&mode=${mode}`}
+            className={
+              formatYearMonth(item) === formatYearMonth(selected) ? 'button' : 'button secondary'
+            }
+            aria-current={formatYearMonth(item) === formatYearMonth(selected) ? 'page' : undefined}
+          >
+            {item.year}/{String(item.month).padStart(2, '0')}
+          </Link>
+        ))}
+      </nav>
+
+      {/* ── 当月 ─────────────────────────────────────────── */}
+      <section className="panel">
+        <h2>
+          {selected.year} 年 {selected.month} 月
+        </h2>
+
+        <div className="stat-grid">
+          <div className="stat emphasise">
+            <div className="stat-label">生産性（{PRODUCTIVITY_MODE_LABELS[mode]}）</div>
+            <div className="stat-value">{formatProductivity(currentProductivity)}</div>
+            <div className="stat-hint">
+              {mode === 'mnp' ? 'MNP ÷ 稼働人日' : '(MNP + 新規) ÷ 稼働人日'}
+            </div>
+          </div>
+
+          <div className="stat">
+            <div className="stat-label">前月比</div>
+            <div className="stat-value">
+              <span
+                className={
+                  monthOverMonthTone(change) === 'none'
+                    ? undefined
+                    : `badge tone-${monthOverMonthTone(change) === 'green' ? 'green' : 'red'}`
+                }
+              >
+                {formatMonthOverMonth(change)}
+              </span>
+            </div>
+            <div className="stat-hint">{describeComparison(selected, comparison)}</div>
+          </div>
+
+          <div className="stat">
+            <div className="stat-label">稼働日数</div>
+            <div className="stat-value">{currentRange.workedDays}</div>
+            <div className="stat-hint">提出 {currentRange.submittedDays} 日</div>
+          </div>
+
+          <div className="stat">
+            <div className="stat-label">案件数</div>
+            <div className="stat-value">{caseCount(currentRange.counts)}</div>
+            <div className="stat-hint">6 項目の合計</div>
+          </div>
+
+          {PERFORMANCE_ITEMS.map((item) => (
+            <div className="stat" key={item}>
+              <div className="stat-label">{PERFORMANCE_ITEM_LABELS[item]}</div>
+              <div className="stat-value">{currentRange.counts[item]}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── 月次履歴 ─────────────────────────────────────── */}
+      <section className="panel">
+        <h2>月次の推移（直近 6 か月）</h2>
+
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>年月</th>
+                <th className="amount">稼働日数</th>
+                <th className="amount">生産性</th>
+                <th className="amount">案件数</th>
+                {PERFORMANCE_ITEMS.map((item) => (
+                  <th key={item} className="amount">
+                    {PERFORMANCE_ITEM_LABELS[item]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {history.map(({ yearMonth, rows }) => {
+                const totals = sumTotals(rows)
+                const isSelected = formatYearMonth(yearMonth) === formatYearMonth(selected)
+
+                return (
+                  <tr key={formatYearMonth(yearMonth)} className={isSelected ? undefined : 'inactive'}>
+                    <td>
+                      <Link
+                        href={`/performance/members/${memberId}?month=${formatYearMonth(yearMonth)}&mode=${mode}`}
+                      >
+                        {yearMonth.year}/{String(yearMonth.month).padStart(2, '0')}
+                      </Link>
+                    </td>
+                    <td className="amount">{totals.workedDays}</td>
+                    <td className="amount">
+                      {formatProductivity(productivity(totals.counts, totals.workedDays, mode))}
+                    </td>
+                    <td className="amount">{caseCount(totals.counts)}</td>
+                    {PERFORMANCE_ITEMS.map((item) => (
+                      <td key={item} className="amount">
+                        {totals.counts[item]}
+                      </td>
+                    ))}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <p className="muted">
+          運用を始める前の月は実績がありません（過去のデータは移行していないため）。
+        </p>
+      </section>
+
+      {/* ── 日ごと ───────────────────────────────────────── */}
+      <section className="panel">
+        <h2>
+          {selected.month} 月の日ごとの実績（{days.length} 日分）
+        </h2>
+
+        {days.length === 0 ? (
+          <p className="muted">この月の実績はありません。</p>
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>使用日</th>
+                  <th>稼働</th>
+                  <th>内訳</th>
+                  {PERFORMANCE_ITEMS.map((item) => (
+                    <th key={item} className="amount">
+                      {PERFORMANCE_ITEM_LABELS[item]}
+                    </th>
+                  ))}
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {days.map((day) => {
+                  const dayTotals = day.entries.reduce(
+                    (acc, entry) => {
+                      for (const item of PERFORMANCE_ITEMS) acc[item] += entry.counts[item]
+                      return acc
+                    },
+                    { mnp: 0, new: 0, up: 0, card: 0, denki: 0, hikari: 0 },
+                  )
+
+                  return (
+                    <tr key={day.id}>
+                      <td>{formatDate(day.workDate)}</td>
+                      <td>
+                        {day.worked ? (
+                          <span className="badge tone-green">稼働あり</span>
+                        ) : (
+                          <span className="badge">稼働なし</span>
+                        )}
+                      </td>
+                      <td>
+                        {day.entries.length === 0 ? (
+                          <span className="muted">—</span>
+                        ) : (
+                          <span className="muted">
+                            {day.entries
+                              .map(
+                                (entry) =>
+                                  `${carrierName(entry.carrierId)} / ${siteName(entry.siteId)} / ${clientName(entry.clientId)}`,
+                              )
+                              .join('、')}
+                          </span>
+                        )}
+                      </td>
+                      {PERFORMANCE_ITEMS.map((item) => (
+                        <td key={item} className="amount">
+                          {dayTotals[item]}
+                        </td>
+                      ))}
+                      <td>
+                        <Link href={`/performance/${day.id}`} className="button secondary">
+                          詳細
+                        </Link>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </main>
+  )
+}

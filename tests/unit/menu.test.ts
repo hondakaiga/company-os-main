@@ -9,11 +9,22 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { activeLink, activeSection, buildMenu } from '@/modules/navigation/domain/menu'
+import {
+  activeLink,
+  activeSection,
+  buildMenu,
+  type FeatureFlags,
+} from '@/modules/navigation/domain/menu'
 
-const keys = (role: Parameters<typeof buildMenu>[0]) => buildMenu(role).map((section) => section.key)
-const labels = (role: Parameters<typeof buildMenu>[0], key: string) =>
-  buildMenu(role).find((section) => section.key === key)?.links.map((link) => link.label) ?? []
+type Role = Parameters<typeof buildMenu>[0]
+
+const keys = (role: Role, flags: FeatureFlags = {}) =>
+  buildMenu(role, flags).map((section) => section.key)
+const labels = (role: Role, key: string, flags: FeatureFlags = {}) =>
+  buildMenu(role, flags).find((section) => section.key === key)?.links.map((link) => link.label) ?? []
+
+/** 実績管理を有効にした会社。 */
+const WITH_PERFORMANCE: FeatureFlags = { performance: true }
 
 describe('上部メニュー', () => {
   it('owner は 5 つすべてが出る', () => {
@@ -47,8 +58,62 @@ describe('上部メニュー', () => {
   })
 })
 
+describe('実績管理（業種特化機能の出し分け）', () => {
+  it('会社設定が無効なら実績タブは出ない（既定）', () => {
+    expect(keys('owner')).not.toContain('performance')
+    expect(keys('owner', { performance: false })).not.toContain('performance')
+  })
+
+  it('会社設定が有効なら 6 つ目のタブとして出る。位置はホームの次', () => {
+    expect(keys('owner', WITH_PERFORMANCE)).toEqual([
+      'home',
+      'performance',
+      'expenses',
+      'invoices',
+      'settlements',
+      'settings',
+    ])
+  })
+
+  it('無効にすると既存の 5 タブの並びに戻る（既存の会社に影響しない）', () => {
+    const before = keys('owner')
+    const after = keys('owner', { performance: false })
+    expect(after).toEqual(before)
+  })
+
+  it('member には「自分の実績」だけ出す（全体と提出設定は見せない）', () => {
+    expect(labels('member', 'performance', WITH_PERFORMANCE)).toEqual(['自分の実績'])
+  })
+
+  it('viewer には全体を出すが、提出設定は出さない', () => {
+    expect(labels('viewer', 'performance', WITH_PERFORMANCE)).toEqual(['自分の実績', '全体'])
+  })
+
+  it('admin には提出設定まで出す', () => {
+    expect(labels('admin', 'performance', WITH_PERFORMANCE)).toEqual([
+      '自分の実績',
+      '全体',
+      '提出設定',
+    ])
+  })
+
+  it('実績のマスタは設定タブの中に入る（有効な会社のみ）', () => {
+    expect(labels('admin', 'settings', WITH_PERFORMANCE)).toEqual([
+      '取引先',
+      '経費の分類',
+      '振込先',
+      '実績のマスタ',
+    ])
+    expect(labels('admin', 'settings')).not.toContain('実績のマスタ')
+  })
+
+  it('member には実績のマスタを出さない（master.manage が無い）', () => {
+    expect(labels('member', 'settings', WITH_PERFORMANCE)).not.toContain('実績のマスタ')
+  })
+})
+
 describe('現在地の判定', () => {
-  const sections = buildMenu('owner')
+  const sections = buildMenu('owner', WITH_PERFORMANCE)
   const sectionOf = (pathname: string) => activeSection(sections, pathname)?.key ?? null
 
   it.each([
@@ -68,8 +133,22 @@ describe('現在地の判定', () => {
     ['/settings', 'settings'],
     ['/settings/partners', 'settings'],
     ['/settings/bank-accounts', 'settings'],
+    // 実績。サブパスはメニューに載せなくても親タブが現在地になる
+    ['/performance', 'performance'],
+    ['/performance/new', 'performance'],
+    ['/performance/abc-123', 'performance'],
+    ['/performance/summary', 'performance'],
+    ['/performance/members/abc-123', 'performance'],
+    ['/performance/submission-settings', 'performance'],
+    // 実績のマスタは設定タブの中
+    ['/settings/performance', 'settings'],
   ])('%s は %s タブ', (pathname, expected) => {
     expect(sectionOf(pathname)).toBe(expected)
+  })
+
+  it('実績が無効な会社では /performance はどのタブにも当たらない', () => {
+    const withoutPerformance = buildMenu('owner')
+    expect(activeSection(withoutPerformance, '/performance')).toBeNull()
   })
 
   it('ホームは完全一致のときだけ（他の画面がホーム扱いにならない）', () => {

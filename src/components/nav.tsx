@@ -5,13 +5,20 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useRef } from 'react'
 
 import type { MemberRole } from '@/modules/auth/domain/roles'
-import { activeLink, activeSection, buildMenu } from '@/modules/navigation/domain/menu'
+import {
+  activeLink,
+  activeSection,
+  buildMenu,
+  type FeatureFlags,
+} from '@/modules/navigation/domain/menu'
 
 /**
  * 画面上部のナビゲーション（2 段）。
  *
- *   1 段目: ホーム ／ 経費 ／ 請求書 ／ 精算 ／ 設定
+ *   1 段目: ホーム ／（実績）／ 経費 ／ 請求書 ／ 精算 ／ 設定
  *   2 段目: 1 段目で選んでいるものの中身（例: 経費 → 一覧・承認待ち・月次集計）
+ *
+ * 「実績」は会社設定で有効にした会社にだけ出る（業種特化機能のため）。
  *
  * 【なぜ 2 段にしたか】
  *   1 段目に 13 個並べていたときは、毎日使うものと導入時に一度触るだけのものが
@@ -21,13 +28,13 @@ import { activeLink, activeSection, buildMenu } from '@/modules/navigation/domai
  * 権限の無いリンクは表示しない。
  * ただし表示を隠すのは親切のためであり、実際の遮断は各ページと RLS が行う。
  */
-export function Nav({ role }: { role: MemberRole }) {
+export function Nav({ role, features }: { role: MemberRole; features?: FeatureFlags }) {
   const pathname = usePathname()
   const router = useRouter()
   // 同じリンクを何度も先読みしないように、済んだものを覚えておく
   const prefetched = useRef<Set<string>>(new Set())
 
-  const sections = buildMenu(role)
+  const sections = buildMenu(role, features ?? {})
   const current = activeSection(sections, pathname)
   const currentLink = current === null ? null : activeLink(current, pathname)
 

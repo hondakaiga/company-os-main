@@ -101,6 +101,21 @@ export const organizationSettingsSchema = z.object({
    */
   expense_category_enabled: z.boolean().default(false),
 
+  // ── 実績管理 ──────────────────────────────────────────────
+  /**
+   * 実績管理を使うか。
+   *
+   * 【なぜ機能ごと切り替えられるようにするか】
+   *   実績管理（キャリア別の MNP・新規などの件数を集計する機能）は
+   *   携帯販売代理店向けの業種特化機能であり、使わない導入先がある。
+   *   既定を false にしておけば、別の業種の会社では上部メニューに
+   *   「実績」が出ず、画面も開かない。
+   *
+   *   既定値はどの会社にも当てはまる値にする（規約 2-2）ため false。
+   *   使う会社だけが会社設定で on にする。
+   */
+  performance_enabled: z.boolean().default(false),
+
   // ── 認証 ──────────────────────────────────────────────────
   /** 許可するメールドメイン。空配列なら制限しない（メンバー登録は別途必要）。 */
   allowed_email_domains: z.array(z.string()).default([]),

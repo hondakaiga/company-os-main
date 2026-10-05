@@ -44,6 +44,7 @@ SQL の正本は migration ファイルです。矛盾があれば migration が
 | `015_invoice_issuance.sql` | 請求書の作成・送信・予約・破棄・復旧 |
 | `016_bank_accounts.sql` | 振込先口座（複数登録・請求書ごとの選択・論理削除） |
 | `017_received_invoice_dismiss.sql` | 受領請求書の「対象外」（請求書でないメールの仕分け） |
+| `018_performance.sql` | 実績管理（稼働日と実績明細、キャリア・現場のマスタ、提出設定）。業種特化機能のため会社設定 `performance_enabled` で切り替える |
 
 **既存の migration ファイルは書き換えません。** 変更は必ず新しい番号のファイルで行います。
 
@@ -62,6 +63,8 @@ erDiagram
     organizations ||--o{ integrations : has
     organizations ||--o{ bank_accounts : has
     organizations ||--o{ audit_logs : has
+    organizations ||--o{ performance_carriers : has
+    organizations ||--o{ performance_sites : has
 
     users ||--o{ organization_members : links
     departments ||--o{ organization_members : assigned
@@ -86,7 +89,23 @@ erDiagram
 
     partners ||--o{ received_invoices : "issued by"
     received_invoices }o--|| files : stores
+
+    organization_members ||--o| performance_submission_settings : "submits on"
+    organization_members ||--o{ performance_days : works
+    performance_days ||--o{ performance_entries : contains
+    performance_carriers ||--o{ performance_sites : "operates at"
+    performance_sites ||--o{ performance_entries : "worked at"
+    performance_carriers ||--o{ performance_entries : "sold for"
+    partners ||--o{ performance_entries : "client of"
 ```
+
+実績の明細は `(site_id, carrier_id)` の**複合外部キー**で現場を参照します。
+現場はキャリアに紐づくため（「現場A / docomo」と「現場A / KDDI」は別物）、
+単独の外部キーだと「明細は KDDI、現場は docomo の現場A」という矛盾した行が作れてしまいます。
+
+クライアントは既存の `partners` を使います。実績専用のマスタを作らないのは、
+将来「実績 → 請求 → 入金 → 未入金」を突き合わせるときに、
+請求先と実績のクライアントが別管理だと照合できないためです。
 
 ---
 
@@ -268,6 +287,7 @@ returning last_number;
 | `v_expense_settlement_status` | 経費 1 件ごとの精算状況と要確認フラグ |
 | `v_unsettled_by_member` | 社員別の未精算額（要件 5-6） |
 | `v_expense_dashboard` | 管理画面の指標を 1 行で返す |
+| `v_performance_monthly_by_member` | 社員別の実績の月次集計。**件数と稼働人日を整数で返すだけ**で、生産性（割り算）はアプリのドメイン層が計算する |
 
 検索 UI は `v_ebook_documents` **1 本だけ**を参照します。
 テーブルごとに検索画面を作ると、必ずどれかが要件を満たさなくなるためです。

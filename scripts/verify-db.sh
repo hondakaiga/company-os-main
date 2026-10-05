@@ -28,3 +28,8 @@ psql -v ON_ERROR_STOP=1 -q "$DATABASE_URL" -f supabase/test-harness/010_seed_two
 
 echo "== 組織分離と不変性 =="
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/020_assert_rls.sql
+
+echo "== 実績管理 =="
+# 010 の検証データには owner / admin / member / viewer の 4 ロールが揃っているため、
+# ロールごとの出し分けをここで確かめる。
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/025_assert_performance.sql

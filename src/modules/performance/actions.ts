@@ -1,0 +1,592 @@
+'use server'
+
+/**
+ * 実績の登録・編集・マスタ管理（Server Action）。
+ *
+ * 【書き込みは必ずここを通る】
+ *   ブラウザから Supabase へ直接書き込む経路は作らない。
+ *   認証 → 権限 → 検証 → DB → 監査ログ → 再描画 を 1 か所に集約することで、
+ *   監査ログの記録漏れを構造的に防ぐ。
+ *
+ * 【検証を二重に書く理由】
+ *   最終的な判定は DB の app.save_performance_day() が行う（SQL 直叩きでも抜けない）。
+ *   ただし DB まで行って弾かれると、画面に出せるのは理由コードだけになる。
+ *   どの行のどの項目が悪いのかを示すため、同じ規則を domain/validate.ts にも置く。
+ */
+
+import { revalidatePath } from 'next/cache'
+
+import { recordAudit } from '@/modules/audit/record'
+import { requireCapability, requireMember } from '@/modules/auth/context'
+import { can } from '@/modules/auth/domain/roles'
+import { failure, success, type ActionResult } from '@/modules/shared/action-result'
+import { checkbox, integer, requiredText, text } from '@/modules/shared/form-data'
+
+import { PERFORMANCE_ITEMS, performanceReasonMessage } from './domain/performance'
+import { WEEKDAYS, type Weekday } from './domain/submission'
+import {
+  MAX_ENTRIES_PER_DAY,
+  toEntriesJson,
+  toFieldErrors,
+  validateDayInput,
+  type EntryInput,
+} from './domain/validate'
+import {
+  deletePerformanceDay,
+  findDayByMemberAndDate,
+  getDay,
+  insertCarrier,
+  insertSite,
+  listCarriers,
+  listSites,
+  savePerformanceDay,
+  setSubmissionSetting,
+  updateCarrier,
+  updateSite,
+  type PerformanceRpcResult,
+} from './repository'
+
+const PERFORMANCE_PATH = '/performance'
+const SUMMARY_PATH = '/performance/summary'
+const SUBMISSION_PATH = '/performance/submission-settings'
+const MASTER_PATH = '/settings/performance'
+
+/**
+ * 本人が未提出の過去日を登録できる日数。
+ * DB の app.performance_submit_window_days() と一致させること。
+ */
+const SUBMIT_WINDOW_DAYS = 3
+
+/**
+ * JST の今日。
+ *
+ * ドメイン層は現在時刻を持てない（規約で Date.now を禁止している）ため、
+ * ここで求めて引数として渡す。
+ * 'sv-SE' ロケールは 'YYYY-MM-DD' を返す。
+ */
+function todayInJst(): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
+}
+
+function rpcMessage(result: PerformanceRpcResult): string {
+  return performanceReasonMessage(result.reason ?? '')
+}
+
+/**
+ * フォームから明細を読む。
+ *
+ * 画面は `entries.<index>.<項目>` の名前で送る。
+ * 行を削除しても index が飛ぶことがあるため、件数ではなく
+ * 送られてきた carrier_id の有無で行を数える。
+ */
+function readEntries(formData: FormData): EntryInput[] {
+  const entries: EntryInput[] = []
+
+  for (let index = 0; index < MAX_ENTRIES_PER_DAY; index += 1) {
+    const carrierId = text(formData, `entries.${index}.carrier_id`)
+    const siteId = text(formData, `entries.${index}.site_id`)
+    const clientId = text(formData, `entries.${index}.client_id`)
+
+    // 3 つすべて空の行は「画面に出ていない行」なので飛ばす
+    if (carrierId === null && siteId === null && clientId === null) continue
+
+    const counts = {
+      mnp: 0,
+      new: 0,
+      up: 0,
+      card: 0,
+      denki: 0,
+      hikari: 0,
+    }
+
+    for (const item of PERFORMANCE_ITEMS) {
+      // integer() は全角数字とカンマを正規化する（スマホの入力で混ざる）
+      counts[item] = integer(formData, `entries.${index}.${item}`) ?? 0
+    }
+
+    entries.push({
+      carrierId: carrierId ?? '',
+      siteId: siteId ?? '',
+      clientId: clientId ?? '',
+      counts,
+    })
+  }
+
+  return entries
+}
+
+// =============================================================================
+// 実績の登録・編集
+// =============================================================================
+
+export async function savePerformanceDayAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'performance.create')
+
+  const dayId = text(formData, 'day_id')
+  const requestedMemberId = text(formData, 'member_id')
+  const isAdmin = can(context.role, 'performance.manage')
+
+  // 代理入力は管理者のみ。指定が無ければ自分の分として扱う。
+  const memberId = requestedMemberId ?? context.memberId
+  if (memberId !== context.memberId && !isAdmin) {
+    return failure('他の人の実績は管理者のみ登録・修正できます。')
+  }
+
+  const workDate = text(formData, 'work_date')
+  if (workDate === null) {
+    return failure('使用日を入力してください。', { work_date: '使用日を入力してください。' })
+  }
+
+  const workedRaw = text(formData, 'worked')
+  if (workedRaw !== 'true' && workedRaw !== 'false') {
+    return failure('稼働あり／なしを選んでください。', {
+      worked: '稼働あり／なしを選んでください。',
+    })
+  }
+  const worked = workedRaw === 'true'
+
+  // マスタを引いて、現場とキャリアの対応を検証に渡す
+  const [carriers, sites] = await Promise.all([
+    listCarriers(context.organizationId, { activeOnly: true }),
+    listSites(context.organizationId, { activeOnly: true }),
+  ])
+
+  const validation = validateDayInput(
+    {
+      workDate,
+      worked,
+      note: text(formData, 'note'),
+      entries: readEntries(formData),
+    },
+    {
+      today: todayInJst(),
+      submitWindowDays: SUBMIT_WINDOW_DAYS,
+      isAdmin,
+      isEditing: dayId !== null,
+      siteCarrier: new Map(sites.map((site) => [site.id, site.carrierId])),
+      carrierUsage: new Map(carriers.map((carrier) => [carrier.id, carrier.usage])),
+    },
+  )
+
+  if (!validation.ok) {
+    return failure('入力内容を確認してください。', toFieldErrors(validation.errors))
+  }
+
+  const result = await savePerformanceDay({
+    dayId,
+    memberId,
+    workDate: validation.input.workDate,
+    worked: validation.input.worked,
+    note: validation.input.note,
+    entries: toEntriesJson(validation.input.entries),
+  })
+
+  if (!result.ok) {
+    // 二重登録のときは既存の記録へ誘導する（黙って上書きしない）
+    if (result.reason === 'duplicate_day') {
+      const existing = await findDayByMemberAndDate(context.organizationId, memberId, workDate)
+      return failure(
+        existing === null
+          ? rpcMessage(result)
+          : 'この日の実績はすでに登録されています。一覧からその日を開いて編集してください。',
+      )
+    }
+    return failure(rpcMessage(result))
+  }
+
+  const created = result['created'] === true
+  const savedDayId = typeof result['performance_day_id'] === 'string' ? result['performance_day_id'] : null
+
+  await recordAudit(context, {
+    action: created ? 'performance.submitted' : 'performance.updated',
+    targetType: 'performance_day',
+    targetId: savedDayId,
+    after: {
+      member_id: memberId,
+      work_date: validation.input.workDate,
+      worked: validation.input.worked,
+      entry_count: validation.input.entries.length,
+      // 本人以外が入れた場合に後から追えるようにする
+      on_behalf: memberId !== context.memberId,
+    },
+  })
+
+  revalidatePath(PERFORMANCE_PATH)
+  revalidatePath(SUMMARY_PATH)
+  if (savedDayId !== null) revalidatePath(`${PERFORMANCE_PATH}/${savedDayId}`)
+
+  if (!validation.input.worked) {
+    return success('稼働なしとして登録しました。')
+  }
+
+  return success(
+    created
+      ? `実績を登録しました（明細 ${validation.input.entries.length} 件）。`
+      : `実績を更新しました（明細 ${validation.input.entries.length} 件）。`,
+  )
+}
+
+export async function deletePerformanceDayAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'performance.create')
+
+  const dayId = requiredText(formData, 'day_id')
+  if (dayId === '') return failure('対象の実績が指定されていません。')
+
+  // 監査ログに「何を消したか」を残すため、消す前の内容を読む
+  const before = await getDay(context.organizationId, dayId)
+
+  const result = await deletePerformanceDay(dayId)
+  if (!result.ok) return failure(rpcMessage(result))
+
+  await recordAudit(context, {
+    action: 'performance.deleted',
+    targetType: 'performance_day',
+    targetId: dayId,
+    before:
+      before === null
+        ? null
+        : {
+            member_id: before.memberId,
+            work_date: before.workDate,
+            worked: before.worked,
+            entry_count: before.entries.length,
+          },
+  })
+
+  revalidatePath(PERFORMANCE_PATH)
+  revalidatePath(SUMMARY_PATH)
+
+  return success('実績を削除しました。同じ日をもう一度登録できます。')
+}
+
+// =============================================================================
+// 提出設定
+// =============================================================================
+
+function readWeekdays(formData: FormData): Weekday[] {
+  return WEEKDAYS.filter((day) => checkbox(formData, `weekday_${day}`))
+}
+
+export async function saveSubmissionSettingAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'performance.manage')
+
+  const memberId = requiredText(formData, 'member_id')
+  if (memberId === '') return failure('対象のメンバーが指定されていません。')
+
+  const isRequired = checkbox(formData, 'is_required')
+  const weekdays = readWeekdays(formData)
+
+  if (isRequired && weekdays.length === 0) {
+    return failure('提出対象にする場合は、曜日を 1 つ以上選んでください。', {
+      [`weekdays_${memberId}`]:
+        '曜日を 1 つ以上選んでください。対象から外す場合は「提出対象」のチェックを外してください。',
+    })
+  }
+
+  const result = await setSubmissionSetting({
+    memberId,
+    isRequired,
+    weekdays,
+    note: text(formData, 'note'),
+  })
+
+  if (!result.ok) return failure(rpcMessage(result))
+
+  await recordAudit(context, {
+    action: 'performance_submission.changed',
+    targetType: 'performance_submission_setting',
+    targetId: typeof result['setting_id'] === 'string' ? result['setting_id'] : null,
+    after: { member_id: memberId, is_required: isRequired, weekdays },
+  })
+
+  revalidatePath(SUBMISSION_PATH)
+  revalidatePath(SUMMARY_PATH)
+
+  return success(isRequired ? '提出対象として保存しました。' : '提出対象から外しました。')
+}
+
+/**
+ * 提出設定が無いメンバーをまとめて提出対象にする。
+ *
+ * 新しく入った人を 1 人ずつ設定していくと漏れるため、
+ * 「未設定の全員を対象にする」を 1 回で行えるようにする。
+ */
+export async function enableSubmissionForUnsetAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'performance.manage')
+
+  const ids = formData
+    .getAll('member_ids')
+    .filter((value): value is string => typeof value === 'string' && value !== '')
+
+  if (ids.length === 0) return failure('対象のメンバーがいません。')
+
+  let saved = 0
+  const failed: string[] = []
+
+  for (const memberId of ids) {
+    const result = await setSubmissionSetting({
+      memberId,
+      isRequired: true,
+      weekdays: WEEKDAYS,
+      note: null,
+    })
+    if (result.ok) {
+      saved += 1
+    } else {
+      failed.push(memberId)
+    }
+  }
+
+  if (saved > 0) {
+    await recordAudit(context, {
+      action: 'performance_submission.changed',
+      targetType: 'performance_submission_setting',
+      targetId: null,
+      after: { bulk: true, member_ids: ids, saved },
+    })
+  }
+
+  revalidatePath(SUBMISSION_PATH)
+  revalidatePath(SUMMARY_PATH)
+
+  if (failed.length > 0) {
+    return failure(`${saved} 名を提出対象にしましたが、${failed.length} 名は設定できませんでした。`)
+  }
+
+  return success(`${saved} 名を提出対象にしました（毎日提出）。`)
+}
+
+// =============================================================================
+// マスタ（キャリア）
+// =============================================================================
+
+function readUsage(formData: FormData) {
+  return {
+    mnp: checkbox(formData, 'uses_mnp'),
+    new: checkbox(formData, 'uses_new'),
+    up: checkbox(formData, 'uses_up'),
+    card: checkbox(formData, 'uses_card'),
+    denki: checkbox(formData, 'uses_denki'),
+    hikari: checkbox(formData, 'uses_hikari'),
+  }
+}
+
+const CODE_PATTERN = /^[a-z0-9_]{1,32}$/
+
+export async function createCarrierAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'master.manage')
+
+  const code = requiredText(formData, 'code').toLowerCase()
+  const name = requiredText(formData, 'name')
+  const usage = readUsage(formData)
+
+  if (!CODE_PATTERN.test(code)) {
+    return failure('コードの形式が正しくありません。', {
+      code: '英小文字・数字・アンダースコアのみ、32 文字までで入力してください（例: docomo）。',
+    })
+  }
+  if (name === '') {
+    return failure('キャリア名を入力してください。', { name: 'キャリア名を入力してください。' })
+  }
+  if (!Object.values(usage).some(Boolean)) {
+    return failure('実績項目を 1 つ以上選んでください。', {
+      uses_mnp: 'このキャリアで扱う実績項目を 1 つ以上選んでください。',
+    })
+  }
+
+  const existing = await listCarriers(context.organizationId)
+  if (existing.some((carrier) => carrier.code === code)) {
+    return failure('このコードは既に登録されています。', {
+      code: `「${code}」は既に使われています。別のコードにしてください。`,
+    })
+  }
+
+  const sortOrder = integer(formData, 'sort_order') ?? existing.length + 1
+
+  const carrierId = await insertCarrier(context.organizationId, context.userId, {
+    code,
+    name,
+    sortOrder,
+    usage,
+  })
+
+  await recordAudit(context, {
+    action: 'performance_carrier.created',
+    targetType: 'performance_carrier',
+    targetId: carrierId,
+    after: { code, name, sort_order: sortOrder, usage },
+  })
+
+  revalidatePath(MASTER_PATH)
+  revalidatePath(`${PERFORMANCE_PATH}/new`)
+
+  return success(`キャリア「${name}」を追加しました。`)
+}
+
+export async function editCarrierAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'master.manage')
+
+  const carrierId = requiredText(formData, 'carrier_id')
+  if (carrierId === '') return failure('対象のキャリアが指定されていません。')
+
+  const name = requiredText(formData, 'name')
+  if (name === '') {
+    return failure('キャリア名を入力してください。', { name: 'キャリア名を入力してください。' })
+  }
+
+  const usage = readUsage(formData)
+  if (!Object.values(usage).some(Boolean)) {
+    return failure('実績項目を 1 つ以上選んでください。')
+  }
+
+  const existing = await listCarriers(context.organizationId)
+  const before = existing.find((carrier) => carrier.id === carrierId)
+  if (before === undefined) return failure('対象のキャリアが見つかりません。')
+
+  const isActive = checkbox(formData, 'is_active')
+  const sortOrder = integer(formData, 'sort_order') ?? before.sortOrder
+
+  await updateCarrier(context.organizationId, carrierId, context.userId, {
+    name,
+    sortOrder,
+    isActive,
+    usage,
+  })
+
+  await recordAudit(context, {
+    action: isActive ? 'performance_carrier.updated' : 'performance_carrier.deactivated',
+    targetType: 'performance_carrier',
+    targetId: carrierId,
+    before: { name: before.name, sort_order: before.sortOrder, is_active: before.isActive, usage: before.usage },
+    after: { name, sort_order: sortOrder, is_active: isActive, usage },
+  })
+
+  revalidatePath(MASTER_PATH)
+  revalidatePath(`${PERFORMANCE_PATH}/new`)
+
+  return success(isActive ? `「${name}」を更新しました。` : `「${name}」を無効にしました。`)
+}
+
+// =============================================================================
+// マスタ（現場）
+// =============================================================================
+
+export async function createSiteAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'master.manage')
+
+  const carrierId = requiredText(formData, 'carrier_id')
+  const name = requiredText(formData, 'name')
+
+  if (carrierId === '') {
+    return failure('キャリアを選んでください。', { carrier_id: 'キャリアを選んでください。' })
+  }
+  if (name === '') {
+    return failure('現場名を入力してください。', { name: '現場名を入力してください。' })
+  }
+
+  const [carriers, sites] = await Promise.all([
+    listCarriers(context.organizationId),
+    listSites(context.organizationId),
+  ])
+
+  const carrier = carriers.find((item) => item.id === carrierId)
+  if (carrier === undefined) {
+    return failure('キャリアが見つかりません。', { carrier_id: '選び直してください。' })
+  }
+
+  // 同名でもキャリアが違えば別の現場。同名 + 同キャリアだけを拒否する。
+  if (sites.some((site) => site.name === name && site.carrierId === carrierId)) {
+    return failure('この現場は既に登録されています。', {
+      name: `「${name}（${carrier.name}）」は既に登録されています。`,
+    })
+  }
+
+  const siteId = await insertSite(context.organizationId, context.userId, { carrierId, name })
+
+  await recordAudit(context, {
+    action: 'performance_site.created',
+    targetType: 'performance_site',
+    targetId: siteId,
+    after: { name, carrier_id: carrierId, carrier_name: carrier.name },
+  })
+
+  revalidatePath(MASTER_PATH)
+  revalidatePath(`${PERFORMANCE_PATH}/new`)
+
+  return success(`現場「${name}（${carrier.name}）」を追加しました。`)
+}
+
+export async function editSiteAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'master.manage')
+
+  const siteId = requiredText(formData, 'site_id')
+  if (siteId === '') return failure('対象の現場が指定されていません。')
+
+  const name = requiredText(formData, 'name')
+  if (name === '') {
+    return failure('現場名を入力してください。', { name: '現場名を入力してください。' })
+  }
+
+  const sites = await listSites(context.organizationId)
+  const before = sites.find((site) => site.id === siteId)
+  if (before === undefined) return failure('対象の現場が見つかりません。')
+
+  if (
+    sites.some(
+      (site) => site.id !== siteId && site.name === name && site.carrierId === before.carrierId,
+    )
+  ) {
+    return failure('同じ名前の現場が既にあります。', {
+      name: `「${name}」は同じキャリアで既に使われています。`,
+    })
+  }
+
+  const isActive = checkbox(formData, 'is_active')
+
+  await updateSite(context.organizationId, siteId, context.userId, { name, isActive })
+
+  await recordAudit(context, {
+    action: isActive ? 'performance_site.updated' : 'performance_site.deactivated',
+    targetType: 'performance_site',
+    targetId: siteId,
+    before: { name: before.name, is_active: before.isActive },
+    after: { name, is_active: isActive },
+  })
+
+  revalidatePath(MASTER_PATH)
+  revalidatePath(`${PERFORMANCE_PATH}/new`)
+
+  return success(isActive ? `「${name}」を更新しました。` : `「${name}」を無効にしました。`)
+}

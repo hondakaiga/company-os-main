@@ -12,6 +12,14 @@
  *   経費の承認は経費の中、請求書の承認は請求書の中にある方が、
  *   「何を承認するのか」が分かりやすい。
  *
+ * 【「5 つまで」の例外】
+ *   実績管理は毎日使う主要機能なので 6 つ目のタブにしている。
+ *   ルールの意図は「毎日使うものと、導入時に一度触るだけのものを
+ *   同じ大きさで並べない」ことであり、毎日使う機能を独立させることは
+ *   その意図に反しない。
+ *   加えて実績管理は業種特化機能のため、会社設定で無効な会社では
+ *   このタブは出ず、上部メニューは 5 つに戻る。
+ *
  * 【ここに表示条件も書く】
  *   どのロールに何を見せるかをこのファイルだけで決める。
  *   画面側に散らすと、権限を変えたときに出し分けの漏れが出る。
@@ -41,14 +49,35 @@ interface LinkDefinition {
   capability?: Capability
   /** 組織全体を見られる人にだけ見せる（viewer / admin / owner）。 */
   viewAllOnly?: true
+  /** 会社設定で無効なら出さない（設定タブの中のリンクに使う）。 */
+  featureFlag?: FeatureFlag
 }
 
 interface SectionDefinition {
   key: string
   label: string
   href: string
+  /**
+   * 会社設定で無効になっていたら、タブごと出さない。
+   *
+   * 【なぜロールとは別の軸が必要か】
+   *   業種特化の機能（実績管理など）は、使わない導入先がある。
+   *   「権限はあるが、この会社では使わない」をロールで表すことはできない。
+   */
+  featureFlag?: FeatureFlag
   links: LinkDefinition[]
 }
+
+/**
+ * 機能ごとの有効・無効。会社設定（organization_settings）から渡す。
+ *
+ * 画面側は `context.settings.performance_enabled` のように取り出して渡す。
+ * ここで settings 全体を受け取らないのは、ドメイン層が
+ * 会社設定の型に依存しないようにするため。
+ */
+export type FeatureFlag = 'performance'
+
+export type FeatureFlags = Partial<Record<FeatureFlag, boolean>>
 
 const SECTIONS: SectionDefinition[] = [
   {
@@ -56,6 +85,22 @@ const SECTIONS: SectionDefinition[] = [
     label: 'ホーム',
     href: '/',
     links: [],
+  },
+  // 実績は毎日使う主要機能なので、設定の中には入れず独立したタブにする。
+  // ただし携帯販売代理店向けの業種特化機能であり、使わない会社がある。
+  // 会社設定で無効なら、このタブは出ない（上部メニューは 5 つに戻る）。
+  {
+    key: 'performance',
+    label: '実績',
+    href: '/performance',
+    featureFlag: 'performance',
+    links: [
+      { href: '/performance', label: '自分の実績' },
+      // 全体サマリーと提出状況。組織全体を見られる人だけ
+      { href: '/performance/summary', label: '全体', viewAllOnly: true },
+      // 誰がどの曜日に提出するかを管理者が決める画面
+      { href: '/performance/submission-settings', label: '提出設定', capability: 'performance.manage' },
+    ],
   },
   {
     key: 'expenses',
@@ -95,13 +140,27 @@ const SECTIONS: SectionDefinition[] = [
       // メニューはどちらにも通じる「経費の分類」にしている
       { href: '/settings/categories', label: '経費の分類', capability: 'master.manage' },
       { href: '/settings/bank-accounts', label: '振込先', capability: 'master.manage' },
+      // 実績のキャリアと現場。実績管理が有効な会社だけ出す
+      {
+        href: '/settings/performance',
+        label: '実績のマスタ',
+        capability: 'master.manage',
+        featureFlag: 'performance',
+      },
       { href: '/settings/members', label: 'メンバー', capability: 'organization.manage' },
       { href: '/settings/integrations', label: '外部連携', capability: 'organization.manage' },
     ],
   },
 ]
 
-function visible(link: LinkDefinition, role: MemberRole): boolean {
+function enabled(flag: FeatureFlag | undefined, flags: FeatureFlags): boolean {
+  if (flag === undefined) return true
+  // 未指定は無効として扱う。使う会社だけが会社設定で on にする。
+  return flags[flag] === true
+}
+
+function visible(link: LinkDefinition, role: MemberRole, flags: FeatureFlags): boolean {
+  if (!enabled(link.featureFlag, flags)) return false
   if (link.viewAllOnly === true && !canViewAll(role)) return false
   if (link.capability !== undefined && !can(role, link.capability)) return false
   return true
@@ -113,14 +172,18 @@ function visible(link: LinkDefinition, role: MemberRole): boolean {
  * サブメニューが 1 つも残らないタブは、そのタブごと出さない
  * （押しても「権限がありません」に飛ぶだけのタブを残さないため）。
  * ホームだけはサブメニューを持たないので、常に出す。
+ *
+ * @param flags 会社設定による機能の有効・無効。省略すると業種特化の機能は出ない
  */
-export function buildMenu(role: MemberRole): MenuSection[] {
-  return SECTIONS.map((section) => ({
-    key: section.key,
-    label: section.label,
-    href: section.href,
-    links: section.links.filter((link) => visible(link, role)),
-  })).filter((section) => section.key === 'home' || section.links.length > 0)
+export function buildMenu(role: MemberRole, flags: FeatureFlags = {}): MenuSection[] {
+  return SECTIONS.filter((section) => enabled(section.featureFlag, flags))
+    .map((section) => ({
+      key: section.key,
+      label: section.label,
+      href: section.href,
+      links: section.links.filter((link) => visible(link, role, flags)),
+    }))
+    .filter((section) => section.key === 'home' || section.links.length > 0)
 }
 
 /**

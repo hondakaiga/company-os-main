@@ -58,6 +58,8 @@ export type Capability =
   | 'master.manage'
   | 'organization.manage'
   | 'audit.view'
+  | 'performance.create'
+  | 'performance.manage'
 
 /** 各操作に必要な最低ロール（要件 4-3 の表）。 */
 const REQUIRED_ROLE: Record<Capability, MemberRole> = {
@@ -73,6 +75,17 @@ const REQUIRED_ROLE: Record<Capability, MemberRole> = {
   'master.manage': 'admin',
   'organization.manage': 'owner',
   'audit.view': 'admin',
+  // 実績: 登録と自分の分の修正は member、代理入力・過去日の修正・提出設定は admin 以上
+  // （018 の app.save_performance_day() / app.set_submission_setting() と一致）
+  //
+  // 【閲覧用の capability を作らない理由】
+  //   「全員分を見られるか」は既存の canViewAll()（viewer / admin / owner）で足りる。
+  //   ここに performance.view_all を足すと、閲覧範囲の判定軸が 2 つになって食い違う。
+  //
+  // 【マスタ用の capability を作らない理由】
+  //   現場・キャリアのマスタは既存の master.manage（取引先・経費の分類・振込先）と同じ扱い。
+  'performance.create': 'member',
+  'performance.manage': 'admin',
 }
 
 export function can(role: MemberRole, capability: Capability): boolean {

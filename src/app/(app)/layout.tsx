@@ -39,7 +39,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </header>
 
-      <Nav role={context.role} />
+      {/*
+        会社設定による機能の出し分け。
+        context.settings は resolveAuth() が認証と同じクエリで取っているため、
+        ここで渡しても DB への問い合わせは増えない。
+      */}
+      <Nav
+        role={context.role}
+        features={{ performance: context.settings.performance_enabled }}
+      />
 
       {children}
     </div>

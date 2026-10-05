@@ -1,0 +1,244 @@
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+
+import { requireMember } from '@/modules/auth/context'
+import { can, canViewAll } from '@/modules/auth/domain/roles'
+import { formatDate, formatJstDateTime } from '@/modules/invoices/domain/invoice'
+import { listMembers } from '@/modules/members/repository'
+import {
+  PERFORMANCE_ITEMS,
+  PERFORMANCE_ITEM_LABELS,
+} from '@/modules/performance/domain/performance'
+import { caseCount } from '@/modules/performance/domain/productivity'
+import {
+  getDay,
+  listCarriers,
+  listClients,
+  listSites,
+} from '@/modules/performance/repository'
+
+import { PerformanceForm } from '../new/performance-form'
+
+export const metadata = { title: '実績の詳細 | Company OS' }
+
+function todayInJst(): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
+}
+
+export default async function PerformanceDayPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ reason?: string }>
+}) {
+  const context = await requireMember()
+  if (!context.settings.performance_enabled) redirect('/settings/no-permission')
+
+  const { id } = await params
+  const { reason } = await searchParams
+
+  const day = await getDay(context.organizationId, id)
+  // 他人の実績は RLS で見えないため、ここで 404 になる
+  if (day === null) notFound()
+
+  const today = todayInJst()
+  const isAdmin = can(context.role, 'performance.manage')
+  const isOwnRecord = day.memberId === context.memberId
+
+  /**
+   * 編集できるか。
+   *
+   * 編集（登録済みの数字を直す）は当日のみ本人。過去日は管理者のみ。
+   * DB の app.save_performance_day() が最終判定を行うが、
+   * 直せないものを編集フォームとして出さない。
+   */
+  const canEdit = isAdmin || (isOwnRecord && day.workDate === today)
+
+  const [carriers, sites, clients, members] = await Promise.all([
+    listCarriers(context.organizationId, { activeOnly: true }),
+    listSites(context.organizationId, { activeOnly: true }),
+    listClients(context.organizationId),
+    canViewAll(context.role) ? listMembers(context.organizationId) : Promise.resolve([]),
+  ])
+
+  const allCarriers = await listCarriers(context.organizationId)
+  const allSites = await listSites(context.organizationId)
+
+  const carrierName = (carrierId: string): string =>
+    allCarriers.find((carrier) => carrier.id === carrierId)?.name ?? '（不明）'
+  const siteName = (siteId: string): string =>
+    allSites.find((site) => site.id === siteId)?.name ?? '（不明）'
+  const clientName = (clientId: string): string =>
+    clients.find((client) => client.id === clientId)?.name ?? '（不明）'
+
+  const target = members.find((member) => member.id === day.memberId)
+  const memberName = isOwnRecord
+    ? (context.displayName ?? context.email)
+    : (target?.displayName ?? target?.invitedEmail ?? '（他のメンバー）')
+
+  const totalCounts = day.entries.reduce(
+    (acc, entry) => {
+      for (const item of PERFORMANCE_ITEMS) acc[item] += entry.counts[item]
+      return acc
+    },
+    { mnp: 0, new: 0, up: 0, card: 0, denki: 0, hikari: 0 },
+  )
+
+  return (
+    <main>
+      <div className="page-head">
+        <h1>
+          {formatDate(day.workDate)} の実績
+          {!isOwnRecord && <span className="badge">{memberName}</span>}
+        </h1>
+        <Link href="/performance" className="button secondary">
+          一覧へ戻る
+        </Link>
+      </div>
+
+      {reason === 'duplicate' && (
+        <p className="notice" role="status">
+          この日の実績はすでに登録されています。内容を確認して、必要なら修正してください。
+        </p>
+      )}
+
+      {/* ── 内容 ─────────────────────────────────────────── */}
+      <section className="panel">
+        <h2>内容</h2>
+
+        <dl className="kv">
+          <dt>使用日</dt>
+          <dd>{formatDate(day.workDate)}</dd>
+
+          <dt>担当者</dt>
+          <dd>{memberName}</dd>
+
+          <dt>稼働</dt>
+          <dd>
+            {day.worked ? (
+              <span className="badge tone-green">稼働あり</span>
+            ) : (
+              <span className="badge">稼働なし</span>
+            )}
+          </dd>
+
+          <dt>稼働日数</dt>
+          <dd>{day.worked ? '1 日' : '0 日'}</dd>
+
+          {day.worked && (
+            <>
+              <dt>明細</dt>
+              <dd>{day.entries.length} 件</dd>
+
+              <dt>案件数</dt>
+              <dd>{caseCount(totalCounts)} 件</dd>
+            </>
+          )}
+
+          <dt>備考</dt>
+          <dd>{day.note ?? '—'}</dd>
+
+          <dt>登録</dt>
+          <dd>{formatJstDateTime(day.createdAt)}</dd>
+
+          <dt>最終更新</dt>
+          <dd>{formatJstDateTime(day.updatedAt)}</dd>
+        </dl>
+
+        {day.worked && day.entries.length > 0 && (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>キャリア</th>
+                  <th>現場</th>
+                  <th>クライアント</th>
+                  {PERFORMANCE_ITEMS.map((item) => (
+                    <th key={item} className="amount">
+                      {PERFORMANCE_ITEM_LABELS[item]}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {day.entries.map((entry) => (
+                  <tr key={entry.id}>
+                    <td>{carrierName(entry.carrierId)}</td>
+                    <td>{siteName(entry.siteId)}</td>
+                    <td>{clientName(entry.clientId)}</td>
+                    {PERFORMANCE_ITEMS.map((item) => (
+                      <td key={item} className="amount">
+                        {entry.counts[item]}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={3}>合計</td>
+                  {PERFORMANCE_ITEMS.map((item) => (
+                    <td key={item} className="amount">
+                      {totalCounts[item]}
+                    </td>
+                  ))}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+
+        {day.worked && day.entries.length === 0 && (
+          <p className="muted">稼働しましたが、実績の明細はありません（成果 0 件）。</p>
+        )}
+      </section>
+
+      {/* ── 修正 ─────────────────────────────────────────── */}
+      {canEdit ? (
+        <section className="stack">
+          <h2>修正する</h2>
+          <PerformanceForm
+            carriers={carriers.map((carrier) => ({
+              id: carrier.id,
+              name: carrier.name,
+              usage: carrier.usage,
+            }))}
+            sites={sites.map((site) => ({
+              id: site.id,
+              carrierId: site.carrierId,
+              name: site.name,
+            }))}
+            clients={clients.map((client) => ({ id: client.id, name: client.name }))}
+            defaultDate={day.workDate}
+            maxDate={today}
+            recent={null}
+            existing={{
+              dayId: day.id,
+              worked: day.worked,
+              note: day.note,
+              entries: day.entries.map((entry) => ({
+                carrierId: entry.carrierId,
+                siteId: entry.siteId,
+                clientId: entry.clientId,
+                counts: entry.counts,
+              })),
+            }}
+            memberId={day.memberId}
+            memberName={memberName}
+            onBehalf={!isOwnRecord}
+          />
+        </section>
+      ) : (
+        <section className="panel">
+          <h2>修正について</h2>
+          <p className="muted">
+            {isOwnRecord
+              ? '登録済みの実績を修正できるのは当日のみです。過去の分の修正は管理者に依頼してください。'
+              : '他の人の実績は管理者のみ修正できます。'}
+          </p>
+        </section>
+      )}
+    </main>
+  )
+}

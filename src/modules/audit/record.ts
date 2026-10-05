@@ -67,6 +67,24 @@ export const AUDIT_ACTIONS = [
   // 「いつから Drive に入り始めたか」を後から追えるようにする。
   'integration.updated',
   'integration.synced',
+  // 実績。
+  // performance.updated は代理修正と過去日の修正を追うために必須。
+  // 実績は請求書ほど強く凍結していない（当日は本人が直せる）ので、
+  // 緩めた分をログで補う。
+  'performance.submitted',
+  'performance.updated',
+  'performance.deleted',
+  // マスタの名称変更は過去の実績の見え方を変えるため記録する
+  'performance_site.created',
+  'performance_site.updated',
+  'performance_site.deactivated',
+  // uses_* の変更は入力欄の増減になる
+  'performance_carrier.created',
+  'performance_carrier.updated',
+  'performance_carrier.deactivated',
+  // 「この人は提出対象外」という判断の記録。
+  // 後から「なぜ未提出に出ていなかったのか」を追えるようにする。
+  'performance_submission.changed',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

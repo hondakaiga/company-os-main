@@ -12,6 +12,36 @@ Company OS の変更履歴。
 
 ### Added
 
+- **実績管理（Phase 1）** — 業種特化機能。会社設定 `performance_enabled` で切り替える（既定は無効）
+  - マイグレーション `018_performance.sql`
+    - `performance_carriers`（キャリアマスタ。会社ごとに登録。使う実績項目を 6 つの boolean で持つ）
+    - `performance_sites`（現場マスタ。同名でもキャリアが違えば別物）
+    - `performance_days`（1 人 × 1 日の稼働。部分一意インデックスで 1 日 1 レコードを保証）
+    - `performance_entries`（実績明細。`(site_id, carrier_id)` の複合外部キーでキャリアの矛盾を DB が拒否）
+    - `performance_submission_settings`（提出設定。admin が人ごとに曜日まで決められる）
+    - `v_performance_monthly_by_member`（件数と稼働人日を整数で返すだけのビュー）
+    - `app.save_performance_day()` / `delete_performance_day()` / `set_submission_setting()` / `today_jst()`
+  - 画面 7 本（自分の実績 ／ 登録 ／ 詳細・編集 ／ 全体サマリーと提出状況 ／ 登録者別 ／ 提出設定 ／ CSV）
+    および設定の「実績のマスタ」
+  - capability `performance.create`（member 以上）/ `performance.manage`（admin 以上）
+  - 上部メニューに 6 つ目のタブ「実績」（有効な会社のみ。無効なら従来の 5 つに戻る）
+  - 監査ログに実績・マスタ・提出設定の操作を追加
+  - 検証: `025_assert_performance.sql`（78 アサーション）、単体テスト 129 件
+  - ADR `docs/decisions/0010-performance-management.md`、受入手順 `docs/acceptance-performance.md`
+- `src/components/choice-group.tsx` — ワンタップの選択肢を共用部品に切り出し（経費の申請フォームから移動）
+- `src/modules/shared/domain/csv.ts` — CSV のエスケープ・BOM・CRLF を共通化（経費と実績の両方が使う）
+
+### Changed
+
+- `buildMenu()` が会社設定による機能の出し分けを受け取るようになった（`buildMenu(role, flags)`）
+- 経費の月次集計 CSV が共通の CSV モジュールを使うようになった（出力内容は変わらない）
+
+### Fixed
+
+- 日付の判定に JST を使う `app.today_jst()` を追加。
+  Supabase の既定タイムゾーンは UTC のため、`current_date` では
+  JST の朝 9 時より前に当日分を入力すると「未来の日付」として弾かれる
+
 - リポジトリ雛形（Next.js / TypeScript / Vitest / ESLint / CI / Dependabot）
 - 設計ドキュメント一式（`docs/`）と ADR
 - `CLAUDE.md` / `AGENTS.md`（会社固有ロジックの禁止を明文化）

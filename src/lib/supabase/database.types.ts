@@ -962,6 +962,240 @@ export interface Database {
         }
         Relationships: []
       }
+      performance_carriers: {
+        Row: {
+          organization_id: string
+          id: string
+          code: string
+          name: string
+          sort_order: number
+          is_active: boolean
+          uses_mnp: boolean
+          uses_new: boolean
+          uses_up: boolean
+          uses_card: boolean
+          uses_denki: boolean
+          uses_hikari: boolean
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          code: string
+          name: string
+          sort_order?: number
+          is_active?: boolean
+          uses_mnp?: boolean
+          uses_new?: boolean
+          uses_up?: boolean
+          uses_card?: boolean
+          uses_denki?: boolean
+          uses_hikari?: boolean
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          code?: string
+          name?: string
+          sort_order?: number
+          is_active?: boolean
+          uses_mnp?: boolean
+          uses_new?: boolean
+          uses_up?: boolean
+          uses_card?: boolean
+          uses_denki?: boolean
+          uses_hikari?: boolean
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      performance_days: {
+        Row: {
+          organization_id: string
+          id: string
+          member_id: string
+          work_date: string
+          worked: boolean
+          note: string | null
+          deleted_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          member_id: string
+          work_date: string
+          worked: boolean
+          note?: string | null
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          member_id?: string
+          work_date?: string
+          worked?: boolean
+          note?: string | null
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      performance_entries: {
+        Row: {
+          organization_id: string
+          id: string
+          performance_day_id: string
+          carrier_id: string
+          site_id: string
+          client_id: string
+          mnp_count: number
+          new_count: number
+          up_count: number
+          card_count: number
+          denki_count: number
+          hikari_count: number
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          performance_day_id: string
+          carrier_id: string
+          site_id: string
+          client_id: string
+          mnp_count?: number
+          new_count?: number
+          up_count?: number
+          card_count?: number
+          denki_count?: number
+          hikari_count?: number
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          performance_day_id?: string
+          carrier_id?: string
+          site_id?: string
+          client_id?: string
+          mnp_count?: number
+          new_count?: number
+          up_count?: number
+          card_count?: number
+          denki_count?: number
+          hikari_count?: number
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      performance_sites: {
+        Row: {
+          organization_id: string
+          id: string
+          carrier_id: string
+          name: string
+          is_active: boolean
+          deleted_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          carrier_id: string
+          name: string
+          is_active?: boolean
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          carrier_id?: string
+          name?: string
+          is_active?: boolean
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      performance_submission_settings: {
+        Row: {
+          organization_id: string
+          id: string
+          member_id: string
+          is_required: boolean
+          weekdays: string[]
+          note: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          member_id: string
+          is_required?: boolean
+          weekdays?: string[]
+          note?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          member_id?: string
+          is_required?: boolean
+          weekdays?: string[]
+          note?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       receipts: {
         Row: {
           organization_id: string
@@ -1294,6 +1528,24 @@ export interface Database {
         }
         Relationships: []
       }
+      v_performance_monthly_by_member: {
+        Row: {
+          organization_id: string | null
+          member_id: string | null
+          year: number | null
+          month: number | null
+          worked_days: number | null
+          submitted_days: number | null
+          mnp_total: number | null
+          new_total: number | null
+          up_total: number | null
+          card_total: number | null
+          denki_total: number | null
+          hikari_total: number | null
+          entry_count: number | null
+        }
+        Relationships: []
+      }
       v_unsettled_by_member: {
         Row: {
           organization_id: string | null
@@ -1336,6 +1588,12 @@ export interface Database {
       delete_bank_account: {
         Args: {
           target_id?: string | null
+        }
+        Returns: Json
+      }
+      delete_performance_day: {
+        Args: {
+          target_day_id?: string | null
         }
         Returns: Json
       }
@@ -1405,9 +1663,29 @@ export interface Database {
         }
         Returns: Json
       }
+      save_performance_day: {
+        Args: {
+          target_day_id?: string | null
+          target_member_id?: string | null
+          target_work_date?: string | null
+          target_worked?: boolean | null
+          target_note?: string | null
+          target_entries?: Json | null
+        }
+        Returns: Json
+      }
       set_default_bank_account: {
         Args: {
           target_id?: string | null
+        }
+        Returns: Json
+      }
+      set_submission_setting: {
+        Args: {
+          target_member_id?: string | null
+          target_is_required?: boolean | null
+          target_weekdays?: unknown | null
+          target_note?: string | null
         }
         Returns: Json
       }
