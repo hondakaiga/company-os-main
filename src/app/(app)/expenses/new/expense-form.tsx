@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
+import { ChoiceGroup } from '@/components/choice-group'
 import { saveExpenseDraft, submitExpense } from '@/modules/expenses/actions'
 import {
   PAYMENT_METHOD_LABELS,
@@ -15,6 +16,13 @@ import { IDLE, type ActionResult } from '@/modules/shared/action-result'
 
 import { ReceiptUpload } from './receipt-upload'
 
+/**
+ * 選択肢の形。
+ *
+ * ワンタップの選択肢（ChoiceGroup）は実績管理でも使うため
+ * src/components/choice-group.tsx へ切り出した。
+ * この型はその ChoiceOption と同じ形で、呼び出し側の読みやすさのために残している。
+ */
 export interface FormOption {
   value: string
   label: string
@@ -350,49 +358,6 @@ export function ExpenseForm({
         </form>
       </div>
     </>
-  )
-}
-
-/**
- * 押せば決まる選択肢（ワンタップ）。
- *
- * 選択肢が 3〜6 個しかない項目で、開いて選ぶ操作をさせないためのもの。
- * 実体はラジオボタンなので、キーボードでも読み上げでも普通に扱える。
- */
-function ChoiceGroup({
-  name,
-  value,
-  onChange,
-  options,
-  allowEmpty = false,
-}: {
-  name: string
-  value: string
-  onChange: (value: string) => void
-  options: readonly FormOption[]
-  /** 選ばない状態を許すか（任意の項目で使う）。 */
-  allowEmpty?: boolean
-}) {
-  return (
-    <div className="choice-group">
-      {options.map((option) => (
-        <label key={option.value} className="choice">
-          <input
-            type="radio"
-            name={name}
-            value={option.value}
-            checked={value === option.value}
-            onChange={() => onChange(option.value)}
-          />
-          <span>{option.label}</span>
-        </label>
-      ))}
-      {allowEmpty && value !== '' && (
-        <button type="button" className="choice-clear" onClick={() => onChange('')}>
-          選択を外す
-        </button>
-      )}
-    </div>
   )
 }
 

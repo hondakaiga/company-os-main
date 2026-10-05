@@ -16,6 +16,8 @@
  *   ここで再度フィルタすると、絞り込みの責任が 2 か所に分かれて曖昧になる。
  */
 
+import { csvRow, toCsvFile } from '@/modules/shared/domain/csv'
+
 import {
   isSettleable,
   PAYMENT_METHOD_LABELS,
@@ -163,33 +165,18 @@ export function summariseMonth(rows: readonly SummaryExpense[]): MonthlySummary 
 // ---------------------------------------------------------------------------
 
 /**
- * CSV の 1 セルを安全にする。
- *
- * 【先頭の =, +, -, @ を守る】
- *   Excel はこれらで始まるセルを数式として解釈する。
- *   取引先名や科目名に紛れ込むと、開いた瞬間に意図しない計算が走る。
- *   引用符で囲むだけでは防げないため、先頭にアポストロフィを付けて文字列に固定する。
- */
-function cell(value: string | number): string {
-  const text = String(value)
-  const guarded = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
-
-  return `"${guarded.replace(/"/g, '""')}"`
-}
-
-/**
  * 集計を CSV にする。税理士や会計ソフトへ渡すため。
  *
- * 【BOM を付ける】
- *   付けないと Excel が UTF-8 と判断せず、日本語が化ける。
- *   CSV を「開いたら文字化けする機能」にしないための 3 バイト。
+ * セルのエスケープ（引用符で囲む・数式として解釈させない）と
+ * BOM ＋ CRLF の付与は shared/domain/csv.ts に集約している。
+ * 実績の CSV も同じ関数を通すため、2 か所で挙動がずれない。
  */
 export function toCsv(summary: MonthlySummary, yearMonth: string): string {
-  const lines: string[] = [['区分', '項目', '金額', '件数'].map(cell).join(',')]
+  const lines: string[] = [csvRow(['区分', '項目', '金額', '件数'])]
 
   const section = (name: string, groups: readonly SummaryGroup[]): void => {
     for (const group of groups) {
-      lines.push([name, group.label, group.amount, group.count].map(cell).join(','))
+      lines.push(csvRow([name, group.label, group.amount, group.count]))
     }
   }
 
@@ -204,5 +191,5 @@ export function toCsv(summary: MonthlySummary, yearMonth: string): string {
     { label: '領収書「なし」', amount: 0, count: summary.review.noReceipt },
   ])
 
-  return `﻿${lines.join('\r\n')}\r\n`
+  return toCsvFile(lines)
 }
