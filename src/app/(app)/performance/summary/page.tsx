@@ -29,13 +29,15 @@ import {
   SUBMISSION_STATE_LABELS,
   submissionStateTone,
   submissionStatus,
+  toSubmissionTargets,
   weekdayOf,
+  type SubmissionException,
 } from '@/modules/performance/domain/submission'
 import {
-  listDayRecords,
-  listMonthlyByMember,
-  listSubmissionExceptions,
-  listSubmissionTargets,
+  listDayRecordsInRange,
+  listMonthlyByMonths,
+  listSubmissionExceptionRange,
+  listSubmissionSettings,
   sumRange,
 } from '@/modules/performance/repository'
 import {
@@ -95,9 +97,23 @@ export default async function PerformanceSummaryPage({
   const yesterday = previousDay(today)
   const yesterdayWeekday = weekdayOf(yesterday)
 
-  const [monthly, members, currentRange, previousRange, todayRecords, yesterdayRecords] =
+  // 推移に使う月。選んでいる月が直近 6 か月の外（URL を書き換えた場合）でも
+  // 当月ぶんを取りこぼさないよう、集合に足してから 1 回で取る。
+  const trendMonths = recentYearMonths(thisMonth, 6)
+  const neededMonths = trendMonths.some(
+    (item) => item.year === selected.year && item.month === selected.month,
+  )
+    ? trendMonths
+    : [...trendMonths, selected]
+
+  /*
+    問い合わせは 1 回の Promise.all にまとめる。
+    ここを 2 段に分けると、前half が終わるまで後half が始まらず、
+    往復の時間がそのまま画面が出るまでの時間に足される。
+  */
+  const [monthlyRows, members, currentRange, previousRange, dayRecords, settings, exceptions] =
     await Promise.all([
-      listMonthlyByMember(context.organizationId, selected),
+      listMonthlyByMonths(context.organizationId, neededMonths),
       listMembers(context.organizationId),
       sumRange(context.organizationId, {
         from: `${selected.year}-${String(selected.month).padStart(2, '0')}-01`,
@@ -107,28 +123,37 @@ export default async function PerformanceSummaryPage({
         from: `${previous.year}-${String(previous.month).padStart(2, '0')}-01`,
         to: range.previousUntil,
       }),
-      listDayRecords(context.organizationId, today),
-      listDayRecords(context.organizationId, yesterday),
+      // 今日と昨日を 1 回で取る
+      listDayRecordsInRange(context.organizationId, { from: yesterday, to: today }),
+      listSubmissionSettings(context.organizationId),
+      listSubmissionExceptionRange(context.organizationId, { from: yesterday, to: today }),
     ])
 
-  // 直近 6 か月の推移。全員ぶんを月ごとに 1 回ずつ取り、
-  // 全体平均と人ごとのスパークラインをこの 1 組から作る。
-  const trend = await Promise.all(
-    recentYearMonths(thisMonth, 6).map(async (item) => ({
-      yearMonth: item,
-      label: `${item.month}月`,
-      rows: await listMonthlyByMember(context.organizationId, item),
-    })),
-  )
-
   const activeMembers = members.filter((member) => member.isActive)
-  const { targets, unset } = await listSubmissionTargets(context.organizationId, activeMembers)
+  const { targets, unset } = toSubmissionTargets(activeMembers, settings)
 
-  // 日単位の例外は曜日の設定より強い。提出状況の判定に必ず渡す。
-  const [todayExceptions, yesterdayExceptions] = await Promise.all([
-    listSubmissionExceptions(context.organizationId, today),
-    listSubmissionExceptions(context.organizationId, yesterday),
-  ])
+  const recordsOn = (date: string): Array<{ memberId: string; worked: boolean }> =>
+    dayRecords.filter((row) => row.workDate === date)
+  const exceptionsOn = (date: string): SubmissionException[] =>
+    exceptions.filter((row) => row.workDate === date)
+
+  const todayRecords = recordsOn(today)
+  const yesterdayRecords = recordsOn(yesterday)
+  const todayExceptions = exceptionsOn(today)
+  const yesterdayExceptions = exceptionsOn(yesterday)
+
+  // 月ごとに束ね直す（問い合わせは 1 回、束ねるのはメモリ上）
+  const rowsOf = (target: { year: number; month: number }) =>
+    monthlyRows
+      .filter((row) => row.yearMonth.year === target.year && row.yearMonth.month === target.month)
+      .map((row) => row.totals)
+
+  const monthly = rowsOf(selected)
+  const trend = trendMonths.map((item) => ({
+    yearMonth: item,
+    label: `${item.month}月`,
+    rows: rowsOf(item),
+  }))
 
   const canManage = can(context.role, 'performance.manage')
 

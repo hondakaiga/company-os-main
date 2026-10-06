@@ -31,6 +31,19 @@ Company OS の変更履歴。
 - `src/components/choice-group.tsx` — ワンタップの選択肢を共用部品に切り出し（経費の申請フォームから移動）
 - `src/modules/shared/domain/csv.ts` — CSV のエスケープ・BOM・CRLF を共通化（経費と実績の両方が使う）
 
+- **実績の画面の表示を速くした**（機能の変更なし。出る数字はすべて同じ）
+  - マイグレーション `021_performance_range_totals.sql`
+    - 関数 `performance_range_totals()` — 期間の合計を DB 側で足して 1 行だけ返す。
+      前月比のために期間内の稼働日と明細を全部読み出して JS で足していたのをやめた。
+      社員 10 人・20 日・1 日 2 明細で測ると **1 回あたり 209 kB → 149 バイト**
+    - 索引 `performance_days_org_date_idx` — 期間で絞る集計のための索引
+  - 問い合わせを 1 回の `Promise.all` にまとめた（往復を順番に待たない）
+    - 全体サマリー: **15 回 / 4 段 → 7 回 / 1 段**
+    - 登録者別: **15 回 / 2 段 → 10 回 / 1 段**
+    - 実績の詳細: **7 回 / 4 段 → 5 回 / 1 段**（キャリアと現場を 2 回ずつ取っていたのをやめた）
+    - 実績の登録: **6 回 / 2 段 → 6 回 / 1 段**
+  - `listMonthlyByMonths()` — 直近 6 か月を 1 回で取る（月ごとに 6 回取っていた）
+  - `listDayRecordsInRange()` / `listSubmissionExceptionRange()` — 今日と昨日を 1 回で取る
 - **キャリア別の画面**（`/performance/carriers`）— docomo / KDDI / SoftBank のようなキャリアをタブで切り替え、
   当月の件数・前月比・件数の推移（直近 6 か月）・クライアント別集計・現場別集計を出す
   - マイグレーション `020_performance_breakdown_view.sql`（ビュー `v_performance_monthly_breakdown` を 1 本追加）

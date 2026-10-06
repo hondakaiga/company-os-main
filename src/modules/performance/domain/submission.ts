@@ -121,6 +121,52 @@ export interface SubmissionException {
   note: string | null
 }
 
+/** 提出設定の 1 件（メンバーに紐づく前の形）。 */
+export interface SubmissionSetting {
+  memberId: string
+  isRequired: boolean
+  weekdays: Weekday[]
+  note: string | null
+}
+
+/**
+ * メンバーと提出設定を突き合わせ、対象者と未設定者に分ける。
+ *
+ * 【問い合わせと分けておく】
+ *   同じ画面でメンバーと設定をそれぞれ別の目的にも使うため、
+ *   「読む」と「突き合わせる」を分けておくと、
+ *   1 回の問い合わせの結果を使い回せる（往復が増えない）。
+ */
+export function toSubmissionTargets(
+  members: ReadonlyArray<{ id: string; displayName: string | null; invitedEmail: string }>,
+  settings: readonly SubmissionSetting[],
+): { targets: SubmissionTarget[]; unset: UnsetMember[] } {
+  const byMember = new Map(settings.map((setting) => [setting.memberId, setting]))
+
+  const targets: SubmissionTarget[] = []
+  const unset: UnsetMember[] = []
+
+  for (const member of members) {
+    const displayName = member.displayName ?? member.invitedEmail
+    const setting = byMember.get(member.id)
+
+    if (setting === undefined) {
+      unset.push({ memberId: member.id, displayName })
+      continue
+    }
+
+    targets.push({
+      memberId: member.id,
+      displayName,
+      isRequired: setting.isRequired,
+      weekdays: setting.weekdays,
+      note: setting.note,
+    })
+  }
+
+  return { targets, unset }
+}
+
 export type SubmissionState =
   | 'not_submitted'
   | 'submitted_worked'

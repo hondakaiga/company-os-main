@@ -38,9 +38,29 @@ export default async function PerformanceDayPage({
   const { id } = await params
   const { reason } = await searchParams
 
-  const day = await getDay(context.organizationId, id)
+  /*
+    実績とマスタを同時に取る。
+    実績を先に待ってからマスタを取ると、その往復ぶんだけ画面が遅れる。
+    見えない実績だったときはマスタを捨てることになるが、それは稀な場合。
+
+    停止したキャリア・現場も「名前を出す」ためだけに必要になる
+    （過去の実績がそれを指しているため）。
+    以前は有効なものと全部とで 2 回ずつ問い合わせていたが、
+    全部を 1 回取って、入力欄に出すぶんだけ手元で絞れば足りる。
+  */
+  const [day, allCarriers, allSites, clients, members] = await Promise.all([
+    getDay(context.organizationId, id),
+    listCarriers(context.organizationId),
+    listSites(context.organizationId),
+    listClients(context.organizationId),
+    canViewAll(context.role) ? listMembers(context.organizationId) : Promise.resolve([]),
+  ])
+
   // 他人の実績は RLS で見えないため、ここで 404 になる
   if (day === null) notFound()
+
+  const carriers = allCarriers.filter((carrier) => carrier.isActive)
+  const sites = allSites.filter((site) => site.isActive)
 
   const today = todayInJst()
   const isAdmin = can(context.role, 'performance.manage')
@@ -55,15 +75,6 @@ export default async function PerformanceDayPage({
    */
   const canEdit = isAdmin || (isOwnRecord && day.workDate === today)
 
-  const [carriers, sites, clients, members] = await Promise.all([
-    listCarriers(context.organizationId, { activeOnly: true }),
-    listSites(context.organizationId, { activeOnly: true }),
-    listClients(context.organizationId),
-    canViewAll(context.role) ? listMembers(context.organizationId) : Promise.resolve([]),
-  ])
-
-  const allCarriers = await listCarriers(context.organizationId)
-  const allSites = await listSites(context.organizationId)
 
   const carrierName = (carrierId: string): string =>
     allCarriers.find((carrier) => carrier.id === carrierId)?.name ?? '（不明）'

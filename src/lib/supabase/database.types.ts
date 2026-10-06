@@ -1682,6 +1682,24 @@ export interface Database {
         }
         Returns: Json
       }
+      performance_range_totals: {
+        Args: {
+          target_org?: string | null
+          range_from?: string | null
+          range_to?: string | null
+          target_member?: string | null
+          worked_days?: number | null
+          submitted_days?: number | null
+          mnp_total?: number | null
+          new_total?: number | null
+          up_total?: number | null
+          card_total?: number | null
+          denki_total?: number | null
+          hikari_total?: number | null
+          entry_count?: number | null
+        }
+        Returns: Json
+      }
       recover_stuck_invoice: {
         Args: {
           target_invoice_id?: string | null

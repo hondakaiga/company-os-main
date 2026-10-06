@@ -1046,6 +1046,73 @@ $$;
 
 
 -- =============================================================================
+-- 12-4. 期間合計の関数（021）
+--
+--   前月比はこの関数の戻り値で決まる。RLS が効いていないと、
+--   member に他人の実績を含む合計が見えてしまう。
+-- =============================================================================
+
+do $$
+declare
+  org_a uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  t     date := app.today_jst();
+  r     record;
+  mine  record;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112'); -- A社 admin
+
+  select * into r from public.performance_range_totals(org_a, t - 400, t + 1);
+
+  -- 月次ビューの合計と一致する（同じ明細を別の方法で足しているだけ）
+  perform pg_temp.assert(
+    r.mnp_total = (select coalesce(sum(mnp_total), 0) from public.v_performance_monthly_by_member
+                    where organization_id = org_a),
+    '期間合計の MNP が月次ビューの合計と一致する');
+
+  perform pg_temp.assert(
+    r.entry_count = (select coalesce(sum(entry_count), 0) from public.v_performance_monthly_by_member
+                      where organization_id = org_a),
+    '期間合計の明細件数が月次ビューと一致する');
+
+  perform pg_temp.assert(
+    r.submitted_days >= r.worked_days,
+    '提出日数は稼働日数以上（稼働なしの日も提出に数える）');
+
+  -- 期間の外は数えない
+  perform pg_temp.assert(
+    (select mnp_total from public.performance_range_totals(org_a, t + 10, t + 20)) = 0,
+    '期間の外の実績は数えない');
+
+  -- 人を絞れる
+  select * into mine from public.performance_range_totals(
+    org_a, t - 400, t + 1, 'a0000000-0000-4000-8000-000000000003');
+  perform pg_temp.assert(mine.mnp_total <= r.mnp_total, '人で絞ると合計は全体以下になる');
+
+  -- member には自分の分しか見えない（security invoker で RLS が効いている）
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113'); -- A社 member
+  select * into mine from public.performance_range_totals(org_a, t - 400, t + 1);
+  perform pg_temp.assert(
+    mine.mnp_total = (select coalesce(sum(e.mnp_count), 0)
+                        from public.performance_days d
+                        join public.performance_entries e on e.performance_day_id = d.id
+                       where d.member_id = 'a0000000-0000-4000-8000-000000000003'
+                         and d.deleted_at is null),
+    'member には自分の実績だけが合計される（他人の分が混ざらない）');
+
+  -- 他組織を指定しても 0（RLS で 1 行も見えない）
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  perform pg_temp.assert(
+    (select coalesce(mnp_total, 0) from public.performance_range_totals(
+       'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', t - 400, t + 1)) = 0,
+    'A社の管理者が B社を指定しても合計は 0');
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+
+-- =============================================================================
 -- 13. 既存の organization_members の権限境界が変わっていないこと
 --   提出設定を別テーブルにした理由そのものの確認。
 -- =============================================================================

@@ -40,11 +40,14 @@ export default async function NewPerformancePage({
 
   const workDate = date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today
 
-  // すでに登録済みの日なら、新規ではなく編集へ回す（黙って上書きしない）
-  const existing = await findDayByMemberAndDate(context.organizationId, memberId, workDate)
-  if (existing !== null) redirect(`/performance/${existing.id}?reason=duplicate`)
-
-  const [carriers, sites, clients, members, recentDays] = await Promise.all([
+  /*
+    二重登録の確認とマスタの取得を同時に走らせる。
+    順番に待つと、毎回その往復ぶんだけ入力画面が出るのが遅くなる。
+    すでに登録済みだったときはマスタを捨てることになるが、
+    それは稀な場合なので、毎日の入力を速くするほうを取る。
+  */
+  const [existing, carriers, sites, clients, members, recentDays] = await Promise.all([
+    findDayByMemberAndDate(context.organizationId, memberId, workDate),
     listCarriers(context.organizationId, { activeOnly: true }),
     listSites(context.organizationId, { activeOnly: true }),
     listClients(context.organizationId),
@@ -52,6 +55,9 @@ export default async function NewPerformancePage({
     // 直近に使った組み合わせを初期値にするため、自分の最近の実績を 1 件読む
     listDays(context.organizationId, { memberId, limit: 5 }),
   ])
+
+  // すでに登録済みの日なら、新規ではなく編集へ回す（黙って上書きしない）
+  if (existing !== null) redirect(`/performance/${existing.id}?reason=duplicate`)
 
   const target = members.find((item) => item.id === memberId)
   const memberName = onBehalf

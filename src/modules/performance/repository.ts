@@ -19,6 +19,7 @@ import { createClient } from '@/lib/supabase/server'
 
 import {
   normaliseWeekdays,
+  toSubmissionTargets,
   type SubmissionException,
   type SubmissionTarget,
   type UnsetMember,
@@ -323,6 +324,36 @@ export async function getDay(
   return toDay(dayRowSchema.parse(data))
 }
 
+/**
+ * 期間内に登録がある人（提出状況の突合に使う）。
+ *
+ * 【今日と昨日を 1 回で取る】
+ *   日ごとに問い合わせると往復が日数ぶん増える。
+ *   返るのは member_id と worked と work_date だけなので、
+ *   数日ぶんまとめても運ぶ量はほとんど変わらない。
+ */
+export async function listDayRecordsInRange(
+  organizationId: string,
+  range: { from: string; to: string },
+): Promise<Array<{ memberId: string; worked: boolean; workDate: string }>> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('performance_days')
+    .select('member_id, worked, work_date')
+    .eq('organization_id', organizationId)
+    .gte('work_date', range.from)
+    .lte('work_date', range.to)
+    .is('deleted_at', null)
+
+  if (error) throw new Error(`提出状況の取得に失敗しました: ${error.message}`)
+
+  return z
+    .array(z.object({ member_id: z.string(), worked: z.boolean(), work_date: z.string() }))
+    .parse(data ?? [])
+    .map((row) => ({ memberId: row.member_id, worked: row.worked, workDate: row.work_date }))
+}
+
 /** その日に登録がある人（提出状況の突合に使う）。 */
 export async function listDayRecords(
   organizationId: string,
@@ -503,14 +534,42 @@ export async function listMonthlyByMember(
   target: { year: number; month: number },
   options: { memberId?: string } = {},
 ): Promise<MonthlyByMember[]> {
+  const rows = await listMonthlyByMonths(organizationId, [target], options)
+  return rows.map((row) => row.totals)
+}
+
+export interface MonthlyRow {
+  yearMonth: { year: number; month: number }
+  totals: MonthlyByMember
+}
+
+/**
+ * 複数月の社員別集計を 1 回で取る。
+ *
+ * 【月ごとに問い合わせない】
+ *   推移のグラフは直近 6 か月を使う。月ごとに取ると往復が 6 倍になり、
+ *   そのぶんだけ画面が出るのが遅くなる。
+ *   ビューには year と month の列があるので、まとめて絞れる。
+ */
+export async function listMonthlyByMonths(
+  organizationId: string,
+  months: ReadonlyArray<{ year: number; month: number }>,
+  options: { memberId?: string } = {},
+): Promise<MonthlyRow[]> {
+  if (months.length === 0) return []
+
   const supabase = await createClient()
+
+  // 年をまたぐ指定もありうるため、(year, month) の組をそのまま or 条件にする
+  const filter = months
+    .map((item) => `and(year.eq.${item.year},month.eq.${item.month})`)
+    .join(',')
 
   let query = supabase
     .from('v_performance_monthly_by_member')
     .select(MONTHLY_SELECT)
     .eq('organization_id', organizationId)
-    .eq('year', target.year)
-    .eq('month', target.month)
+    .or(filter)
 
   if (options.memberId !== undefined) query = query.eq('member_id', options.memberId)
 
@@ -523,20 +582,23 @@ export async function listMonthlyByMember(
     .parse(data ?? [])
     .flatMap((row) => {
       // ビューの列はすべて null になりうる型で生成されるため、ここで落とす
-      if (row.member_id === null) return []
+      if (row.member_id === null || row.year === null || row.month === null) return []
       return [
         {
-          memberId: row.member_id,
-          workedDays: row.worked_days ?? 0,
-          submittedDays: row.submitted_days ?? 0,
-          entryCount: row.entry_count ?? 0,
-          counts: {
-            mnp: row.mnp_total ?? 0,
-            new: row.new_total ?? 0,
-            up: row.up_total ?? 0,
-            card: row.card_total ?? 0,
-            denki: row.denki_total ?? 0,
-            hikari: row.hikari_total ?? 0,
+          yearMonth: { year: row.year, month: row.month },
+          totals: {
+            memberId: row.member_id,
+            workedDays: row.worked_days ?? 0,
+            submittedDays: row.submitted_days ?? 0,
+            entryCount: row.entry_count ?? 0,
+            counts: {
+              mnp: row.mnp_total ?? 0,
+              new: row.new_total ?? 0,
+              up: row.up_total ?? 0,
+              card: row.card_total ?? 0,
+              denki: row.denki_total ?? 0,
+              hikari: row.hikari_total ?? 0,
+            },
           },
         },
       ]
@@ -549,38 +611,71 @@ export async function listMonthlyByMember(
  * 月途中の前月比では「前月の同じ日数まで」を比べる必要があり、
  * 月単位のビューでは足りないため、稼働日と明細から直接集計する。
  */
+const rangeTotalsRowSchema = z.object({
+  worked_days: z.number(),
+  submitted_days: z.number(),
+  mnp_total: z.number(),
+  new_total: z.number(),
+  up_total: z.number(),
+  card_total: z.number(),
+  denki_total: z.number(),
+  hikari_total: z.number(),
+  entry_count: z.number(),
+})
+
+/**
+ * 期間の合計。
+ *
+ * 【DB 側で足す】
+ *   以前は期間内の稼働日と明細をすべて読み出して JS で足していた。
+ *   社員 10 人・1 人 20 日・1 日 2 明細なら 1 か月で 600 行。
+ *   全体サマリーは当月と前月の 2 回ぶん読むので、画面を開くたびに
+ *   1,200 行を運んでいた。そこから作る数字は 10 個ほどしかない。
+ *   PostgreSQL の中で足して 1 行だけ返す（migration 021）。
+ *
+ * 【RLS はそのまま効く】
+ *   関数は security invoker なので、呼んだ人に見える行しか数えない。
+ */
 export async function sumRange(
   organizationId: string,
   range: { from: string; to: string },
   options: { memberId?: string } = {},
 ): Promise<MonthlyTotals> {
-  const days = await listDays(organizationId, {
-    from: range.from,
-    to: range.to,
-    limit: 2000,
-    ...(options.memberId !== undefined ? { memberId: options.memberId } : {}),
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('performance_range_totals', {
+    target_org: organizationId,
+    range_from: range.from,
+    range_to: range.to,
+    target_member: options.memberId ?? null,
   })
 
-  let workedDays = 0
-  let submittedDays = 0
-  let entryCount = 0
-  const counts: PerformanceCounts = { mnp: 0, new: 0, up: 0, card: 0, denki: 0, hikari: 0 }
+  if (error) throw new Error(`期間集計の取得に失敗しました: ${error.message}`)
 
-  for (const day of days) {
-    submittedDays += 1
-    if (day.worked) workedDays += 1
-    for (const entry of day.entries) {
-      entryCount += 1
-      counts.mnp += entry.counts.mnp
-      counts.new += entry.counts.new
-      counts.up += entry.counts.up
-      counts.card += entry.counts.card
-      counts.denki += entry.counts.denki
-      counts.hikari += entry.counts.hikari
+  const row = z.array(rangeTotalsRowSchema).parse(data ?? [])[0]
+
+  if (row === undefined) {
+    return {
+      workedDays: 0,
+      submittedDays: 0,
+      counts: { mnp: 0, new: 0, up: 0, card: 0, denki: 0, hikari: 0 },
+      entryCount: 0,
     }
   }
 
-  return { workedDays, submittedDays, counts, entryCount }
+  return {
+    workedDays: row.worked_days,
+    submittedDays: row.submitted_days,
+    entryCount: row.entry_count,
+    counts: {
+      mnp: row.mnp_total,
+      new: row.new_total,
+      up: row.up_total,
+      card: row.card_total,
+      denki: row.denki_total,
+      hikari: row.hikari_total,
+    },
+  }
 }
 
 // =============================================================================
@@ -635,30 +730,7 @@ export async function listSubmissionTargets(
   members: ReadonlyArray<{ id: string; displayName: string | null; invitedEmail: string }>,
 ): Promise<{ targets: SubmissionTarget[]; unset: UnsetMember[] }> {
   const settings = await listSubmissionSettings(organizationId)
-  const byMember = new Map(settings.map((setting) => [setting.memberId, setting]))
-
-  const targets: SubmissionTarget[] = []
-  const unset: UnsetMember[] = []
-
-  for (const member of members) {
-    const displayName = member.displayName ?? member.invitedEmail
-    const setting = byMember.get(member.id)
-
-    if (setting === undefined) {
-      unset.push({ memberId: member.id, displayName })
-      continue
-    }
-
-    targets.push({
-      memberId: member.id,
-      displayName,
-      isRequired: setting.isRequired,
-      weekdays: setting.weekdays,
-      note: setting.note,
-    })
-  }
-
-  return { targets, unset }
+  return toSubmissionTargets(members, settings)
 }
 
 const exceptionRowSchema = z.object({
@@ -668,36 +740,17 @@ const exceptionRowSchema = z.object({
   note: z.string().nullable(),
 })
 
-/** その日の例外（管理者が「この人のこの日」を直接決めた分）。 */
-export async function listSubmissionExceptions(
-  organizationId: string,
-  workDate: string,
-): Promise<SubmissionException[]> {
-  const supabase = await createClient()
-
-  const { data, error } = await supabase
-    .from('performance_submission_exceptions')
-    .select('member_id, work_date, is_required, note')
-    .eq('organization_id', organizationId)
-    .eq('work_date', workDate)
-    .is('deleted_at', null)
-
-  if (error) throw new Error(`提出の例外の取得に失敗しました: ${error.message}`)
-
-  return z.array(exceptionRowSchema).parse(data ?? []).map((row) => ({
-    memberId: row.member_id,
-    isRequired: row.is_required,
-    note: row.note,
-  }))
-}
-
 export interface DatedSubmissionException extends SubmissionException {
   workDate: string
 }
 
 /**
- * 期間内の例外を日付つきで返す（提出設定の画面の一覧に使う）。
- * 新しい日付が上に来る。
+ * 期間内の例外を日付つきで返す。
+ *
+ * 【日ごとに問い合わせない】
+ *   提出状況は今日と昨日を同時に見る。1 日ずつ取ると往復が倍になる。
+ *   返るのは 4 列だけなので、数日ぶんまとめても運ぶ量は変わらない。
+ *   新しい日付が上に来る。
  */
 export async function listSubmissionExceptionRange(
   organizationId: string,

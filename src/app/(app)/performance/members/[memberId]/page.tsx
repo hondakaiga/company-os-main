@@ -31,7 +31,7 @@ import {
   listCarriers,
   listClients,
   listDays,
-  listMonthlyByMember,
+  listMonthlyByMonths,
   listSites,
   listSubmissionExceptionRange,
   listSubmissionSettings,
@@ -78,12 +78,16 @@ export default async function PerformanceMemberPage({
   const range = monthRange(selected)
   const comparison = comparisonRange(selected, today)
 
-  const members = await listMembers(context.organizationId)
-  const member = members.find((item) => item.id === memberId)
-  if (member === undefined) notFound()
+  const trendMonths = recentYearMonths(thisMonth, 6)
 
-  const [days, carriers, sites, clients, settings, currentRange, previousRange, history, exceptions] =
+  /*
+    問い合わせは 1 回の Promise.all にまとめる。
+    メンバーの確認のために先に 1 回待つと、その往復ぶんだけ画面が遅れる。
+    知らない memberId かどうかは、返ってきてから確かめれば足りる。
+  */
+  const [members, days, carriers, sites, clients, settings, currentRange, previousRange, monthlyRows, exceptions] =
     await Promise.all([
+      listMembers(context.organizationId),
       listDays(context.organizationId, {
         memberId,
         from: range.from,
@@ -107,17 +111,21 @@ export default async function PerformanceMemberPage({
         },
         { memberId },
       ),
-      // 直近 6 か月の月次履歴。
-      // 全員ぶんを 1 回で取り、本人の行は後で絞る。
-      // 月ごとに「本人」と「全員」で 2 回問い合わせると往復が倍になる。
-      Promise.all(
-        recentYearMonths(thisMonth, 6).map(async (item) => ({
-          yearMonth: item,
-          allRows: await listMonthlyByMember(context.organizationId, item),
-        })),
-      ),
+      // 直近 6 か月を 1 回で取る（月ごとに取ると往復が 6 倍になる）。
+      // 全員ぶんを取り、本人の行と全体の平均をこの 1 組から作る。
+      listMonthlyByMonths(context.organizationId, trendMonths),
       listSubmissionExceptionRange(context.organizationId, { from: range.from, to: range.to }),
     ])
+
+  const member = members.find((item) => item.id === memberId)
+  if (member === undefined) notFound()
+
+  const history = trendMonths.map((item) => ({
+    yearMonth: item,
+    allRows: monthlyRows
+      .filter((row) => row.yearMonth.year === item.year && row.yearMonth.month === item.month)
+      .map((row) => row.totals),
+  }))
 
   const displayName = member.displayName ?? member.invitedEmail
   const setting = settings.find((item) => item.memberId === memberId)
