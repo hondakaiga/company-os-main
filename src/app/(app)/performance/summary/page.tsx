@@ -46,6 +46,8 @@ import {
   yearMonthOfDate,
 } from '@/modules/shared/domain/month'
 
+import { LineChart, Sparkline } from '@/components/line-chart'
+
 import { DayDecisionButton } from './day-decision'
 
 export const metadata = { title: '実績の全体 | Company OS' }
@@ -108,6 +110,16 @@ export default async function PerformanceSummaryPage({
       listDayRecords(context.organizationId, today),
       listDayRecords(context.organizationId, yesterday),
     ])
+
+  // 直近 6 か月の推移。全員ぶんを月ごとに 1 回ずつ取り、
+  // 全体平均と人ごとのスパークラインをこの 1 組から作る。
+  const trend = await Promise.all(
+    recentYearMonths(thisMonth, 6).map(async (item) => ({
+      yearMonth: item,
+      label: `${item.month}月`,
+      rows: await listMonthlyByMember(context.organizationId, item),
+    })),
+  )
 
   const activeMembers = members.filter((member) => member.isActive)
   const { targets, unset } = await listSubmissionTargets(context.organizationId, activeMembers)
@@ -411,6 +423,36 @@ export default async function PerformanceSummaryPage({
         )}
       </section>
 
+      {/* ── 推移 ─────────────────────────────────────────── */}
+      <section className="panel">
+        <h2>生産性の推移（直近 6 か月）</h2>
+
+        <LineChart
+          series={[
+            {
+              name: '全体の平均',
+              points: trend.map((item) => ({
+                label: item.label,
+                value:
+                  item.rows.length === 0
+                    ? null
+                    : (() => {
+                        const sum = sumTotals(item.rows)
+                        return productivity(sum.counts, sum.workedDays, mode)
+                      })(),
+              })),
+            },
+          ]}
+          valueLabel={`生産性（${PRODUCTIVITY_MODE_LABELS[mode]}）`}
+          format={(value) => value.toFixed(1)}
+        />
+
+        <p className="hint">
+          人ごとの推移は、下の「社員別」の表に小さな折れ線で並べています。
+          人数ぶんの線をこのグラフに重ねると、誰の線か分からなくなるためです。
+        </p>
+      </section>
+
       {/* ── 社員別 ───────────────────────────────────────── */}
       <section className="panel">
         <h2>社員別（{monthly.length} 名）</h2>
@@ -432,6 +474,7 @@ export default async function PerformanceSummaryPage({
                       {PERFORMANCE_ITEM_LABELS[item]}
                     </th>
                   ))}
+                  <th>推移（6 か月）</th>
                 </tr>
               </thead>
               <tbody>
@@ -459,6 +502,26 @@ export default async function PerformanceSummaryPage({
                           {row.counts[item]}
                         </td>
                       ))}
+                      <td>
+                        <Sparkline
+                          label={`${memberName(row.memberId)} の生産性の推移`}
+                          points={trend.map((item) => {
+                            const own = item.rows.filter(
+                              (monthlyRow) => monthlyRow.memberId === row.memberId,
+                            )
+                            return {
+                              label: item.label,
+                              value:
+                                own.length === 0
+                                  ? null
+                                  : (() => {
+                                      const sum = sumTotals(own)
+                                      return productivity(sum.counts, sum.workedDays, mode)
+                                    })(),
+                            }
+                          })}
+                        />
+                      </td>
                     </tr>
                   ))}
               </tbody>
@@ -476,6 +539,8 @@ export default async function PerformanceSummaryPage({
                       {totals.counts[item]}
                     </td>
                   ))}
+                  {/* 合計のスパークラインは出さない（上のグラフが同じものを大きく出している） */}
+                  <td />
                 </tr>
               </tfoot>
             </table>

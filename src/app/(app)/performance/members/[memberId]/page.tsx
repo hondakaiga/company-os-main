@@ -25,6 +25,7 @@ import {
   productivity,
   sumTotals,
 } from '@/modules/performance/domain/productivity'
+import { buildMonthCalendar } from '@/modules/performance/domain/calendar'
 import { describeWeekdays } from '@/modules/performance/domain/submission'
 import {
   listCarriers,
@@ -32,6 +33,7 @@ import {
   listDays,
   listMonthlyByMember,
   listSites,
+  listSubmissionExceptionRange,
   listSubmissionSettings,
   sumRange,
 } from '@/modules/performance/repository'
@@ -43,6 +45,9 @@ import {
   recentYearMonths,
   yearMonthOfDate,
 } from '@/modules/shared/domain/month'
+
+import { LineChart } from '@/components/line-chart'
+import { MonthCalendarTable } from '@/components/month-calendar'
 
 export const metadata = { title: '登録者別の実績 | Company OS' }
 
@@ -77,7 +82,7 @@ export default async function PerformanceMemberPage({
   const member = members.find((item) => item.id === memberId)
   if (member === undefined) notFound()
 
-  const [days, carriers, sites, clients, settings, currentRange, previousRange, history] =
+  const [days, carriers, sites, clients, settings, currentRange, previousRange, history, exceptions] =
     await Promise.all([
       listDays(context.organizationId, {
         memberId,
@@ -102,13 +107,16 @@ export default async function PerformanceMemberPage({
         },
         { memberId },
       ),
-      // 直近 6 か月の月次履歴
+      // 直近 6 か月の月次履歴。
+      // 全員ぶんを 1 回で取り、本人の行は後で絞る。
+      // 月ごとに「本人」と「全員」で 2 回問い合わせると往復が倍になる。
       Promise.all(
         recentYearMonths(thisMonth, 6).map(async (item) => ({
           yearMonth: item,
-          rows: await listMonthlyByMember(context.organizationId, item, { memberId }),
+          allRows: await listMonthlyByMember(context.organizationId, item),
         })),
       ),
+      listSubmissionExceptionRange(context.organizationId, { from: range.from, to: range.to }),
     ])
 
   const displayName = member.displayName ?? member.invitedEmail
@@ -121,6 +129,62 @@ export default async function PerformanceMemberPage({
     clients.find((client) => client.id === id)?.name ?? '（不明）'
 
   const currentProductivity = productivity(currentRange.counts, currentRange.workedDays, mode)
+
+  // 月次履歴（本人ぶん）。表とグラフは同じこの配列から作る。
+  const history6 = history.map(({ yearMonth, allRows }) => {
+    const mine = allRows.filter((row) => row.memberId === memberId)
+    return {
+      yearMonth,
+      label: `${yearMonth.month}月`,
+      mine: sumTotals(mine),
+      all: sumTotals(allRows),
+      hasMine: mine.length > 0,
+      hasAll: allRows.length > 0,
+    }
+  })
+
+  // 実績が無い月は null。0 にすると「成果が 0 だった月」に見えてしまう。
+  const mineSeries = history6.map((row) => ({
+    label: row.label,
+    value: row.hasMine ? productivity(row.mine.counts, row.mine.workedDays, mode) : null,
+  }))
+  const allSeries = history6.map((row) => ({
+    label: row.label,
+    value: row.hasAll ? productivity(row.all.counts, row.all.workedDays, mode) : null,
+  }))
+
+  // カレンダー。提出義務の判定は提出状況の画面と同じ順序で行う。
+  const calendar = buildMonthCalendar({
+    year: selected.year,
+    month: selected.month,
+    today,
+    setting:
+      setting === undefined ? null : { isRequired: setting.isRequired, weekdays: setting.weekdays },
+    exceptions: new Map(
+      exceptions
+        .filter((item) => item.memberId === memberId)
+        .map((item) => [item.workDate, { memberId: item.memberId, isRequired: item.isRequired, note: item.note }]),
+    ),
+    days: days.map((day) => ({
+      workDate: day.workDate,
+      worked: day.worked,
+      dayId: day.id,
+      caseCount: caseCount(
+        day.entries.reduce(
+          (acc, entry) => ({
+            mnp: acc.mnp + entry.counts.mnp,
+            new: acc.new + entry.counts.new,
+            up: acc.up + entry.counts.up,
+            card: acc.card + entry.counts.card,
+            denki: acc.denki + entry.counts.denki,
+            hikari: acc.hikari + entry.counts.hikari,
+          }),
+          { mnp: 0, new: 0, up: 0, card: 0, denki: 0, hikari: 0 },
+        ),
+      ),
+      entryCount: day.entries.length,
+    })),
+  })
   const change = monthOverMonth(
     currentProductivity,
     productivity(previousRange.counts, previousRange.workedDays, mode),
@@ -225,9 +289,32 @@ export default async function PerformanceMemberPage({
         </div>
       </section>
 
+      {/* ── 月間カレンダー ───────────────────────────────── */}
+      <section className="panel">
+        <h2>
+          {selected.month} 月のカレンダー
+        </h2>
+        <p className="muted">
+          提出した日・休みの日・出していない日が一目で分かります。記録がある日は押すと詳細へ移動します。
+        </p>
+        <MonthCalendarTable
+          calendar={calendar}
+          caption={`${displayName} の ${selected.year} 年 ${selected.month} 月の提出状況`}
+        />
+      </section>
+
       {/* ── 月次履歴 ─────────────────────────────────────── */}
       <section className="panel">
         <h2>月次の推移（直近 6 か月）</h2>
+
+        <LineChart
+          series={[
+            { name: `${displayName} の生産性`, points: mineSeries },
+            { name: '全体の平均', points: allSeries, context: true },
+          ]}
+          valueLabel={`生産性（${PRODUCTIVITY_MODE_LABELS[mode]}）`}
+          format={(value) => value.toFixed(1)}
+        />
 
         <div className="table-scroll">
           <table>
@@ -245,8 +332,7 @@ export default async function PerformanceMemberPage({
               </tr>
             </thead>
             <tbody>
-              {history.map(({ yearMonth, rows }) => {
-                const totals = sumTotals(rows)
+              {history6.map(({ yearMonth, mine: totals }) => {
                 const isSelected = formatYearMonth(yearMonth) === formatYearMonth(selected)
 
                 return (
