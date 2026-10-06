@@ -15,6 +15,7 @@
  */
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 
 import { recordAudit } from '@/modules/audit/record'
 import { requireCapability, requireMember } from '@/modules/auth/context'
@@ -264,7 +265,10 @@ export async function deletePerformanceDayAction(
   revalidatePath(PERFORMANCE_PATH)
   revalidatePath(SUMMARY_PATH)
 
-  return success('実績を削除しました。同じ日をもう一度登録できます。')
+  // 詳細画面から消すと、その画面が指している実績はもう無い。
+  // ここで戻らずに再描画すると「404 This page could not be found.」が出て、
+  // 消せたのか失敗したのか分からなくなる。一覧へ送り、そこで結果を伝える。
+  redirect(`${PERFORMANCE_PATH}?deleted=1`)
 }
 
 // =============================================================================

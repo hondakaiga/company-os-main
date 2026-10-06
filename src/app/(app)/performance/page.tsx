@@ -44,12 +44,12 @@ function todayInJst(): string {
 export default async function PerformancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; mode?: string }>
+  searchParams: Promise<{ month?: string; mode?: string; deleted?: string }>
 }) {
   const context = await requireMember()
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
 
-  const { month, mode: modeParam } = await searchParams
+  const { month, mode: modeParam, deleted } = await searchParams
   const today = todayInJst()
   const mode = parseProductivityMode(modeParam)
   // 今月を既定にする。URL のクエリは誰でも書き換えられるので、
@@ -95,6 +95,13 @@ export default async function PerformancePage({
           </Link>
         )}
       </div>
+
+      {/* 詳細画面での削除はここへ戻ってくる（削除した画面はもう開けないため） */}
+      {deleted === '1' && (
+        <p className="notice success" role="status">
+          実績を削除しました。同じ日をもう一度登録できます。
+        </p>
+      )}
 
       {canCreate && !alreadySubmittedToday && (
         <p className="notice" role="status">

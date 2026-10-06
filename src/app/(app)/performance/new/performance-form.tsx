@@ -554,26 +554,24 @@ function DeleteForm({
         </p>
       )}
 
-      {state.status === 'success' ? (
-        <p>
-          <Link href="/performance">実績の一覧へ戻る</Link>
-        </p>
-      ) : (
-        <form action={formAction}>
-          <input type="hidden" name="day_id" value={dayId} />
-          <ConfirmSubmit
-            label="削除する"
-            confirmLabel="削除する"
-            pendingLabel="削除しています…"
-            confirmation={
-              onBehalf
-                ? `${memberName} のこの日の実績を削除します。\n集計からも外れます。同じ日をもう一度登録できます。`
-                : 'この日の実績を削除します。\n集計からも外れます。同じ日をもう一度登録できます。'
-            }
-            danger
-          />
-        </form>
-      )}
+      {/*
+        削除が成功したときは、Server Action 側が実績の一覧へ戻す。
+        消したあとの詳細画面は開けない（404 になる）ため、ここには残らない。
+      */}
+      <form action={formAction}>
+        <input type="hidden" name="day_id" value={dayId} />
+        <ConfirmSubmit
+          label="削除する"
+          confirmLabel="削除する"
+          pendingLabel="削除しています…"
+          confirmation={
+            onBehalf
+              ? `${memberName} のこの日の実績を削除します。\n集計からも外れます。同じ日をもう一度登録できます。`
+              : 'この日の実績を削除します。\n集計からも外れます。同じ日をもう一度登録できます。'
+          }
+          danger
+        />
+      </form>
     </section>
   )
 }
