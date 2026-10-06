@@ -56,22 +56,47 @@ export interface ClientChoice {
   name: string
 }
 
+/**
+ * 画面上の件数。
+ *
+ * 【なぜ数値ではなく文字列で持つか】
+ *   数値で持つと「空欄」を表せず、初期値として 0 を出すしかない。
+ *   すると入力のたびに、先に入っている 0 を消してから数字を打つことになる。
+ *   スマホで 6 項目 × 明細の数だけこれをやらせると、入力が苦痛になる。
+ *   空欄のまま出し、空欄は 0 として登録する。
+ *   サーバ側（actions.ts の readEntries）も空欄を 0 として読むので、
+ *   画面を素通りして送られてきた場合でも同じ結果になる。
+ */
+type CountInputs = Record<PerformanceItem, string>
+
 /** 画面上の 1 明細。id はキーのためだけに使う。 */
 interface EntryRow {
   key: number
   carrierId: string
   siteId: string
   clientId: string
-  counts: PerformanceCounts
+  counts: CountInputs
 }
 
-const EMPTY_COUNTS: PerformanceCounts = {
-  mnp: 0,
-  new: 0,
-  up: 0,
-  card: 0,
-  denki: 0,
-  hikari: 0,
+const EMPTY_COUNTS: CountInputs = {
+  mnp: '',
+  new: '',
+  up: '',
+  card: '',
+  denki: '',
+  hikari: '',
+}
+
+/**
+ * 保存済みの件数を画面の表示に直す。
+ * 0 は空欄で見せる（修正のときも 0 を消す手間が出ないようにするため）。
+ */
+function toCountInputs(counts: PerformanceCounts): CountInputs {
+  const result = { ...EMPTY_COUNTS }
+  for (const item of PERFORMANCE_ITEMS) {
+    if (counts[item] !== 0) result[item] = String(counts[item])
+  }
+  return result
 }
 
 /** 直近に使った組み合わせがあれば、それを初期値にする。 */
@@ -91,18 +116,7 @@ function newRow(key: number, recent: RecentCombination | null): EntryRow {
   }
 }
 
-export function PerformanceForm({
-  carriers,
-  sites,
-  clients,
-  defaultDate,
-  maxDate,
-  recent,
-  existing,
-  memberId,
-  memberName,
-  onBehalf,
-}: {
+export interface PerformanceFormProps {
   carriers: readonly CarrierChoice[]
   sites: readonly SiteChoice[]
   clients: readonly ClientChoice[]
@@ -123,6 +137,45 @@ export function PerformanceForm({
   memberName: string
   /** 管理者が他の人の代理で入力しているか。 */
   onBehalf: boolean
+}
+
+/**
+ * 入力欄をまとめて作り直すための外枠。
+ *
+ * 【なぜ key で作り直すか】
+ *   「別の日を登録する」で前の入力が残っていると、
+ *   前の日の件数をそのまま次の日に登録してしまう事故が起きる。
+ *   画面を読み直させる（location を書き換える）方法もあるが、
+ *   通信をやり直すぶん遅く、スマホでは体感に響く。
+ *   key を変えて作り直せば、入力も登録結果の表示も一度に初期化できる。
+ */
+export function PerformanceForm(props: PerformanceFormProps) {
+  const [attempt, setAttempt] = useState(0)
+
+  return (
+    <PerformanceFormBody
+      key={attempt}
+      {...props}
+      onStartAnother={() => setAttempt((value) => value + 1)}
+    />
+  )
+}
+
+function PerformanceFormBody({
+  carriers,
+  sites,
+  clients,
+  defaultDate,
+  maxDate,
+  recent,
+  existing,
+  memberId,
+  memberName,
+  onBehalf,
+  onStartAnother,
+}: PerformanceFormProps & {
+  /** 登録後に「別の日を登録する」を押したとき。 */
+  onStartAnother: () => void
 }) {
   const [state, formAction] = useActionState(savePerformanceDayAction, IDLE)
 
@@ -132,7 +185,13 @@ export function PerformanceForm({
 
   const [rows, setRows] = useState<EntryRow[]>(() => {
     if (existing !== undefined && existing.entries.length > 0) {
-      return existing.entries.map((entry, index) => ({ key: index, ...entry }))
+      return existing.entries.map((entry, index) => ({
+        key: index,
+        carrierId: entry.carrierId,
+        siteId: entry.siteId,
+        clientId: entry.clientId,
+        counts: toCountInputs(entry.counts),
+      }))
     }
     // 新規なら 1 行だけ開いておく（毎回「追加」を押させない）
     return [newRow(0, recent)]
@@ -144,7 +203,16 @@ export function PerformanceForm({
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   }
 
-  const updateCount = (key: number, item: PerformanceItem, value: number): void => {
+  /**
+   * 件数を打ち替える。
+   *
+   * 空欄をそのまま空欄として保つ（0 を書き戻さない）ことがこの関数の要点。
+   * 数字以外は捨て、先頭の 0 も落とす（「02」を残さない）。
+   */
+  const updateCount = (key: number, item: PerformanceItem, raw: string): void => {
+    const digits = raw.replace(/[^0-9]/g, '').slice(0, 3)
+    const value = digits === '' ? '' : String(Number(digits))
+
     setRows((current) =>
       current.map((row) =>
         row.key === key ? { ...row, counts: { ...row.counts, [item]: value } } : row,
@@ -176,6 +244,33 @@ export function PerformanceForm({
   const carrierOptions = carriers.map((carrier) => ({ value: carrier.id, label: carrier.name }))
 
   const isEditing = existing !== undefined
+
+  /**
+   * 登録が終わったら、入力欄ではなく結果を出す。
+   *
+   * 【なぜフォームを残さないか】
+   *   登録したのに入力した数字がそのまま画面に残っていると、
+   *   「登録できていないのでは」と見え、もう一度押したくなる。
+   *   （2 回目は 1 人 1 日 1 件の制約で弾かれるが、不安にさせる時点で失敗）
+   *   修正のときは、いまの内容を直す画面なのでフォームを残す。
+   */
+  if (!isEditing && state.status === 'success') {
+    return (
+      <section className="panel">
+        <p className="notice success" role="status">
+          {state.message}
+        </p>
+        <div className="button-row">
+          <Link href="/performance" className="button">
+            実績の一覧へ
+          </Link>
+          <button type="button" className="button secondary" onClick={onStartAnother}>
+            別の日を登録する
+          </button>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <>
@@ -360,14 +455,16 @@ export function PerformanceForm({
                                 inputMode="numeric"
                                 min={0}
                                 max={999}
+                                placeholder="0"
                                 value={row.counts[item]}
                                 onChange={(event) =>
-                                  updateCount(row.key, item, Number(event.target.value) || 0)
+                                  updateCount(row.key, item, event.target.value)
                                 }
                               />
                             </span>
                           ))}
                         </div>
+                        <p className="hint">空欄の項目は 0 件として登録します。</p>
                         {carrier !== undefined && items.length < PERFORMANCE_ITEMS.length && (
                           <p className="hint">
                             {carrier.name} で扱わない項目は表示していません。
