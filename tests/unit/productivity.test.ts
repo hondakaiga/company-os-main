@@ -141,14 +141,23 @@ describe('全体の生産性', () => {
 })
 
 describe('案件数', () => {
-  it('6 項目すべての合計（暫定の定義。確認後はこの関数だけを直す）', () => {
-    expect(caseCount(counts({ mnp: 1, new: 2, up: 3, card: 4, denki: 5, hikari: 6 }))).toBe(21)
+  it('MNP + 新規 + UP の合計（移植元の定義。2026-10-06 に先方へ照会して確定）', () => {
+    expect(caseCount(counts({ mnp: 1, new: 2, up: 3, card: 4, denki: 5, hikari: 6 }))).toBe(6)
   })
 
-  it('生産性の分子とは別の数字になる', () => {
+  it('クレカ・でんき・光は案件数に入らない', () => {
+    expect(caseCount(counts({ card: 9, denki: 9, hikari: 9 }))).toBe(0)
+  })
+
+  it('生産性の分子とは別の数字になる（案件数だけが UP を含む）', () => {
     const c = counts({ mnp: 1, new: 1, up: 10 })
     expect(numerator(c, 'all')).toBe(2)
     expect(caseCount(c)).toBe(12)
+  })
+
+  it('明細の行数ではない（件数の合計である）', () => {
+    // 1 明細で MNP 3 件なら、案件数は 1 ではなく 3
+    expect(caseCount(counts({ mnp: 3 }))).toBe(3)
   })
 })
 

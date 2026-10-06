@@ -20,8 +20,8 @@
  */
 
 import {
+  CASE_COUNT_ITEMS,
   MNP_PRODUCTIVITY_ITEMS,
-  PERFORMANCE_ITEMS,
   PRODUCTIVITY_ITEMS,
   type PerformanceCounts,
 } from './performance'
@@ -78,16 +78,19 @@ export function formatProductivity(value: number | null): string {
 }
 
 /**
- * 案件数。
+ * 案件数 = MNP + 新規 + UP。
  *
- * 【暫定の定義】
- *   6 項目すべての合計件数を「案件数」とする。
- *   移植元のダッシュボードがどの範囲を合計しているかは確認中のため、
- *   定義をこの関数 1 つに閉じ込めてある。
- *   確認結果が違っていた場合、直すのはここだけで画面と CSV の両方に反映される。
+ * 【確定した定義】
+ *   移植元の全体サマリーの「案件・イベント数」も、キャリア別タブの「合計件数」も
+ *   MNP + 新規 + UP である（2026-10-06 に先方へ照会して確定）。
+ *   クレカ・でんき・光は含まない。明細の行数でもない。
+ *
+ * 【生産性の分子と混ぜない】
+ *   生産性は MNP + 新規（UP を含まない）。案件数は UP を含む。
+ *   1 件しか違わないので取り違えやすく、範囲は定数で分けてある。
  */
 export function caseCount(counts: PerformanceCounts): number {
-  return PERFORMANCE_ITEMS.reduce((sum, item) => sum + counts[item], 0)
+  return CASE_COUNT_ITEMS.reduce((sum, item) => sum + counts[item], 0)
 }
 
 /**

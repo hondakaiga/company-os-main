@@ -332,7 +332,7 @@ export default async function PerformanceSummaryPage({
           <div className="stat">
             <div className="stat-label">案件数</div>
             <div className="stat-value">{caseCount(totals.counts)}</div>
-            <div className="stat-hint">6 項目の合計</div>
+            <div className="stat-hint">MNP + 新規 + UP</div>
           </div>
 
           {PERFORMANCE_ITEMS.map((item) => (

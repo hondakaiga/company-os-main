@@ -39,6 +39,17 @@ export const PRODUCTIVITY_ITEMS: readonly PerformanceItem[] = ['mnp', 'new']
 /** 生産性（MNP のみ）の分子に入る項目。 */
 export const MNP_PRODUCTIVITY_ITEMS: readonly PerformanceItem[] = ['mnp']
 
+/**
+ * 「案件数」に入る項目。
+ *
+ * 【生産性の分子とは別物】
+ *   生産性は MNP + 新規、案件数は MNP + 新規 + UP。
+ *   同じ画面に並ぶのに範囲が違うため、定数を分けて取り違えを防ぐ。
+ *   クレカ・でんき・光は件数としては集計するが、案件数には入れない
+ *   （移植元の全体サマリー・キャリア別タブの定義に合わせた。2026-10-06 に先方へ照会して確定）。
+ */
+export const CASE_COUNT_ITEMS: readonly PerformanceItem[] = ['mnp', 'new', 'up']
+
 export function itemLabel(item: PerformanceItem): string {
   return PERFORMANCE_ITEM_LABELS[item]
 }
