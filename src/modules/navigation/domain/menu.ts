@@ -98,6 +98,7 @@ const SECTIONS: SectionDefinition[] = [
       { href: '/performance', label: '自分の実績' },
       // 全体サマリーと提出状況。組織全体を見られる人だけ
       { href: '/performance/summary', label: '全体', viewAllOnly: true },
+      { href: '/performance/carriers', label: 'キャリア別', viewAllOnly: true },
       // 誰がどの曜日に提出するかを管理者が決める画面
       { href: '/performance/submission-settings', label: '提出設定', capability: 'performance.manage' },
     ],

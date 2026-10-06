@@ -391,6 +391,103 @@ export interface MonthlyByMember extends MonthlyTotals {
   memberId: string
 }
 
+/** キャリア × 現場 × クライアントの月次集計の 1 行。 */
+export interface MonthlyBreakdown {
+  year: number
+  month: number
+  carrierId: string
+  siteId: string
+  clientId: string
+  counts: PerformanceCounts
+  entryCount: number
+  /**
+   * その組み合わせで稼働した「人 × 日」の数。
+   *
+   * キャリアをまたいで足すと重複する（1 日に 2 キャリアで稼働した人が 2 回数えられる）。
+   * 合計の分母には使わないこと。
+   */
+  memberDays: number
+}
+
+const breakdownRowSchema = z.object({
+  year: z.number().nullable(),
+  month: z.number().nullable(),
+  carrier_id: z.string().nullable(),
+  site_id: z.string().nullable(),
+  client_id: z.string().nullable(),
+  mnp_total: z.number().nullable(),
+  new_total: z.number().nullable(),
+  up_total: z.number().nullable(),
+  card_total: z.number().nullable(),
+  denki_total: z.number().nullable(),
+  hikari_total: z.number().nullable(),
+  entry_count: z.number().nullable(),
+  member_days: z.number().nullable(),
+})
+
+/**
+ * キャリア・クライアント・現場ごとの月次集計。
+ *
+ * 【1 本のビューを足し上げて使う】
+ *   粒度が「月 × キャリア × 現場 × クライアント」なので、
+ *   キャリア別・クライアント別・現場別のどれもこの結果から作れる。
+ *   画面ごとに問い合わせを分けると、同じ数字の定義が散らばる。
+ *
+ * @param months 取りたい年月（複数指定で推移が作れる）
+ */
+export async function listMonthlyBreakdown(
+  organizationId: string,
+  months: ReadonlyArray<{ year: number; month: number }>,
+): Promise<MonthlyBreakdown[]> {
+  if (months.length === 0) return []
+
+  const supabase = await createClient()
+
+  // 年をまたぐ指定もありうるため、(year, month) の組をそのまま or 条件にする
+  const filter = months
+    .map((item) => `and(year.eq.${item.year},month.eq.${item.month})`)
+    .join(',')
+
+  const { data, error } = await supabase
+    .from('v_performance_monthly_breakdown')
+    .select(
+      'year, month, carrier_id, site_id, client_id, mnp_total, new_total, up_total, card_total, denki_total, hikari_total, entry_count, member_days',
+    )
+    .eq('organization_id', organizationId)
+    .or(filter)
+
+  if (error) throw new Error(`キャリア別集計の取得に失敗しました: ${error.message}`)
+
+  return z
+    .array(breakdownRowSchema)
+    .parse(data ?? [])
+    .flatMap((row) => {
+      // ビューの列はすべて null になりうる型で生成されるため、ここで落とす
+      if (row.carrier_id === null || row.site_id === null || row.client_id === null) return []
+      if (row.year === null || row.month === null) return []
+
+      return [
+        {
+          year: row.year,
+          month: row.month,
+          carrierId: row.carrier_id,
+          siteId: row.site_id,
+          clientId: row.client_id,
+          counts: {
+            mnp: row.mnp_total ?? 0,
+            new: row.new_total ?? 0,
+            up: row.up_total ?? 0,
+            card: row.card_total ?? 0,
+            denki: row.denki_total ?? 0,
+            hikari: row.hikari_total ?? 0,
+          },
+          entryCount: row.entry_count ?? 0,
+          memberDays: row.member_days ?? 0,
+        },
+      ]
+    })
+}
+
 const MONTHLY_SELECT =
   'member_id, year, month, worked_days, submitted_days, mnp_total, new_total, up_total, card_total, denki_total, hikari_total, entry_count'
 

@@ -1570,6 +1570,25 @@ export interface Database {
         }
         Relationships: []
       }
+      v_performance_monthly_breakdown: {
+        Row: {
+          organization_id: string | null
+          year: number | null
+          month: number | null
+          carrier_id: string | null
+          site_id: string | null
+          client_id: string | null
+          mnp_total: number | null
+          new_total: number | null
+          up_total: number | null
+          card_total: number | null
+          denki_total: number | null
+          hikari_total: number | null
+          entry_count: number | null
+          member_days: number | null
+        }
+        Relationships: []
+      }
       v_performance_monthly_by_member: {
         Row: {
           organization_id: string | null

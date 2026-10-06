@@ -957,6 +957,95 @@ $$;
 
 
 -- =============================================================================
+-- 12-3. キャリア × 現場 × クライアントの月次集計ビュー（020）
+--
+--   キャリア別の画面の数字はここから出る。束ね方を間違えると、
+--   別のキャリアの件数が混ざったまま誰も気づけない。
+--
+--   いちばん効くのは「社員別の集計と合計が一致すること」の確認。
+--   同じ明細を別の軸で束ねているだけなので、合計がずれたら必ずどちらかが壊れている。
+-- =============================================================================
+
+do $$
+declare
+  org_a uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+begin
+  perform set_config('role', 'postgres', true);
+
+  -- 社員別の集計と、キャリア別の集計の合計が一致する
+  perform pg_temp.assert(
+    (select coalesce(sum(mnp_total), 0) from public.v_performance_monthly_by_member
+      where organization_id = org_a)
+    =
+    (select coalesce(sum(mnp_total), 0) from public.v_performance_monthly_breakdown
+      where organization_id = org_a),
+    'MNP の合計が社員別の集計と一致する（取りこぼしも二重計上もない）');
+
+  perform pg_temp.assert(
+    (select coalesce(sum(new_total + up_total + card_total + denki_total + hikari_total), 0)
+       from public.v_performance_monthly_by_member where organization_id = org_a)
+    =
+    (select coalesce(sum(new_total + up_total + card_total + denki_total + hikari_total), 0)
+       from public.v_performance_monthly_breakdown where organization_id = org_a),
+    'MNP 以外の項目の合計も社員別の集計と一致する');
+
+  perform pg_temp.assert(
+    (select coalesce(sum(entry_count), 0) from public.v_performance_monthly_by_member
+      where organization_id = org_a)
+    =
+    (select coalesce(sum(entry_count), 0) from public.v_performance_monthly_breakdown
+      where organization_id = org_a),
+    '明細の件数も一致する');
+
+  -- 現場が違えば別の行になる（同じキャリアでも束ねない）
+  perform pg_temp.assert(
+    (select count(*) from public.v_performance_monthly_breakdown
+      where organization_id = org_a
+        and carrier_id = 'a4000000-0000-4000-8000-000000000002') >= 2,
+    '同じキャリアでも現場が違えば別の行として集計される');
+
+  perform pg_temp.assert(
+    (select count(distinct site_id) from public.v_performance_monthly_breakdown
+      where organization_id = org_a
+        and carrier_id = 'a4000000-0000-4000-8000-000000000002') >= 2,
+    '現場が別々に残る（内訳が失われない）');
+
+  -- 「稼働なし」の日は 1 行も作らない（明細が無いため）
+  perform pg_temp.assert(
+    not exists (
+      select 1 from public.v_performance_monthly_breakdown b
+      where b.organization_id = org_a
+        and b.entry_count = 0
+    ),
+    '明細が 0 件の行は作らない（稼働なしの日は入らない）');
+
+  -- 人日は「人 × 日」。1 行あたり少なくとも 1
+  perform pg_temp.assert(
+    (select bool_and(member_days >= 1) from public.v_performance_monthly_breakdown
+      where organization_id = org_a),
+    '人日は 1 以上（稼働した日しか入らない）');
+
+  -- 組織をまたがない
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112'); -- A社 admin
+  perform pg_temp.assert(
+    not exists (
+      select 1 from public.v_performance_monthly_breakdown
+       where organization_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    ),
+    'A社の管理者に B社のキャリア別集計は見えない');
+
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111199');
+  perform pg_temp.assert(
+    (select count(*) from public.v_performance_monthly_breakdown) = 0,
+    'どこにも所属しない人にキャリア別集計は見えない');
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+
+-- =============================================================================
 -- 13. 既存の organization_members の権限境界が変わっていないこと
 --   提出設定を別テーブルにした理由そのものの確認。
 -- =============================================================================
