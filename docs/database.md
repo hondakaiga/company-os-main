@@ -91,6 +91,7 @@ erDiagram
     received_invoices }o--|| files : stores
 
     organization_members ||--o| performance_submission_settings : "submits on"
+    organization_members ||--o{ performance_submission_exceptions : "excused on"
     organization_members ||--o{ performance_days : works
     performance_days ||--o{ performance_entries : contains
     performance_carriers ||--o{ performance_sites : "operates at"
@@ -106,6 +107,12 @@ erDiagram
 クライアントは既存の `partners` を使います。実績専用のマスタを作らないのは、
 将来「実績 → 請求 → 入金 → 未入金」を突き合わせるときに、
 請求先と実績のクライアントが別管理だと照合できないためです。
+
+提出義務は 2 段構えです。`performance_submission_settings` が「人 × 曜日」を決め、
+`performance_submission_exceptions` が「人 × 日」で上書きします。
+曜日だけではシフトが不定の人を扱えず、その人たちは休みの日がすべて「未提出」として並び、
+提出状況の画面が使われなくなるためです。例外は曜日より強く、事前にも事後にも置けます。
+どちらも実績そのものには影響しません（対象外にしても登録済みの実績は集計に残ります）。
 
 ---
 

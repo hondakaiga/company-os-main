@@ -85,6 +85,9 @@ export const AUDIT_ACTIONS = [
   // 「この人は提出対象外」という判断の記録。
   // 後から「なぜ未提出に出ていなかったのか」を追えるようにする。
   'performance_submission.changed',
+  // 「この人のこの日だけ対象外にした」という判断の記録。
+  // 事後に外せる以上、誰がいつ外したのかは必ず残す必要がある。
+  'performance_submission.exception_changed',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

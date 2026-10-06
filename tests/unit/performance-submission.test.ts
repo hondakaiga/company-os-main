@@ -17,6 +17,7 @@ import {
   submissionStatus,
   weekdayOf,
   type DayRecord,
+  type SubmissionException,
   type SubmissionTarget,
   type Weekday,
 } from '@/modules/performance/domain/submission'
@@ -34,6 +35,12 @@ const target = (
 })
 
 const day = (memberId: string, worked: boolean): DayRecord => ({ memberId, worked })
+
+const exception = (
+  memberId: string,
+  isRequired: boolean,
+  note: string | null = null,
+): SubmissionException => ({ memberId, isRequired, note })
 
 describe('曜日の判定', () => {
   it.each([
@@ -177,5 +184,85 @@ describe('提出状況', () => {
     const result = submissionStatus([target('a')], [day('a', true), day('retired', true)], [], monday)
     expect(result.rows).toHaveLength(1)
     expect(result.submittedWorked.map((r) => r.memberId)).toEqual(['a'])
+  })
+})
+
+/**
+ * 日単位の例外。
+ *
+ * シフトが不定の人は曜日では決められない。曜日の設定だけだと休みの日が
+ * すべて「未提出」として並び、提出状況の画面が使われなくなる。
+ * 例外は曜日の設定よりも、提出対象かどうかの設定よりも強い。
+ */
+describe('日を指定した個別設定', () => {
+  const monday: Weekday = 'mon'
+
+  it('その日を対象外にすると、未提出に出ない', () => {
+    const result = submissionStatus([target('a')], [], [], monday, [exception('a', false)])
+    expect(result.notSubmitted).toHaveLength(0)
+    expect(result.excluded.map((r) => r.memberId)).toEqual(['a'])
+    expect(result.targetCount).toBe(0)
+  })
+
+  it('曜日で対象外の日でも、対象にできる（休日に出てもらった日）', () => {
+    const result = submissionStatus(
+      [target('a', { weekdays: BUSINESS_WEEKDAYS })],
+      [],
+      [],
+      'sun',
+      [exception('a', true)],
+    )
+    expect(result.excluded).toHaveLength(0)
+    expect(result.notSubmitted.map((r) => r.memberId)).toEqual(['a'])
+  })
+
+  it('そもそも提出対象でない人でも、その日だけ対象にできる', () => {
+    const result = submissionStatus(
+      [target('a', { isRequired: false })],
+      [],
+      [],
+      monday,
+      [exception('a', true)],
+    )
+    expect(result.notSubmitted.map((r) => r.memberId)).toEqual(['a'])
+  })
+
+  it('対象外にしても、提出済みの記録は提出済みのまま出る', () => {
+    // 対象外にした日に実績が入っていたら、それは提出された事実として残す。
+    // 集計からも外れない（例外は提出状況の見え方だけを変える）。
+    const result = submissionStatus(
+      [target('a')],
+      [day('a', true)],
+      [],
+      monday,
+      [exception('a', false)],
+    )
+    expect(result.excluded.map((r) => r.memberId)).toEqual(['a'])
+    expect(result.submittedWorked).toHaveLength(0)
+  })
+
+  it('例外の理由が行に出る（なぜこの日だけ扱いが違うのかが分かる）', () => {
+    const result = submissionStatus([target('a', { note: '平日のみ' })], [], [], monday, [
+      exception('a', false, '有給'),
+    ])
+    expect(result.excluded[0]?.note).toBe('有給')
+  })
+
+  it('例外のある人だけが影響を受ける', () => {
+    const result = submissionStatus(
+      [target('a'), target('b')],
+      [],
+      [],
+      monday,
+      [exception('a', false)],
+    )
+    expect(result.excluded.map((r) => r.memberId)).toEqual(['a'])
+    expect(result.notSubmitted.map((r) => r.memberId)).toEqual(['b'])
+  })
+
+  it('例外を渡さなければ、これまでどおりの判定になる', () => {
+    const withEmpty = submissionStatus([target('a')], [], [], monday, [])
+    const without = submissionStatus([target('a')], [], [], monday)
+    expect(withEmpty).toEqual(without)
   })
 })

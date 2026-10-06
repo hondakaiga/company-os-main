@@ -10,8 +10,15 @@
  *   未提出          … 提出対象だが、その日の記録が無い
  *   稼働ありで提出  … 記録があり worked = true
  *   稼働なしで提出  … 記録があり worked = false（正式な提出として扱う）
- *   対象外          … 提出設定が「対象外」、またはその曜日が対象でない
+ *   対象外          … 提出設定が「対象外」、その曜日が対象でない、
+ *                     またはその日を管理者が対象から外した
  *   加えて「未設定」… 提出設定そのものが無いメンバー
+ *
+ * 【曜日で決まらない人がいる】
+ *   出勤曜日が固定の人は曜日の設定で足りるが、シフトが不定の人は足りない。
+ *   そこで「人 × 日」の例外を上書きとして受け取る（SubmissionException）。
+ *   例外は提出設定のあるメンバーにだけ効く。設定そのものが無い人は
+ *   「未設定」のままで、先に提出設定を決めてもらう。
  *
  * 【「未設定」を別枠で出す理由】
  *   設定が無いメンバーを提出対象にすると、経理担当や閲覧専用の人まで
@@ -95,6 +102,25 @@ export interface DayRecord {
   worked: boolean
 }
 
+/**
+ * 日単位の例外（管理者が「この人のこの日」を直接決めたもの）。
+ *
+ * 【曜日の設定より強い】
+ *   シフトが不定の人は曜日では決められない。
+ *   その日ごとに管理者が判断できるようにするための上書きで、
+ *   事前（これから休む日）にも事後（休みだった日）にも使う。
+ *
+ * 【実績そのものは変えない】
+ *   対象外にしても登録済みの実績は消えないし、集計からも外れない。
+ *   変わるのは提出状況の見え方だけである。
+ */
+export interface SubmissionException {
+  memberId: string
+  /** true = この日は対象にする、false = この日は対象から外す。 */
+  isRequired: boolean
+  note: string | null
+}
+
 export type SubmissionState =
   | 'not_submitted'
   | 'submitted_worked'
@@ -142,30 +168,56 @@ export interface SubmissionSummary {
 /**
  * その日の提出状況をまとめる。
  *
- * @param targets 提出設定のある有効なメンバー
- * @param days    対象日の稼働日の記録
- * @param unset   提出設定が無い有効なメンバー
- * @param weekday 対象日の曜日（呼び出し側が weekdayOf で求めて渡す）
+ * @param targets    提出設定のある有効なメンバー
+ * @param days       対象日の稼働日の記録
+ * @param unset      提出設定が無い有効なメンバー
+ * @param weekday    対象日の曜日（呼び出し側が weekdayOf で求めて渡す）
+ * @param exceptions 対象日について管理者が直接決めた分（省略可）
+ *
+ * 【判定の優先順位】
+ *   ① その日の例外（管理者が直接決めた）
+ *   ② 提出設定の is_required（そもそも対象かどうか）
+ *   ③ 曜日
+ *   例外は ② も ③ も飛び越える。「対象外の人だが、この日は出てもらった」
+ *   という後からの修正をできるようにするためである。
  */
 export function submissionStatus(
   targets: readonly SubmissionTarget[],
   days: readonly DayRecord[],
   unset: readonly UnsetMember[],
   weekday: Weekday,
+  exceptions: readonly SubmissionException[] = [],
 ): SubmissionSummary {
   const byMember = new Map(days.map((day) => [day.memberId, day]))
+  const exceptionByMember = new Map(
+    exceptions.map((exception) => [exception.memberId, exception]),
+  )
 
   const rows: SubmissionRow[] = targets.map((target) => {
-    const base = { memberId: target.memberId, displayName: target.displayName, note: target.note }
+    const exception = exceptionByMember.get(target.memberId)
+    const base = {
+      memberId: target.memberId,
+      displayName: target.displayName,
+      // 例外のメモがあれば、そちらを出す（なぜその日だけ扱いが違うのかが分かる）
+      note: exception?.note ?? target.note,
+    }
 
-    // 対象外 ① 設定で対象から外されている
-    if (!target.isRequired) {
+    // 対象外 ⓪ この日は管理者が対象から外した（曜日の設定より強い）
+    if (exception !== undefined && !exception.isRequired) {
       return { ...base, state: 'excluded' as const }
     }
 
-    // 対象外 ② その曜日は提出しない人（平日のみ など）
-    if (!target.weekdays.includes(weekday)) {
-      return { ...base, state: 'excluded' as const }
+    // 以下の判定は、例外で「この日は対象」と決められていればすべて飛ばす
+    if (exception === undefined) {
+      // 対象外 ① 設定で対象から外されている
+      if (!target.isRequired) {
+        return { ...base, state: 'excluded' as const }
+      }
+
+      // 対象外 ② その曜日は提出しない人（平日のみ など）
+      if (!target.weekdays.includes(weekday)) {
+        return { ...base, state: 'excluded' as const }
+      }
     }
 
     const record = byMember.get(target.memberId)

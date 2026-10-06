@@ -19,6 +19,7 @@ import { createClient } from '@/lib/supabase/server'
 
 import {
   normaliseWeekdays,
+  type SubmissionException,
   type SubmissionTarget,
   type UnsetMember,
   type Weekday,
@@ -563,6 +564,69 @@ export async function listSubmissionTargets(
   return { targets, unset }
 }
 
+const exceptionRowSchema = z.object({
+  member_id: z.string(),
+  work_date: z.string(),
+  is_required: z.boolean(),
+  note: z.string().nullable(),
+})
+
+/** その日の例外（管理者が「この人のこの日」を直接決めた分）。 */
+export async function listSubmissionExceptions(
+  organizationId: string,
+  workDate: string,
+): Promise<SubmissionException[]> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('performance_submission_exceptions')
+    .select('member_id, work_date, is_required, note')
+    .eq('organization_id', organizationId)
+    .eq('work_date', workDate)
+    .is('deleted_at', null)
+
+  if (error) throw new Error(`提出の例外の取得に失敗しました: ${error.message}`)
+
+  return z.array(exceptionRowSchema).parse(data ?? []).map((row) => ({
+    memberId: row.member_id,
+    isRequired: row.is_required,
+    note: row.note,
+  }))
+}
+
+export interface DatedSubmissionException extends SubmissionException {
+  workDate: string
+}
+
+/**
+ * 期間内の例外を日付つきで返す（提出設定の画面の一覧に使う）。
+ * 新しい日付が上に来る。
+ */
+export async function listSubmissionExceptionRange(
+  organizationId: string,
+  range: { from: string; to: string },
+): Promise<DatedSubmissionException[]> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('performance_submission_exceptions')
+    .select('member_id, work_date, is_required, note')
+    .eq('organization_id', organizationId)
+    .gte('work_date', range.from)
+    .lte('work_date', range.to)
+    .is('deleted_at', null)
+    .order('work_date', { ascending: false })
+
+  if (error) throw new Error(`提出の例外の取得に失敗しました: ${error.message}`)
+
+  return z.array(exceptionRowSchema).parse(data ?? []).map((row) => ({
+    memberId: row.member_id,
+    workDate: row.work_date,
+    isRequired: row.is_required,
+    note: row.note,
+  }))
+}
+
 // =============================================================================
 // 書き込み（DB 関数経由）
 // =============================================================================
@@ -629,6 +693,34 @@ export async function setSubmissionSetting(input: {
 
   const parsed = rpcResultSchema.safeParse(data)
   if (!parsed.success) throw new Error('提出設定の保存の結果を解釈できませんでした')
+  return parsed.data
+}
+
+/**
+ * 提出対象を日単位で上書きする。
+ * clear = true なら例外を取り消し、曜日の設定に戻す。
+ */
+export async function setSubmissionException(input: {
+  memberId: string
+  workDate: string
+  isRequired: boolean
+  note: string | null
+  clear?: boolean
+}): Promise<PerformanceRpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('set_submission_exception', {
+    target_member_id: input.memberId,
+    target_work_date: input.workDate,
+    target_is_required: input.isRequired,
+    target_note: input.note,
+    target_clear: input.clear ?? false,
+  })
+
+  if (error) throw new Error(`提出の例外の保存に失敗しました: ${error.message}`)
+
+  const parsed = rpcResultSchema.safeParse(data)
+  if (!parsed.success) throw new Error('提出の例外の保存の結果を解釈できませんでした')
   return parsed.data
 }
 

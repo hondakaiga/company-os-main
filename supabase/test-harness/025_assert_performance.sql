@@ -842,6 +842,121 @@ $$;
 
 
 -- =============================================================================
+-- 12-2. 提出対象の日単位の上書き（019）
+--
+--   曜日では決められないシフト不定の人のための例外。
+--   admin 以上しか触れないこと、曜日より強いこと、取り消せることを固定する。
+-- =============================================================================
+
+do $$
+declare
+  r       jsonb;
+  blocked boolean := false;
+begin
+  perform set_config('role', 'authenticated', true);
+
+  -- member は触れない
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113'); -- A社 member
+  r := public.set_submission_exception(
+    'a0000000-0000-4000-8000-000000000003', '2026-10-06', false, '有給', false);
+  perform pg_temp.assert(r ->> 'reason' = 'insufficient_role',
+    'member は提出の例外を作れない');
+
+  -- admin は作れる
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112'); -- A社 admin
+  r := public.set_submission_exception(
+    'a0000000-0000-4000-8000-000000000003', '2026-10-06', false, '有給', false);
+  perform pg_temp.assert((r ->> 'ok')::boolean, 'admin は提出の例外を作れる');
+
+  perform pg_temp.assert(
+    (select count(*) from public.performance_submission_exceptions
+      where member_id = 'a0000000-0000-4000-8000-000000000003'
+        and work_date = '2026-10-06' and deleted_at is null) = 1,
+    '例外が 1 行だけ作られる');
+
+  perform pg_temp.assert(
+    (select is_required from public.performance_submission_exceptions
+      where member_id = 'a0000000-0000-4000-8000-000000000003'
+        and work_date = '2026-10-06' and deleted_at is null) = false,
+    '対象外として保存される');
+
+  -- 同じ日をもう一度決め直しても 2 行にならない
+  r := public.set_submission_exception(
+    'a0000000-0000-4000-8000-000000000003', '2026-10-06', true, 'やはり出勤', false);
+  perform pg_temp.assert((r ->> 'ok')::boolean, '同じ日の例外を決め直せる');
+  perform pg_temp.assert(
+    (select count(*) from public.performance_submission_exceptions
+      where member_id = 'a0000000-0000-4000-8000-000000000003'
+        and work_date = '2026-10-06' and deleted_at is null) = 1,
+    '決め直しても例外は 1 行のまま');
+  perform pg_temp.assert(
+    (select is_required from public.performance_submission_exceptions
+      where member_id = 'a0000000-0000-4000-8000-000000000003'
+        and work_date = '2026-10-06' and deleted_at is null) = true,
+    '決め直した内容で上書きされる');
+
+  -- 取り消すと曜日の設定に戻る（行は論理削除）
+  r := public.set_submission_exception(
+    'a0000000-0000-4000-8000-000000000003', '2026-10-06', null, null, true);
+  perform pg_temp.assert((r ->> 'ok')::boolean, '例外を取り消せる');
+  perform pg_temp.assert(
+    (select count(*) from public.performance_submission_exceptions
+      where member_id = 'a0000000-0000-4000-8000-000000000003'
+        and work_date = '2026-10-06' and deleted_at is null) = 0,
+    '取り消した例外は残らない');
+
+  -- 取り消し済みの日をもう一度決めても 2 行にならない
+  r := public.set_submission_exception(
+    'a0000000-0000-4000-8000-000000000003', '2026-10-06', false, '再度の休み', false);
+  perform pg_temp.assert((r ->> 'ok')::boolean, '取り消した日をもう一度決められる');
+  perform pg_temp.assert(
+    (select count(*) from public.performance_submission_exceptions
+      where member_id = 'a0000000-0000-4000-8000-000000000003'
+        and work_date = '2026-10-06') = 1,
+    '取り消しのあとに作り直しても行は増えない');
+
+  -- 無い例外は取り消せない
+  r := public.set_submission_exception(
+    'a0000000-0000-4000-8000-000000000003', '2026-09-01', null, null, true);
+  perform pg_temp.assert(r ->> 'reason' = 'exception_not_found',
+    '存在しない例外は取り消せない');
+
+  -- 日付は必須
+  r := public.set_submission_exception(
+    'a0000000-0000-4000-8000-000000000003', null, false, null, false);
+  perform pg_temp.assert(r ->> 'reason' = 'date_required', '日付が無ければ保存できない');
+
+  -- 他組織には及ばない
+  r := public.set_submission_exception(
+    'b0000000-0000-4000-8000-000000000002', '2026-10-06', false, null, false);
+  perform pg_temp.assert(r ->> 'reason' = 'not_a_member',
+    'A社の管理者は B社のメンバーの例外を作れない');
+
+  -- 本人は自分の例外を見られる（提出しなくてよい日を知る必要がある）
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
+  perform pg_temp.assert(
+    exists (select 1 from public.performance_submission_exceptions
+             where member_id = 'a0000000-0000-4000-8000-000000000003'),
+    '本人は自分の例外を確認できる');
+
+  -- member は直接 insert もできない（RLS）
+  begin
+    insert into public.performance_submission_exceptions
+      (organization_id, member_id, work_date, is_required)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            'a0000000-0000-4000-8000-000000000003', '2026-10-07', false);
+    blocked := false;
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(blocked, 'member は例外を直接 insert できない');
+
+  perform set_config('role', 'postgres', true);
+end
+$$;
+
+
+-- =============================================================================
 -- 13. 既存の organization_members の権限境界が変わっていないこと
 --   提出設定を別テーブルにした理由そのものの確認。
 -- =============================================================================

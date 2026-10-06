@@ -183,6 +183,10 @@ export function performanceReasonMessage(reason: string): string {
       return 'そのキャリアでは扱わない項目に件数が入っています。'
     case 'weekdays_required':
       return '提出対象にする場合は、曜日を 1 つ以上選んでください。対象から外す場合は「提出対象」のチェックを外してください。'
+    case 'is_required_required':
+      return 'この日を「対象」にするか「対象外」にするかを選んでください。'
+    case 'exception_not_found':
+      return 'この日の個別設定は見つかりません。すでに取り消された可能性があります。'
     default:
       return '登録できませんでした。入力をご確認ください。'
   }

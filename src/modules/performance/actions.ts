@@ -41,6 +41,7 @@ import {
   listCarriers,
   listSites,
   savePerformanceDay,
+  setSubmissionException,
   setSubmissionSetting,
   updateCarrier,
   updateSite,
@@ -319,6 +320,73 @@ export async function saveSubmissionSettingAction(
   revalidatePath(SUMMARY_PATH)
 
   return success(isRequired ? '提出対象として保存しました。' : '提出対象から外しました。')
+}
+
+/**
+ * 提出対象を日単位で決める（管理者のみ）。
+ *
+ * 【なぜ曜日の設定だけでは足りないか】
+ *   シフトが不定の人は曜日で決められない。
+ *   その人たちは休みの日がすべて「未提出」として並び、
+ *   提出状況の画面が赤いだけの画面になって使われなくなる。
+ *
+ * 【事前も事後も同じ入口】
+ *   これから休む日を先に外すのも、休みだった日をあとから外すのも、
+ *   同じ操作にする。日付の制限を付けないのはそのためである
+ *   （未来日を外せないと「事前」ができない）。
+ *
+ * 【実績そのものには触らない】
+ *   対象外にしても登録済みの実績は消えないし、集計からも外れない。
+ *   変わるのは提出状況の見え方だけである。
+ */
+export async function saveSubmissionExceptionAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'performance.manage')
+
+  const memberId = requiredText(formData, 'member_id')
+  if (memberId === '') return failure('対象のメンバーが指定されていません。')
+
+  const workDate = text(formData, 'work_date')
+  if (workDate === null || !/^\d{4}-\d{2}-\d{2}$/.test(workDate)) {
+    return failure('日付を入力してください。', { work_date: '日付を入力してください。' })
+  }
+
+  // 'required' / 'excluded' / 'clear' の 3 択。
+  // 「対象外にする」と「個別設定を取り消す」は結果が違うため分けている。
+  const decision = text(formData, 'decision')
+  if (decision !== 'required' && decision !== 'excluded' && decision !== 'clear') {
+    return failure('この日の扱いを選んでください。')
+  }
+
+  const result = await setSubmissionException({
+    memberId,
+    workDate,
+    isRequired: decision === 'required',
+    note: text(formData, 'note'),
+    clear: decision === 'clear',
+  })
+
+  if (!result.ok) return failure(rpcMessage(result))
+
+  await recordAudit(context, {
+    action: 'performance_submission.exception_changed',
+    targetType: 'performance_submission_exception',
+    targetId: typeof result['exception_id'] === 'string' ? result['exception_id'] : null,
+    after: { member_id: memberId, work_date: workDate, decision },
+  })
+
+  revalidatePath(SUBMISSION_PATH)
+  revalidatePath(SUMMARY_PATH)
+
+  if (decision === 'clear') return success(`${workDate} の個別設定を取り消しました。`)
+  return success(
+    decision === 'required'
+      ? `${workDate} を提出対象にしました。`
+      : `${workDate} を提出対象から外しました。`,
+  )
 }
 
 /**

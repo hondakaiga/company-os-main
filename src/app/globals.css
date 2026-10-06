@@ -349,6 +349,11 @@ td .badge { margin-right: 4px; }
 .row-actions form { gap: 6px; min-width: 180px; }
 .row-actions .button { padding: 6px 12px; font-size: 0.85rem; min-width: 0; }
 
+/* 氏名と操作ボタンを 1 行ずつ並べる（未提出の一覧など）。記号は出さない */
+.plain-list { list-style: none; margin: 0; padding: 0; }
+.plain-list > li { padding: 6px 0; align-items: center; }
+.plain-list > li + li { border-top: 1px solid var(--border); }
+
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.85em;

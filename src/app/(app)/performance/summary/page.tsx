@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
-import { canViewAll } from '@/modules/auth/domain/roles'
+import { can, canViewAll } from '@/modules/auth/domain/roles'
 import { formatDate } from '@/modules/invoices/domain/invoice'
 import { listMembers } from '@/modules/members/repository'
 import {
@@ -34,6 +34,7 @@ import {
 import {
   listDayRecords,
   listMonthlyByMember,
+  listSubmissionExceptions,
   listSubmissionTargets,
   sumRange,
 } from '@/modules/performance/repository'
@@ -44,6 +45,8 @@ import {
   recentYearMonths,
   yearMonthOfDate,
 } from '@/modules/shared/domain/month'
+
+import { DayDecisionButton } from './day-decision'
 
 export const metadata = { title: '実績の全体 | Company OS' }
 
@@ -109,6 +112,14 @@ export default async function PerformanceSummaryPage({
   const activeMembers = members.filter((member) => member.isActive)
   const { targets, unset } = await listSubmissionTargets(context.organizationId, activeMembers)
 
+  // 日単位の例外は曜日の設定より強い。提出状況の判定に必ず渡す。
+  const [todayExceptions, yesterdayExceptions] = await Promise.all([
+    listSubmissionExceptions(context.organizationId, today),
+    listSubmissionExceptions(context.organizationId, yesterday),
+  ])
+
+  const canManage = can(context.role, 'performance.manage')
+
   const totals = sumTotals(monthly)
   const memberName = (memberId: string): string => {
     const member = members.find((item) => item.id === memberId)
@@ -122,12 +133,12 @@ export default async function PerformanceSummaryPage({
   const submission =
     weekday === null
       ? null
-      : submissionStatus(targets, todayRecords, unset, weekday)
+      : submissionStatus(targets, todayRecords, unset, weekday, todayExceptions)
 
   const yesterdaySubmission =
     yesterdayWeekday === null
       ? null
-      : submissionStatus(targets, yesterdayRecords, unset, yesterdayWeekday)
+      : submissionStatus(targets, yesterdayRecords, unset, yesterdayWeekday, yesterdayExceptions)
 
   // 登録者数は「その月に 1 日でも提出した人」
   const activeCount = monthly.filter((row) => row.submittedDays > 0).length
@@ -194,6 +205,7 @@ export default async function PerformanceSummaryPage({
                     <th className="amount">稼働日数（当月）</th>
                     <th className="amount">生産性（当月）</th>
                     <th>備考</th>
+                    {canManage && <th>操作</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -231,6 +243,32 @@ export default async function PerformanceSummaryPage({
                         <td>
                           <span className="muted">{row.note ?? '—'}</span>
                         </td>
+                        {canManage && (
+                          <td>
+                            {/*
+                              未提出の人は「休みだった」可能性があるのでその場で外せる。
+                              対象外の人は、外したのが誤りだったときに戻せる。
+                            */}
+                            {row.state === 'not_submitted' && (
+                              <DayDecisionButton
+                                memberId={row.memberId}
+                                workDate={today}
+                                decision="excluded"
+                                label="この日は対象外"
+                                pendingLabel="設定しています…"
+                              />
+                            )}
+                            {row.state === 'excluded' && (
+                              <DayDecisionButton
+                                memberId={row.memberId}
+                                workDate={today}
+                                decision="required"
+                                label="この日は対象"
+                                pendingLabel="設定しています…"
+                              />
+                            )}
+                          </td>
+                        )}
                       </tr>
                     )
                   })}
@@ -244,11 +282,29 @@ export default async function PerformanceSummaryPage({
                   昨日（{formatDate(yesterday)}）の未提出（{yesterdaySubmission.notSubmitted.length} 名）
                 </summary>
                 <div className="stack" style={{ marginTop: 16 }}>
-                  <p className="muted">
-                    {yesterdaySubmission.notSubmitted.map((row) => row.displayName).join('、')}
-                  </p>
+                  {canManage ? (
+                    <ul className="plain-list">
+                      {yesterdaySubmission.notSubmitted.map((row) => (
+                        <li key={row.memberId} className="row-actions">
+                          <span>{row.displayName}</span>
+                          <DayDecisionButton
+                            memberId={row.memberId}
+                            workDate={yesterday}
+                            decision="excluded"
+                            label="この日は対象外"
+                            pendingLabel="設定しています…"
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="muted">
+                      {yesterdaySubmission.notSubmitted.map((row) => row.displayName).join('、')}
+                    </p>
+                  )}
                   <p className="hint">
                     本人は 3 日以内なら自分で登録できます。それより前の分は管理者が代理で登録してください。
+                    休みだった日は「この日は対象外」にすると未提出から外れます（実績の集計は変わりません）。
                   </p>
                 </div>
               </details>

@@ -1157,6 +1157,48 @@ export interface Database {
         }
         Relationships: []
       }
+      performance_submission_exceptions: {
+        Row: {
+          organization_id: string
+          id: string
+          member_id: string
+          work_date: string
+          is_required: boolean
+          note: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+          deleted_at: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          member_id: string
+          work_date: string
+          is_required: boolean
+          note?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+          deleted_at?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          member_id?: string
+          work_date?: string
+          is_required?: boolean
+          note?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+          deleted_at?: string | null
+        }
+        Relationships: []
+      }
       performance_submission_settings: {
         Row: {
           organization_id: string
@@ -1677,6 +1719,16 @@ export interface Database {
       set_default_bank_account: {
         Args: {
           target_id?: string | null
+        }
+        Returns: Json
+      }
+      set_submission_exception: {
+        Args: {
+          target_member_id?: string | null
+          target_work_date?: string | null
+          target_is_required?: boolean | null
+          target_note?: string | null
+          target_clear?: boolean | null
         }
         Returns: Json
       }
