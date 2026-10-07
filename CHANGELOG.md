@@ -12,6 +12,20 @@ Company OS の変更履歴。
 
 ### Added
 
+- **出勤予定（シフト制への対応）** — 提出対象を曜日ではなく「月ごとの出勤日」で決められるようにする
+  - マイグレーション `023_performance_schedule.sql`
+    - `performance_submission_settings.uses_schedule`（決め方を「曜日」「出勤予定」から選ぶ）
+    - `app.set_submission_schedule()`（1 か月ぶんを 1 回で置き換える。月の外の日付は無視）
+    - `app.set_submission_exception()` / RLS を緩め、**自分の予定は本人（member 以上）も入力可**。
+      他人の分は admin 以上（DB 関数と RLS の両方で判定）
+  - 画面「出勤予定」`/performance/schedule`（月のカレンダーを押して選び、最後に 1 回保存。
+    「月〜金を足す」「土日を足す」「前月と同じにする」の改ら付き。先月・今月・来月）
+  - 提出設定に「決め方」の選択と、シフト制の人の「今月の予定が未入力」表示
+  - 実績タブに「出勤予定」（member 以上）
+  - 検証: `025_assert_performance.sql` に 18 アサーション、単体テスト 21 件
+  - 背景: 先方への確認（2026-10-07）で全員が固定曜日ではないと判明。
+    `docs/database.md` 4-12
+
 - **未入金の可視化** — 発行した請求書の入金を記録し、回収できていない金額を見えるようにする
   - マイグレーション `022_invoice_payments.sql`
     - `invoice_payments`（追記のみ。1 行 1 入金。分割入金・手数料差引に対応。

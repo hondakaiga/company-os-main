@@ -686,6 +686,7 @@ const settingRowSchema = z.object({
   member_id: z.string(),
   is_required: z.boolean(),
   weekdays: z.array(z.string()),
+  uses_schedule: z.boolean(),
   note: z.string().nullable(),
 })
 
@@ -693,6 +694,8 @@ export interface SubmissionSetting {
   memberId: string
   isRequired: boolean
   weekdays: Weekday[]
+  /** true = 出勤予定（シフト制）で決める。曜日は見ない（023）。 */
+  usesSchedule: boolean
   note: string | null
 }
 
@@ -703,7 +706,7 @@ export async function listSubmissionSettings(
 
   const { data, error } = await supabase
     .from('performance_submission_settings')
-    .select('member_id, is_required, weekdays, note')
+    .select('member_id, is_required, weekdays, uses_schedule, note')
     .eq('organization_id', organizationId)
 
   if (error) throw new Error(`提出設定の取得に失敗しました: ${error.message}`)
@@ -712,6 +715,7 @@ export async function listSubmissionSettings(
     memberId: row.member_id,
     isRequired: row.is_required,
     weekdays: normaliseWeekdays(row.weekdays),
+    usesSchedule: row.uses_schedule,
     note: row.note,
   }))
 }
@@ -828,6 +832,7 @@ export async function setSubmissionSetting(input: {
   memberId: string
   isRequired: boolean
   weekdays: readonly Weekday[]
+  usesSchedule: boolean
   note: string | null
 }): Promise<PerformanceRpcResult> {
   const supabase = await createClient()
@@ -837,6 +842,7 @@ export async function setSubmissionSetting(input: {
     target_is_required: input.isRequired,
     target_weekdays: [...input.weekdays],
     target_note: input.note,
+    target_uses_schedule: input.usesSchedule,
   })
 
   if (error) throw new Error(`提出設定の保存に失敗しました: ${error.message}`)
@@ -871,6 +877,37 @@ export async function setSubmissionException(input: {
 
   const parsed = rpcResultSchema.safeParse(data)
   if (!parsed.success) throw new Error('提出の例外の保存の結果を解釈できませんでした')
+  return parsed.data
+}
+
+/**
+ * 1 か月ぶんの出勤予定を置き換える（023）。
+ *
+ * 【1 回で送る】
+ *   31 日ぶんを 1 日ずつ保存すると、画面を 1 回押すのに 31 往復になる。
+ *   選んだ日をまとめて渡し、その月の予定そのものとして置き換える。
+ */
+export async function setSubmissionSchedule(input: {
+  memberId: string
+  year: number
+  month: number
+  dates: readonly string[]
+  note: string | null
+}): Promise<PerformanceRpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('set_submission_schedule', {
+    target_member_id: input.memberId,
+    target_year: input.year,
+    target_month: input.month,
+    target_dates: [...input.dates],
+    target_note: input.note,
+  })
+
+  if (error) throw new Error(`出勤予定の保存に失敗しました: ${error.message}`)
+
+  const parsed = rpcResultSchema.safeParse(data)
+  if (!parsed.success) throw new Error('出勤予定の保存の結果を解釈できませんでした')
   return parsed.data
 }
 

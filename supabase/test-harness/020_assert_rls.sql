@@ -15,7 +15,9 @@ returns void
 language plpgsql
 as $$
 begin
-  if not condition then
+  -- NULL は「分からない」であって合格ではない。
+  -- not NULL は NULL になり、if が素通りして検査が黙って消える。
+  if condition is distinct from true then
     raise exception 'ASSERTION FAILED: %', message;
   end if;
   raise notice 'ok  %', message;

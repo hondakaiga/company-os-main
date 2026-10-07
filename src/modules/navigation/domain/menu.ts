@@ -96,6 +96,9 @@ const SECTIONS: SectionDefinition[] = [
     featureFlag: 'performance',
     links: [
       { href: '/performance', label: '自分の実績' },
+      // 出勤予定は本人も入れる（シフト制の会社では提出対象そのものになる）。
+      // 実績を登録しない閲覧者には予定も無いので、member 以上に出す。
+      { href: '/performance/schedule', label: '出勤予定', capability: 'performance.create' },
       // 全体サマリーと提出状況。組織全体を見られる人だけ
       { href: '/performance/summary', label: '全体', viewAllOnly: true },
       { href: '/performance/carriers', label: 'キャリア別', viewAllOnly: true },

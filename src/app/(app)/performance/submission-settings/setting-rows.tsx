@@ -7,6 +7,7 @@
  * （既存の「経費の分類」「メンバー」の画面と同じ作り）。
  */
 
+import Link from 'next/link'
 import { useActionState } from 'react'
 import { useFormStatus } from 'react-dom'
 
@@ -30,8 +31,12 @@ export interface SettingRow {
   setting: {
     isRequired: boolean
     weekdays: Weekday[]
+    /** true = 出勤予定（シフト制）で決める。曜日は見ない（023）。 */
+    usesSchedule: boolean
     note: string | null
   } | null
+  /** その月に入っている出勤予定の日数（シフト制の人の入力状況）。 */
+  scheduledDays: number
 }
 
 function SaveButton() {
@@ -136,7 +141,7 @@ export function SettingRows({ rows }: { rows: readonly SettingRow[] }) {
               <th>氏名</th>
               <th>ロール</th>
               <th>状態</th>
-              <th>現在の曜日</th>
+              <th>いまの決め方</th>
               <th>変更</th>
             </tr>
           </thead>
@@ -158,15 +163,29 @@ export function SettingRows({ rows }: { rows: readonly SettingRow[] }) {
                     </span>
                   </td>
                   <td>
-                    {setting === null ? (
+                    {setting === null || !setting.isRequired ? (
                       <span className="muted">—</span>
-                    ) : setting.isRequired ? (
-                      describeWeekdays(setting.weekdays)
+                    ) : setting.usesSchedule ? (
+                      <>
+                        出勤予定
+                        <div className={row.scheduledDays === 0 ? 'warning' : 'hint'}>
+                          {row.scheduledDays === 0
+                            ? '今月の予定が未入力'
+                            : `今月 ${row.scheduledDays} 日`}
+                        </div>
+                      </>
                     ) : (
-                      <span className="muted">—</span>
+                      describeWeekdays(setting.weekdays)
                     )}
                     {setting?.note !== null && setting?.note !== undefined && (
                       <div className="hint">{setting.note}</div>
+                    )}
+                    {setting?.isRequired === true && (
+                      <div>
+                        <Link href={`/performance/schedule?member=${row.memberId}`}>
+                          予定を入れる
+                        </Link>
+                      </div>
                     )}
                   </td>
                   <td>
@@ -182,6 +201,26 @@ export function SettingRows({ rows }: { rows: readonly SettingRow[] }) {
                           defaultChecked={setting?.isRequired ?? true}
                         />
                         <span>提出対象</span>
+                      </label>
+
+                      {/* 決め方。シフトが週ごとに変わる人は曜日では決められない（023） */}
+                      <label className="choice">
+                        <input
+                          type="radio"
+                          name="decided_by"
+                          value="weekday"
+                          defaultChecked={setting?.usesSchedule !== true}
+                        />
+                        <span>曜日で決める</span>
+                      </label>
+                      <label className="choice">
+                        <input
+                          type="radio"
+                          name="decided_by"
+                          value="schedule"
+                          defaultChecked={setting?.usesSchedule === true}
+                        />
+                        <span>出勤予定で決める</span>
                       </label>
 
                       {WEEKDAYS.map((day) => (
@@ -217,6 +256,12 @@ export function SettingRows({ rows }: { rows: readonly SettingRow[] }) {
       <p className="muted">
         「提出対象」を外した人は、提出状況の画面で「対象外」と表示され、未提出には数えません。
         外した理由をメモに残しておくと、後から判断の根拠が分かります（変更は監査ログにも残ります）。
+      </p>
+
+      <p className="muted">
+        <strong>出勤予定で決める</strong>を選ぶと、曜日は見ません。
+        「出勤予定」の画面でカレンダーから出勤日を選んだ日だけが提出対象になります。
+        シフトが週ごとに変わる人はこちらを使ってください。予定は本人も入れられます。
       </p>
     </>
   )

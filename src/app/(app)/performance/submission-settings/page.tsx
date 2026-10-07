@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
@@ -72,11 +73,21 @@ export default async function SubmissionSettingsPage() {
   const activeMembers = members.filter((member) => member.isActive)
   const bySetting = new Map(settings.map((setting) => [setting.memberId, setting]))
 
+  // 今月に入っている出勤予定の日数。シフト制の人の「入れ忘れ」を見つけるために出す
+  const monthPrefix = today.slice(0, 7)
+  const scheduledByMember = new Map<string, number>()
+  for (const item of exceptions) {
+    if (!item.isRequired) continue
+    if (!item.workDate.startsWith(monthPrefix)) continue
+    scheduledByMember.set(item.memberId, (scheduledByMember.get(item.memberId) ?? 0) + 1)
+  }
+
   const rows = activeMembers.map((member) => ({
     memberId: member.id,
     displayName: member.displayName ?? member.invitedEmail,
     role: member.role,
     setting: bySetting.get(member.id) ?? null,
+    scheduledDays: scheduledByMember.get(member.id) ?? 0,
   }))
 
   const unset = rows.filter((row) => row.setting === null)
@@ -97,8 +108,9 @@ export default async function SubmissionSettingsPage() {
       </p>
 
       <p className="muted">
-        休みの日も「稼働なし」で提出してもらう運用が基本です。
-        人によって出勤曜日が決まっている場合は、その曜日だけを対象にしてください。
+        決め方は 2 つあります。出勤曜日が決まっている人は<strong>曜日で決める</strong>、
+        シフトが週ごとに変わる人は<strong>出勤予定で決める</strong>を選んでください。
+        出勤予定はカレンダーから月ごとにまとめて入れられ、本人も入力できます。
       </p>
 
       <UnsetNotice unset={unset.map((row) => ({ memberId: row.memberId, displayName: row.displayName }))} />
@@ -115,8 +127,10 @@ export default async function SubmissionSettingsPage() {
       <section className="panel">
         <h2>日を指定した個別設定</h2>
         <p className="muted">
-          シフトが決まっていない人は、曜日では決められません。
-          「この人の この日」だけを対象／対象外にできます。曜日の設定より優先されます。
+          1 日だけ直したいときに使います。「この人の この日」を対象／対象外にでき、
+          曜日の設定より優先されます。
+          1 か月ぶんをまとめて入れるときは
+          <Link href="/performance/schedule">出勤予定</Link>の画面を使ってください。
         </p>
         <ExceptionPanel
           members={rows.map((row) => ({

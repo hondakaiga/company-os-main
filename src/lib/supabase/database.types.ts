@@ -1262,6 +1262,7 @@ export interface Database {
           updated_at: string
           created_by: string | null
           updated_by: string | null
+          uses_schedule: boolean
         }
         Insert: {
           organization_id: string
@@ -1274,6 +1275,7 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          uses_schedule?: boolean
         }
         Update: {
           organization_id?: string
@@ -1286,6 +1288,7 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          uses_schedule?: boolean
         }
         Relationships: []
       }
@@ -1862,12 +1865,23 @@ export interface Database {
         }
         Returns: Json
       }
+      set_submission_schedule: {
+        Args: {
+          target_member_id?: string | null
+          target_year?: number | null
+          target_month?: number | null
+          target_dates?: unknown | null
+          target_note?: string | null
+        }
+        Returns: Json
+      }
       set_submission_setting: {
         Args: {
           target_member_id?: string | null
           target_is_required?: boolean | null
           target_weekdays?: unknown | null
           target_note?: string | null
+          target_uses_schedule?: boolean | null
         }
         Returns: Json
       }

@@ -816,6 +816,55 @@ table.calendar th { text-align: center; font-size: 0.8rem; color: var(--text-mut
 .cal-key.state-not_submitted::before { background: color-mix(in srgb, var(--warning) 40%, var(--surface)); }
 .cal-key.state-excluded::before      { background: var(--surface-sunken); }
 
+/* =============================================================================
+   出勤予定カレンダー（押して選ぶ）
+
+   【中身はチェックボックス】
+     見た目はカレンダーだが、1 マスは本物のチェックボックス。
+     キーボードでも読み上げでも同じように扱える。
+
+   【色だけで選択を示さない】
+     選んだマスには「出勤」の文字を必ず出す。
+   ========================================================================== */
+
+table.calendar.schedule .cal-cell { height: 56px; padding: 0; }
+
+.sched-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  padding: 4px 2px;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* チェックボックス本体は隠すが、フォーカスは枠で分かるようにする */
+.sched-label input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.sched-cell:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.sched-cell:hover { background: var(--accent-tint); }
+
+.sched-mark { font-size: 0.72rem; font-weight: 700; color: var(--accent); min-height: 1em; }
+
+.sched-cell.is-on { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.sched-cell.is-on .cal-day { color: var(--text); font-weight: 700; }
+
+/* 過ぎた日は薄く出すが、押せなくはしない（入れ忘れた月を後から埋められるように） */
+.sched-cell.is-past { background: var(--surface-sunken); }
+.sched-cell.is-past.is-on { background: color-mix(in srgb, var(--accent) 10%, var(--surface-sunken)); }
+
 /* 画面には出さず、読み上げにだけ渡す */
 .visually-hidden {
   position: absolute;
@@ -844,8 +893,9 @@ table.calendar th { text-align: center; font-size: 0.8rem; color: var(--text-mut
   .card { padding: 24px 20px; }
 
   /* 表は縮めずに横へ滑らせる。
-     列幅を詰めると「本田 海河」が 1 文字ずつ縦に折り返してしまう。 */
-  .table-scroll table { width: auto; min-width: 100%; }
+     列幅を詰めると「本田 海河」が 1 文字ずつ縦に折り返してしまう。
+     カレンダーだけは別で、7 列を画面の幅いっぱいに収める（下の .calendar を参照）。 */
+  .table-scroll table:not(.calendar) { width: auto; min-width: 100%; }
   /* 日本語はどこでも折り返せるので、放っておくと列が 1 文字幅まで潰れて
      「本田海河」が縦に並ぶ。列に下限を与えて、潰れる代わりに横へ伸ばす。
      上限もあわせて置き、長い備考が 1 列で画面何枚ぶんにもならないようにする。 */
@@ -866,6 +916,8 @@ table.calendar th { text-align: center; font-size: 0.8rem; color: var(--text-mut
 
   /* カレンダーは 7 列を画面内に収める。横に動かすと今日が見つけられない */
   table.calendar { min-width: 0; }
+  table.calendar.schedule .cal-cell { height: 50px; }
+  .sched-mark { font-size: 0.62rem; }
   table.calendar th { font-size: 0.72rem; padding: 2px 0; }
   .cal-cell { height: 62px; }
   .cal-cell .cal-link { padding: 3px 2px; }

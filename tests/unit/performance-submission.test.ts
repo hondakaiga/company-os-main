@@ -30,6 +30,7 @@ const target = (
   displayName: memberId,
   isRequired: true,
   weekdays: ALL_WEEKDAYS,
+  usesSchedule: false,
   note: null,
   ...overrides,
 })

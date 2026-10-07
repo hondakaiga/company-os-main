@@ -82,7 +82,7 @@ describe('実績管理（業種特化機能の出し分け）', () => {
   })
 
   it('member には「自分の実績」だけ出す（全体と提出設定は見せない）', () => {
-    expect(labels('member', 'performance', WITH_PERFORMANCE)).toEqual(['自分の実績'])
+    expect(labels('member', 'performance', WITH_PERFORMANCE)).toEqual(['自分の実績', '出勤予定'])
   })
 
   it('viewer には全体とキャリア別を出すが、提出設定は出さない', () => {
@@ -96,6 +96,7 @@ describe('実績管理（業種特化機能の出し分け）', () => {
   it('admin には提出設定まで出す', () => {
     expect(labels('admin', 'performance', WITH_PERFORMANCE)).toEqual([
       '自分の実績',
+      '出勤予定',
       '全体',
       'キャリア別',
       '提出設定',

@@ -85,7 +85,12 @@ export interface CalendarInput {
   /** JST の今日（'YYYY-MM-DD'）。 */
   today: string
   /** 提出設定。無ければ（未設定）すべて対象外として扱う。 */
-  setting: { isRequired: boolean; weekdays: readonly Weekday[] } | null
+  setting: {
+    isRequired: boolean
+    weekdays: readonly Weekday[]
+    /** true = 出勤予定で決める。曜日は見ず、予定の無い日は対象外。 */
+    usesSchedule?: boolean
+  } | null
   /** その月の個別設定（日付をキーにする）。 */
   exceptions: ReadonlyMap<string, SubmissionException>
   days: readonly CalendarDayInput[]
@@ -125,7 +130,9 @@ export function buildMonthCalendar(input: CalendarInput): MonthCalendar {
       if (exception !== undefined) return exception.isRequired
       // ② 提出設定が無い、または対象外
       if (input.setting === null || !input.setting.isRequired) return false
-      // ③ 曜日
+      // ③ 出勤予定で決める人は、予定（＝①の行）が無い日は対象外
+      if (input.setting.usesSchedule === true) return false
+      // ④ 曜日
       return input.setting.weekdays.includes(weekday)
     })()
 

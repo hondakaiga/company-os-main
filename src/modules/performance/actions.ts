@@ -42,6 +42,7 @@ import {
   listSites,
   savePerformanceDay,
   setSubmissionException,
+  setSubmissionSchedule,
   setSubmissionSetting,
   updateCarrier,
   updateSite,
@@ -51,6 +52,7 @@ import {
 const PERFORMANCE_PATH = '/performance'
 const SUMMARY_PATH = '/performance/summary'
 const SUBMISSION_PATH = '/performance/submission-settings'
+const SCHEDULE_PATH = '/performance/schedule'
 const MASTER_PATH = '/settings/performance'
 
 /**
@@ -292,11 +294,14 @@ export async function saveSubmissionSettingAction(
 
   const isRequired = checkbox(formData, 'is_required')
   const weekdays = readWeekdays(formData)
+  // 「曜日で決める」か「出勤予定で決める」か（023）
+  const usesSchedule = requiredText(formData, 'decided_by') === 'schedule'
 
-  if (isRequired && weekdays.length === 0) {
+  // 出勤予定で決める人は曜日を使わないので、曜日が空でも構わない
+  if (isRequired && !usesSchedule && weekdays.length === 0) {
     return failure('提出対象にする場合は、曜日を 1 つ以上選んでください。', {
       [`weekdays_${memberId}`]:
-        '曜日を 1 つ以上選んでください。対象から外す場合は「提出対象」のチェックを外してください。',
+        '曜日を 1 つ以上選んでください。シフト制の場合は「出勤予定で決める」を選んでください。',
     })
   }
 
@@ -304,6 +309,7 @@ export async function saveSubmissionSettingAction(
     memberId,
     isRequired,
     weekdays,
+    usesSchedule,
     note: text(formData, 'note'),
   })
 
@@ -313,7 +319,7 @@ export async function saveSubmissionSettingAction(
     action: 'performance_submission.changed',
     targetType: 'performance_submission_setting',
     targetId: typeof result['setting_id'] === 'string' ? result['setting_id'] : null,
-    after: { member_id: memberId, is_required: isRequired, weekdays },
+    after: { member_id: memberId, is_required: isRequired, weekdays, uses_schedule: usesSchedule },
   })
 
   revalidatePath(SUBMISSION_PATH)
@@ -416,6 +422,8 @@ export async function enableSubmissionForUnsetAction(
       memberId,
       isRequired: true,
       weekdays: WEEKDAYS,
+      // 既定は曜日（毎日）。シフト制の会社は、設定の画面で切り替える
+      usesSchedule: false,
       note: null,
     })
     if (result.ok) {
@@ -661,4 +669,72 @@ export async function editSiteAction(
   revalidatePath(`${PERFORMANCE_PATH}/new`)
 
   return success(isActive ? `「${name}」を更新しました。` : `「${name}」を無効にしました。`)
+}
+
+// =============================================================================
+// 出勤予定（023）
+//
+// 【自分の分は本人、他人の分は管理者】
+//   シフトを一番よく知っているのは本人である。管理者だけが入力できると、
+//   人数が増えたぶん管理者の作業が増え、やがて入力されなくなる。
+//   入力されなければ提出状況そのものが意味を失う。
+//   最終的な判定は DB 関数が行う。ここでは分かりやすい文言にして返すだけ。
+// =============================================================================
+
+export async function saveSubmissionScheduleAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'performance.create')
+
+  const memberId = requiredText(formData, 'member_id')
+  if (memberId === '') return failure('対象のメンバーが指定されていません。')
+
+  const year = integer(formData, 'year')
+  const month = integer(formData, 'month')
+  if (year === null || month === null || month < 1 || month > 12) {
+    return failure('対象の月が正しくありません。画面を再読み込みしてください。')
+  }
+
+  // 他人の分を保存できるのは管理者だけ。DB でも同じ判定をする
+  const isSelf = memberId === context.memberId
+  if (!isSelf && !can(context.role, 'performance.manage')) {
+    return failure('ほかの人の出勤予定を変更する権限がありません。')
+  }
+
+  // 画面から送られるのは、選んだ日のチェックボックスだけ
+  const dates = formData
+    .getAll('dates')
+    .filter((value): value is string => typeof value === 'string')
+    .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value))
+
+  const result = await setSubmissionSchedule({
+    memberId,
+    year,
+    month,
+    dates,
+    note: text(formData, 'note'),
+  })
+
+  if (!result.ok) return failure(rpcMessage(result))
+
+  await recordAudit(context, {
+    action: 'performance_submission.changed',
+    targetType: 'performance_submission_setting',
+    targetId: memberId,
+    after: { member_id: memberId, year, month, required_days: result['required_days'] ?? dates.length },
+  })
+
+  revalidatePath(SCHEDULE_PATH)
+  revalidatePath(SUBMISSION_PATH)
+  revalidatePath(SUMMARY_PATH)
+  revalidatePath(PERFORMANCE_PATH)
+
+  const saved = typeof result['required_days'] === 'number' ? result['required_days'] : dates.length
+  return success(
+    saved === 0
+      ? `${year}年${month}月の出勤予定を空にしました。この月は提出対象の日がありません。`
+      : `${year}年${month}月の出勤予定を ${saved} 日で保存しました。`,
+  )
 }

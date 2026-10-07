@@ -25,7 +25,9 @@ returns void
 language plpgsql
 as $$
 begin
-  if not condition then
+  -- NULL は「分からない」であって合格ではない。
+  -- not NULL は NULL になり、if が素通りして検査が黙って消える。
+  if condition is distinct from true then
     raise exception 'ASSERTION FAILED: %', message;
   end if;
   raise notice 'ok  %', message;
@@ -855,12 +857,22 @@ declare
 begin
   perform set_config('role', 'authenticated', true);
 
-  -- member は触れない
+  -- 023 以降、自分の分は本人（member）も触れる。他人の分は admin だけ。
   perform auth.set_test_user('11111111-1111-4111-8111-111111111113'); -- A社 member
   r := public.set_submission_exception(
+    'a0000000-0000-4000-8000-000000000002', '2026-10-06', false, '有給', false);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'not_own_record',
+    'member は他人の提出の例外を作れない');
+
+  r := public.set_submission_exception(
     'a0000000-0000-4000-8000-000000000003', '2026-10-06', false, '有給', false);
-  perform pg_temp.assert(r ->> 'reason' = 'insufficient_role',
-    'member は提出の例外を作れない');
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false),
+    'member は自分の提出の例外を作れる（023）');
+
+  -- 作ったぶんは、このあとの検査に影響しないよう取り消しておく
+  r := public.set_submission_exception(
+    'a0000000-0000-4000-8000-000000000003', '2026-10-06', false, null, true);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '本人は自分の例外を取り消せる');
 
   -- admin は作れる
   perform auth.set_test_user('11111111-1111-4111-8111-111111111112'); -- A社 admin
@@ -939,17 +951,28 @@ begin
              where member_id = 'a0000000-0000-4000-8000-000000000003'),
     '本人は自分の例外を確認できる');
 
-  -- member は直接 insert もできない（RLS）
+  -- member が直接 insert できるのは自分の行だけ（RLS / 023）
   begin
     insert into public.performance_submission_exceptions
       (organization_id, member_id, work_date, is_required)
     values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-            'a0000000-0000-4000-8000-000000000003', '2026-10-07', false);
+            'a0000000-0000-4000-8000-000000000002', '2026-10-07', false);
     blocked := false;
   exception when others then
     blocked := true;
   end;
-  perform pg_temp.assert(blocked, 'member は例外を直接 insert できない');
+  perform pg_temp.assert(blocked, 'member は他人の例外を直接 insert できない');
+
+  begin
+    insert into public.performance_submission_exceptions
+      (organization_id, member_id, work_date, is_required)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            'a0000000-0000-4000-8000-000000000003', '2026-10-08', true);
+    blocked := false;
+  exception when others then
+    blocked := true;
+  end;
+  perform pg_temp.assert(not blocked, 'member は自分の例外なら直接 insert できる（023）');
 
   perform set_config('role', 'postgres', true);
 end
@@ -1147,3 +1170,148 @@ $$;
 reset role;
 
 select '025_assert_performance.sql: 全アサーション合格' as result;
+
+
+-- =============================================================================
+-- 出勤予定（023）
+--
+-- 【ここで確かめること】
+--   - 1 か月ぶんの出勤予定を 1 回で置き換えられる
+--   - 保存後の対象日は、渡した日付そのものになる（足すのではなく置き換え）
+--   - 月の外の日付は無視する
+--   - 自分の予定は本人（member）も入れられる
+--   - 他人の予定は管理者だけ
+--   - 他社のメンバーには入れられない
+--   - 「出勤予定で決める」人は曜日を見ない
+-- =============================================================================
+
+do $$
+declare
+  a_owner  uuid := '11111111-1111-4111-8111-111111111111'; -- A社 owner（ユーザー）
+  a_member uuid := '11111111-1111-4111-8111-111111111113'; -- A社 member（ユーザー）
+  b_owner  uuid := '22222222-2222-4222-8222-222222222221'; -- B社 owner（ユーザー）
+  staff    uuid := 'a0000000-0000-4000-8000-000000000003'; -- A社 member（所属）
+  admin_   uuid := 'a0000000-0000-4000-8000-000000000002'; -- A社 admin（所属）
+  r   jsonb;
+  cnt integer;
+begin
+  perform set_config('role', 'authenticated', true);
+
+  raise notice '--- 出勤予定: まとめて置き換える ---';
+
+  perform auth.set_test_user(a_owner);
+
+  -- まず「出勤予定で決める」に切り替える
+  r := public.set_submission_setting(staff, true,
+         array['mon','tue','wed','thu','fri']::text[], 'シフト制', true);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false),
+    '「出勤予定で決める」に切り替えられる');
+  perform pg_temp.assert(
+    (select uses_schedule from public.performance_submission_settings where member_id = staff),
+    '決め方が保存される');
+
+  -- 管理者が 3 日ぶん入れる
+  r := public.set_submission_schedule(staff, 2026, 10,
+         array['2026-10-01','2026-10-02','2026-10-05']::date[], 'シフト表 10 月分');
+  perform pg_temp.assert(
+    coalesce((r ->> 'ok')::boolean, false) and (r ->> 'required_days')::integer = 3,
+    '管理者が 1 か月ぶんの予定をまとめて入れられる');
+
+  select count(*) into cnt from public.performance_submission_exceptions
+   where member_id = staff and is_required and deleted_at is null
+     and work_date between '2026-10-01' and '2026-10-31';
+  perform pg_temp.assert(cnt = 3, '選んだ日だけが対象になる');
+
+  -- 置き換え: 2 日に減らすと、前の 3 日は残らない
+  r := public.set_submission_schedule(staff, 2026, 10,
+         array['2026-10-20','2026-10-21']::date[], null);
+  perform pg_temp.assert((r ->> 'required_days')::integer = 2, '少ない日数で保存し直せる');
+
+  select count(*) into cnt from public.performance_submission_exceptions
+   where member_id = staff and is_required and deleted_at is null
+     and work_date between '2026-10-01' and '2026-10-31';
+  perform pg_temp.assert(cnt = 2, '前に入れた予定は置き換わる（足されない）');
+
+  perform pg_temp.assert(
+    (select count(*) from public.performance_submission_exceptions
+      where member_id = staff and work_date = '2026-10-01' and deleted_at is null) = 0,
+    '外した日の行は取り消される');
+
+  -- 月の外の日付は無視する
+  r := public.set_submission_schedule(staff, 2026, 10,
+         array['2026-10-10','2026-09-30','2026-11-01']::date[], null);
+  perform pg_temp.assert((r ->> 'required_days')::integer = 1, '月の外の日付は数えない');
+  perform pg_temp.assert(
+    (select count(*) from public.performance_submission_exceptions
+      where member_id = staff and work_date in ('2026-09-30','2026-11-01')
+        and deleted_at is null) = 0,
+    '月の外の日付の行は作らない');
+
+  -- 空で保存できる（その月は予定なし）
+  r := public.set_submission_schedule(staff, 2026, 10, '{}'::date[], null);
+  perform pg_temp.assert(
+    coalesce((r ->> 'ok')::boolean, false) and (r ->> 'required_days')::integer = 0,
+    '予定を空にできる');
+
+  -- 月の指定が不正なら断る
+  r := public.set_submission_schedule(staff, 2026, 13, '{}'::date[], null);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_month',
+    '13 月は受け付けない');
+
+  raise notice '--- 出勤予定: 権限 ---';
+
+  -- 本人（member）が自分の予定を入れられる
+  perform auth.set_test_user(a_member);
+  r := public.set_submission_schedule(staff, 2026, 11,
+         array['2026-11-02','2026-11-03']::date[], '自分で入力');
+  perform pg_temp.assert(
+    coalesce((r ->> 'ok')::boolean, false) and (r ->> 'required_days')::integer = 2,
+    '本人は自分の出勤予定を入れられる');
+
+  -- 他人の予定は入れられない
+  r := public.set_submission_schedule(admin_, 2026, 11, array['2026-11-02']::date[], null);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'not_own_record',
+    'member は他人の出勤予定を入れられない');
+
+  -- 他社のメンバーには入れられない
+  perform auth.set_test_user(b_owner);
+  r := public.set_submission_schedule(staff, 2026, 11, array['2026-11-10']::date[], null);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'not_a_member',
+    'B社の owner は A社のメンバーの出勤予定を入れられない');
+
+  raise notice '--- 出勤予定: 曜日の設定との関係 ---';
+
+  perform auth.set_test_user(a_owner);
+
+  -- 曜日で決める人に予定を入れると、
+  -- 曜日で対象になる日のうち選ばなかった日に「対象外」が残る
+  r := public.set_submission_setting(admin_, true,
+         array['mon','tue','wed','thu','fri']::text[], null, false);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '曜日で決めるに戻せる');
+
+  -- 2026-12-01 は火曜、12-02 は水曜、12-05 は土曜
+  r := public.set_submission_schedule(admin_, 2026, 12, array['2026-12-01']::date[], null);
+  perform pg_temp.assert((r ->> 'required_days')::integer = 1,
+    '曜日で決める人にも予定を入れられる');
+
+  perform pg_temp.assert(
+    (select is_required from public.performance_submission_exceptions
+      where member_id = admin_ and work_date = '2026-12-01' and deleted_at is null),
+    '選んだ日は対象になる');
+  perform pg_temp.assert(
+    (select is_required = false from public.performance_submission_exceptions
+      where member_id = admin_ and work_date = '2026-12-02' and deleted_at is null),
+    '曜日では対象だが選ばなかった平日は、明示的に対象外になる');
+  perform pg_temp.assert(
+    (select count(*) from public.performance_submission_exceptions
+      where member_id = admin_ and work_date = '2026-12-05' and deleted_at is null) = 0,
+    'もともと対象でない土曜には行を作らない');
+
+  perform set_config('role', 'postgres', true);
+end;
+$$;
+
+\echo ''
+\echo '================================================'
+\echo ' 出勤予定（023）に合格しました'
+\echo '================================================'

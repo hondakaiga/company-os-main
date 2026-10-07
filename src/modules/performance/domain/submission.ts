@@ -87,6 +87,15 @@ export interface SubmissionTarget {
   displayName: string
   isRequired: boolean
   weekdays: readonly Weekday[]
+  /**
+   * true = 出勤予定（シフト制）で決める。曜日は見ない。
+   *
+   * 【なぜ曜日と別に持つか】
+   *   「曜日が 1 つも無い」で表そうとすると、
+   *   設定し忘れて空になった人と、シフト制の人の区別がつかない。
+   *   どちらの決め方を選んだのかを、そのまま持つ。
+   */
+  usesSchedule: boolean
   note: string | null
 }
 
@@ -126,6 +135,7 @@ export interface SubmissionSetting {
   memberId: string
   isRequired: boolean
   weekdays: Weekday[]
+  usesSchedule: boolean
   note: string | null
 }
 
@@ -160,6 +170,7 @@ export function toSubmissionTargets(
       displayName,
       isRequired: setting.isRequired,
       weekdays: setting.weekdays,
+      usesSchedule: setting.usesSchedule,
       note: setting.note,
     })
   }
@@ -221,10 +232,11 @@ export interface SubmissionSummary {
  * @param exceptions 対象日について管理者が直接決めた分（省略可）
  *
  * 【判定の優先順位】
- *   ① その日の例外（管理者が直接決めた）
+ *   ① その日の予定・例外（直接決めたもの）
  *   ② 提出設定の is_required（そもそも対象かどうか）
- *   ③ 曜日
- *   例外は ② も ③ も飛び越える。「対象外の人だが、この日は出てもらった」
+ *   ③ 出勤予定で決める人（usesSchedule）は、予定が無ければ対象外
+ *   ④ 曜日
+ *   ① は ②〜④ を飛び越える。「対象外の人だが、この日は出てもらった」
  *   という後からの修正をできるようにするためである。
  */
 export function submissionStatus(
@@ -260,7 +272,14 @@ export function submissionStatus(
         return { ...base, state: 'excluded' as const }
       }
 
-      // 対象外 ② その曜日は提出しない人（平日のみ など）
+      // 対象外 ② 出勤予定で決める人で、この日の予定が入っていない
+      //   予定が無い日を未提出にすると、運用を始めた月が真っ赤になって
+      //   誰も見なくなる。予定が無い日は休みとみなす。
+      if (target.usesSchedule) {
+        return { ...base, state: 'excluded' as const }
+      }
+
+      // 対象外 ③ その曜日は提出しない人（平日のみ など）
       if (!target.weekdays.includes(weekday)) {
         return { ...base, state: 'excluded' as const }
       }

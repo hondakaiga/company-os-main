@@ -167,7 +167,13 @@ export default async function PerformanceMemberPage({
     month: selected.month,
     today,
     setting:
-      setting === undefined ? null : { isRequired: setting.isRequired, weekdays: setting.weekdays },
+      setting === undefined
+        ? null
+        : {
+            isRequired: setting.isRequired,
+            weekdays: setting.weekdays,
+            usesSchedule: setting.usesSchedule,
+          },
     exceptions: new Map(
       exceptions
         .filter((item) => item.memberId === memberId)
