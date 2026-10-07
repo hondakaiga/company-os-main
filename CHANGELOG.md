@@ -12,6 +12,21 @@ Company OS の変更履歴。
 
 ### Added
 
+- **交通費** — 経費の中に「出勤日ごとに 1 行」で入れる画面を追加
+  - マイグレーション `024_transport_expenses.sql`
+    - `expenses` に `is_transport` / `transport_site_id` / `transport_destination` /
+      `transport_route` / `transport_round_trip` を追加（別の表にせず、承認・精算は既存のまま）
+    - `v_expense_settlement_status` — 交通費は「領収書なし」で要確認にしない（公共交通機関特例）
+    - `app.guard_expense_update()` — 精算済みの行は交通費の欄も凍結
+    - `app.save_transport_expenses()`（1 か月ぶんをまとめて保存。日付ごとに 1 行。
+      下書きと差戻しだけ書き換え、金額 0 で取り消し。自分の分は member、他人の分は admin）
+  - 画面「交通費」`/expenses/transport`（実績を登録した日が並ぶ。月の切り替え、
+    「同じ金額を出勤日すべてに入れる」、合計の即時表示、申請／下書き保存）
+  - 会社設定 `transport_category_code`（既定 `travel`）
+  - 監査ログに `expense.transport_saved` を追加
+  - 検証: `020_assert_rls.sql` に 18 アサーション、単体テスト 17 件
+  - `docs/database.md` 4-13
+
 - **出勤予定（シフト制への対応）** — 提出対象を曜日ではなく「月ごとの出勤日」で決められるようにする
   - マイグレーション `023_performance_schedule.sql`
     - `performance_submission_settings.uses_schedule`（決め方を「曜日」「出勤予定」から選ぶ）

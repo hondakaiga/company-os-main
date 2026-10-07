@@ -309,3 +309,110 @@ export async function getUnsettledTotal(
 
   return { amount: parsed.unsettled_amount ?? 0, count: parsed.expense_count ?? 0 }
 }
+
+// ---------------------------------------------------------------------------
+// 交通費（024）
+// ---------------------------------------------------------------------------
+
+const transportRowSchema = z.object({
+  id: z.string(),
+  used_on: z.string(),
+  amount: z.number(),
+  status: z.enum(EXPENSE_STATUSES),
+  transport_site_id: z.string().nullable(),
+  transport_destination: z.string().nullable(),
+  transport_route: z.string().nullable(),
+  transport_round_trip: z.boolean().nullable(),
+})
+
+export interface TransportExpense {
+  id: string
+  usedOn: string
+  amount: number
+  status: ExpenseStatus
+  siteId: string | null
+  destination: string | null
+  route: string | null
+  roundTrip: boolean
+}
+
+/**
+ * 1 か月ぶんの交通費。
+ *
+ * 【日付で絞って引く】
+ *   交通費は 1 人 1 か月で 20 行前後になる。
+ *   listExpenses の既定（新しい順 100 件）に混ぜると、
+ *   数か月ぶんで他の経費が押し出される。期間を指定して別に引く。
+ */
+export async function listTransportExpenses(
+  organizationId: string,
+  memberId: string,
+  range: { from: string; to: string },
+): Promise<TransportExpense[]> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('expenses')
+    .select(
+      'id, used_on, amount, status, transport_site_id, transport_destination, transport_route, transport_round_trip',
+    )
+    .eq('organization_id', organizationId)
+    .eq('payer_member_id', memberId)
+    .eq('is_transport', true)
+    .is('deleted_at', null)
+    .gte('used_on', range.from)
+    .lte('used_on', range.to)
+    .order('used_on', { ascending: true })
+
+  if (error) throw new Error(`交通費の取得に失敗しました: ${error.message}`)
+
+  return z.array(transportRowSchema).parse(data ?? []).map((row) => ({
+    id: row.id,
+    usedOn: row.used_on,
+    amount: row.amount,
+    status: row.status,
+    siteId: row.transport_site_id,
+    destination: row.transport_destination,
+    route: row.transport_route,
+    roundTrip: row.transport_round_trip ?? false,
+  }))
+}
+
+const transportRpcSchema = z
+  .object({ ok: z.boolean(), reason: z.string().optional() })
+  .passthrough()
+
+export type TransportRpcResult = z.infer<typeof transportRpcSchema>
+
+/**
+ * 1 か月ぶんの交通費をまとめて保存する。
+ *
+ * 1 行ずつ保存すると、画面を 1 回押すのに 20 往復する。
+ * 権限と状態の最終判定は DB 関数が行う。
+ */
+export async function saveTransportExpenses(input: {
+  memberId: string
+  rows: ReadonlyArray<{
+    used_on: string
+    amount: number
+    site_id: string | null
+    destination: string | null
+    route: string | null
+    round_trip: boolean
+  }>
+  submit: boolean
+}): Promise<TransportRpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('save_transport_expenses', {
+    target_member_id: input.memberId,
+    target_rows: [...input.rows],
+    target_submit: input.submit,
+  })
+
+  if (error) throw new Error(`交通費の保存に失敗しました: ${error.message}`)
+
+  const parsed = transportRpcSchema.safeParse(data)
+  if (!parsed.success) throw new Error('交通費の保存の結果を解釈できませんでした')
+  return parsed.data
+}

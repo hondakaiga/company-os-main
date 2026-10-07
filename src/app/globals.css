@@ -702,6 +702,10 @@ fieldset.field legend {
   cursor: pointer;
 }
 
+/* 表の中の選択肢は小さくする。1 行の高さが指 1 本ぶんを超えると、
+   20 行の表が画面何枚ぶんにもなる */
+table .choice { min-height: 32px; padding: 4px 10px; font-size: 0.82rem; }
+
 /* 既定値のままで困らない項目を畳んでおく */
 details.more {
   border: 1px solid var(--border);

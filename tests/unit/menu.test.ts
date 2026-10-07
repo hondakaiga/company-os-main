@@ -45,7 +45,7 @@ describe('上部メニュー', () => {
   })
 
   it('member の経費は一覧だけ（承認も月次集計も見せない）', () => {
-    expect(labels('member', 'expenses')).toEqual(['一覧'])
+    expect(labels('member', 'expenses')).toEqual(['一覧', '交通費'])
   })
 
   it('承認は独立したタブではなく、経費の中にある', () => {

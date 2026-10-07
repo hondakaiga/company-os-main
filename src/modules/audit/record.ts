@@ -42,6 +42,9 @@ export const AUDIT_ACTIONS = [
   'expense.approved',
   'expense.returned',
   'expense.rejected',
+  // 交通費を 1 か月ぶんまとめて保存した（024）。
+  // 下書き保存は申請ではないが、誰がいつ何日ぶん入れたかは追えるようにする
+  'expense.transport_saved',
   'settlement.executed',
   'settlement.reversed',
   'received_invoice.received',

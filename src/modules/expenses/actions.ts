@@ -13,6 +13,7 @@ import { revalidatePath } from 'next/cache'
 
 import { recordAudit } from '@/modules/audit/record'
 import { requireCapability, requireMember } from '@/modules/auth/context'
+import { can } from '@/modules/auth/domain/roles'
 import {
   checkInputPeriod,
   describeInputPeriod,
@@ -33,11 +34,19 @@ import {
   type ExpenseInput,
   type ExpenseWarning,
 } from './domain/expense'
+import { checkTransportRows, transportTotal, type TransportRow } from './domain/transport'
 import { listCategories } from './categories/repository'
-import { attachReceipts, getExpense, insertExpense, updateExpense } from './repository'
+import {
+  attachReceipts,
+  getExpense,
+  insertExpense,
+  saveTransportExpenses,
+  updateExpense,
+} from './repository'
 import { type ReceiptDraft, type UploadReceiptResult } from './upload-result'
 
 const EXPENSES_PATH = '/expenses'
+const TRANSPORT_PATH = '/expenses/transport'
 
 // ---------------------------------------------------------------------------
 // 領収書のアップロード
@@ -349,4 +358,116 @@ export async function submitExistingExpense(
   revalidatePath(`${EXPENSES_PATH}/${expenseId}`)
 
   return success('経費を申請しました。承認をお待ちください。')
+}
+
+// =============================================================================
+// 交通費（024）
+//
+// 【1 か月ぶんをまとめて受け取る】
+//   出勤日ごとに 1 行なので、1 か月で 20 行前後になる。
+//   1 行ずつ保存すると画面を 1 回押すのに 20 往復するため、まとめて 1 回で送る。
+//
+// 【誤りは行ごとに返す】
+//   どの日のどの欄が悪いのかを示す。全部まとめて「保存できません」とだけ返すと、
+//   20 行のどこが悪いのか画面から分からない。
+// =============================================================================
+
+export async function saveTransportAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'expense.create')
+
+  const memberId = requiredText(formData, 'member_id')
+  if (memberId === '') return failure('立替える人が指定されていません。')
+
+  // 他人の立替を入れられるのは管理者だけ。DB 側でも同じ判定をする
+  if (memberId !== context.memberId && !can(context.role, 'expense.approve')) {
+    return failure('ほかの人の交通費を入力する権限がありません。')
+  }
+
+  const dates = formData
+    .getAll('row_date')
+    .filter((value): value is string => typeof value === 'string')
+
+  const rows: TransportRow[] = dates.map((date) => ({
+    usedOn: date,
+    amount: integer(formData, `amount_${date}`) ?? 0,
+    siteId: text(formData, `site_${date}`),
+    destination: text(formData, `destination_${date}`),
+    route: text(formData, `route_${date}`),
+    roundTrip: formData.get(`round_trip_${date}`) === 'on',
+  }))
+
+  const checked = checkTransportRows(rows)
+
+  if (checked.issues.length > 0) {
+    const fieldErrors: Record<string, string> = {}
+    for (const issue of checked.issues) {
+      fieldErrors[`${issue.field}_${issue.usedOn}`] = `${issue.usedOn}: ${issue.message}`
+    }
+    return failure('入力を確認してください。', fieldErrors)
+  }
+
+  const submit = formData.get('intent') === 'submit'
+
+  const result = await saveTransportExpenses({
+    memberId,
+    rows: [...checked.rows, ...checked.clearing].map((row) => ({
+      used_on: row.usedOn,
+      amount: row.amount,
+      site_id: row.siteId,
+      destination: row.destination,
+      route: row.route,
+      round_trip: row.roundTrip,
+    })),
+    submit,
+  })
+
+  if (!result.ok) {
+    if (result.reason === 'transport_category_missing') {
+      return failure(
+        '交通費を入れる勘定科目が見つかりません。設定 →「経費の分類」で科目を確かめるか、' +
+          '会社設定で交通費の科目コードを直してください。',
+      )
+    }
+    if (result.reason === 'not_own_record') {
+      return failure('ほかの人の交通費を入力する権限がありません。')
+    }
+    if (result.reason === 'site_not_found') {
+      return failure('選んだ現場が見つかりません。画面を再読み込みしてください。')
+    }
+    return failure('交通費を保存できませんでした。画面を再読み込みしてやり直してください。')
+  }
+
+  const saved = typeof result['saved'] === 'number' ? result['saved'] : 0
+  const cleared = typeof result['cleared'] === 'number' ? result['cleared'] : 0
+  const skipped = typeof result['skipped'] === 'number' ? result['skipped'] : 0
+
+  await recordAudit(context, {
+    action: submit ? 'expense.submitted' : 'expense.transport_saved',
+    targetType: 'expense',
+    targetId: memberId,
+    after: { payer_member_id: memberId, saved, cleared, skipped, total: transportTotal(checked.rows) },
+  })
+
+  revalidatePath(TRANSPORT_PATH)
+  revalidatePath(EXPENSES_PATH)
+
+  const parts: string[] = []
+  parts.push(
+    submit
+      ? `${saved} 日ぶんの交通費を申請しました（合計 ${transportTotal(checked.rows).toLocaleString('ja-JP')} 円）。`
+      : `${saved} 日ぶんの交通費を下書きとして保存しました（合計 ${transportTotal(checked.rows).toLocaleString('ja-JP')} 円）。`,
+  )
+  if (cleared > 0) parts.push(`${cleared} 日ぶんを取り消しました。`)
+  if (skipped > 0) {
+    parts.push(
+      `${skipped} 日ぶんは申請済みのため変更していません。直す場合は経費の画面から差し戻してください。`,
+    )
+  }
+  for (const warning of checked.warnings) parts.push(`${warning.usedOn}: ${warning.message}`)
+
+  return success(parts.join('\n'))
 }

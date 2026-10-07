@@ -86,6 +86,14 @@ export const organizationSettingsSchema = z.object({
    * 超過した申請は警告表示する（ブロックはしない）。
    */
   receipt_input_limit_days: z.number().int().min(1).default(37),
+
+  /**
+   * 交通費に使う勘定科目のコード（024）。
+   *
+   * 会社によって科目の作りが違うため、どの科目に入れるかは設定で持つ。
+   * 既定は、どの会社にも最初から入っている「旅費交通費」のコード。
+   */
+  transport_category_code: z.string().min(1).max(64).default('travel'),
   /** 自己承認を許可するか。既定は禁止。 */
   allow_self_approval: z.boolean().default(false),
   /**

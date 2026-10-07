@@ -1412,3 +1412,163 @@ $$;
 \echo '================================================'
 \echo ' すべての RLS / 不変性チェックに合格しました'
 \echo '================================================'
+
+
+-- =============================================================================
+-- 交通費（024）
+--
+-- 【ここで確かめること】
+--   - 1 か月ぶんをまとめて保存でき、日付ごとに 1 行になる
+--   - もう一度保存すると置き換わる（行が増えない）
+--   - 金額を 0 にすると下書きの行が取り消される
+--   - 申請済みの行は書き換えられない
+--   - 自分の分は member も入れられ、他人の分は admin だけ
+--   - 交通費は「領収書なし」で要確認にならない
+--   - 他社のメンバーには入れられない
+-- =============================================================================
+
+do $$
+declare
+  a_owner  uuid := '11111111-1111-4111-8111-111111111111';
+  a_member uuid := '11111111-1111-4111-8111-111111111113';
+  b_owner  uuid := '22222222-2222-4222-8222-222222222221';
+  staff    uuid := 'a0000000-0000-4000-8000-000000000003';
+  admin_   uuid := 'a0000000-0000-4000-8000-000000000002';
+  r   jsonb;
+  cnt integer;
+  e   public.expenses%rowtype;
+  settlement_ uuid;
+  frozen boolean;
+begin
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(a_member);
+
+  raise notice '--- 交通費: まとめて保存 ---';
+
+  r := public.save_transport_expenses(staff, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-02','amount',840,'route','新宿〜町田','round_trip',true),
+         jsonb_build_object('used_on','2026-11-03','amount',1200,'destination','横浜店','round_trip',true),
+         jsonb_build_object('used_on','2026-11-04','amount',0)
+       ), false);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false) and (r ->> 'saved')::integer = 2,
+    '本人が 1 か月ぶんの交通費をまとめて保存できる');
+
+  select count(*) into cnt from public.expenses
+   where payer_member_id = staff and is_transport and deleted_at is null;
+  perform pg_temp.assert(cnt = 2, '金額の無い日は行を作らない');
+
+  select * into e from public.expenses
+   where payer_member_id = staff and is_transport and used_on = '2026-11-02' and deleted_at is null;
+  perform pg_temp.assert(e.status = 'draft', '既定は下書き');
+  perform pg_temp.assert(e.payment_method = 'personal_advance', '個人立替として作る（精算に乗る）');
+  perform pg_temp.assert(not e.has_receipt, '領収書なしで作る');
+  perform pg_temp.assert(e.transport_route = '新宿〜町田' and e.transport_round_trip,
+    '区間と往復が残る');
+
+  perform pg_temp.assert(
+    (select not needs_review_receipt from public.v_expense_settlement_status
+      where expense_id = e.id),
+    '交通費は「領収書なし」で要確認にならない');
+
+  raise notice '--- 交通費: 置き換え ---';
+
+  r := public.save_transport_expenses(staff, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-02','amount',980,'route','新宿〜町田','round_trip',true),
+         jsonb_build_object('used_on','2026-11-03','amount',0)
+       ), false);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false)
+      and (r ->> 'saved')::integer = 1 and (r ->> 'cleared')::integer = 1,
+    'もう一度保存すると、金額を直した日と取り消した日が分かれる');
+
+  select count(*) into cnt from public.expenses
+   where payer_member_id = staff and is_transport and deleted_at is null;
+  perform pg_temp.assert(cnt = 1, '同じ日に行が増えない（置き換わる）');
+
+  perform pg_temp.assert(
+    (select amount from public.expenses
+      where payer_member_id = staff and is_transport and used_on = '2026-11-02'
+        and deleted_at is null) = 980,
+    '金額が置き換わる');
+
+  raise notice '--- 交通費: 申請したら触らせない ---';
+
+  r := public.save_transport_expenses(staff, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-02','amount',980,'route','新宿〜町田','round_trip',true)
+       ), true);
+  perform pg_temp.assert((r ->> 'submitted')::boolean, '申請として保存できる');
+  perform pg_temp.assert(
+    (select status = 'submitted' from public.expenses
+      where payer_member_id = staff and is_transport and used_on = '2026-11-02'
+        and deleted_at is null),
+    '申請済みになる');
+
+  r := public.save_transport_expenses(staff, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-02','amount',1,'route','書き換え','round_trip',false)
+       ), false);
+  perform pg_temp.assert((r ->> 'skipped')::integer = 1, '申請済みの日は書き換えない');
+  perform pg_temp.assert(
+    (select amount from public.expenses
+      where payer_member_id = staff and is_transport and used_on = '2026-11-02'
+        and deleted_at is null) = 980,
+    '申請済みの金額は変わらない');
+
+  raise notice '--- 交通費: 権限 ---';
+
+  r := public.save_transport_expenses(admin_, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-05','amount',500,'route','代理入力')
+       ), false);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'not_own_record',
+    'member は他人の交通費を入れられない');
+
+  perform auth.set_test_user(a_owner);
+  r := public.save_transport_expenses(staff, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-06','amount',500,'route','代理入力')
+       ), false);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false),
+    '管理者は他人の交通費を代理で入れられる');
+
+  perform auth.set_test_user(b_owner);
+  r := public.save_transport_expenses(staff, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-07','amount',500,'route','他社')
+       ), false);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'not_a_member',
+    'B社の owner は A社のメンバーの交通費を入れられない');
+
+  raise notice '--- 交通費: 精算済みは凍結 ---';
+
+  perform set_config('role', 'postgres', true);
+  select * into e from public.expenses
+   where payer_member_id = staff and is_transport and used_on = '2026-11-06' and deleted_at is null;
+
+  -- 精算済みにしてから、交通費の欄を書き換えようとする
+  insert into public.settlements (organization_id, member_id, amount, settled_by)
+  values (e.organization_id, staff, e.amount, admin_)
+  returning id into settlement_;
+
+  update public.expenses
+     set status = 'settled', settlement_id = settlement_
+   where id = e.id;
+
+  frozen := false;
+  begin
+    update public.expenses set transport_route = 'すり替えた区間' where id = e.id;
+  exception when others then frozen := true;
+  end;
+  perform pg_temp.assert(frozen, '精算済みの交通費は区間を書き換えられない');
+
+  frozen := false;
+  begin
+    -- もとは false（往復の指定なしで作った行）なので、true へ変えようとする
+    update public.expenses set transport_round_trip = true where id = e.id;
+  exception when others then frozen := true;
+  end;
+  perform pg_temp.assert(frozen, '精算済みの交通費は往復の別を書き換えられない');
+
+  perform set_config('role', 'postgres', true);
+end;
+$$;
+
+\echo ''
+\echo '================================================'
+\echo ' 交通費（024）に合格しました'
+\echo '================================================'

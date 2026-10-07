@@ -379,6 +379,11 @@ export interface Database {
           updated_at: string
           created_by: string | null
           updated_by: string | null
+          is_transport: boolean
+          transport_site_id: string | null
+          transport_destination: string | null
+          transport_route: string | null
+          transport_round_trip: boolean | null
         }
         Insert: {
           organization_id: string
@@ -405,6 +410,11 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          is_transport?: boolean
+          transport_site_id?: string | null
+          transport_destination?: string | null
+          transport_route?: string | null
+          transport_round_trip?: boolean | null
         }
         Update: {
           organization_id?: string
@@ -431,6 +441,11 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          is_transport?: boolean
+          transport_site_id?: string | null
+          transport_destination?: string | null
+          transport_route?: string | null
+          transport_round_trip?: boolean | null
         }
         Relationships: []
       }
@@ -1615,6 +1630,7 @@ export interface Database {
           used_on: string | null
           category_id: string | null
           settlement_id: string | null
+          is_transport: boolean | null
           is_settleable: boolean | null
           is_awaiting_approval: boolean | null
           is_unsettled: boolean | null
@@ -1846,6 +1862,14 @@ export interface Database {
           target_worked?: boolean | null
           target_note?: string | null
           target_entries?: Json | null
+        }
+        Returns: Json
+      }
+      save_transport_expenses: {
+        Args: {
+          target_member_id?: string | null
+          target_rows?: Json | null
+          target_submit?: boolean | null
         }
         Returns: Json
       }

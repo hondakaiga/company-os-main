@@ -114,6 +114,8 @@ const SECTIONS: SectionDefinition[] = [
       { href: '/expenses', label: '一覧' },
       // 承認は独立したタブにせず、承認する対象（経費）の中に置く
       { href: '/approvals', label: '承認待ち', capability: 'expense.approve' },
+      // 交通費は出勤日ごとに 1 行。入れ方だけが違い、行は通常の経費として扱う（024）
+      { href: '/expenses/transport', label: '交通費', capability: 'expense.create' },
       // 会社全体の金額を並べる画面なので、全件を見られる人だけ
       { href: '/expenses/monthly', label: '月次集計', viewAllOnly: true },
     ],
