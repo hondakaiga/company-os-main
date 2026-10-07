@@ -12,6 +12,21 @@ Company OS の変更履歴。
 
 ### Added
 
+- **給与明細 / 支払明細書** — 雇用と業務委託の両方に対応し、PDF を本人へメールで送る
+  - マイグレーション `025_payslips.sql`
+    - `payslips` / `payslip_items`（合計は行から計算。控除も正の数で持つ）
+    - `app.save_payslip()` / `begin_payslip_send()` / `finish_payslip_send()` / `discard_payslip()`
+    - 番号は `invoice_counters` を `doc_type = 'payslip'` で使い、請求書とは別の連番
+    - 送信済みは内容も行も凍結。破棄だけは可能（誤りを直す唯一の方法）
+    - 閲覧は本人と admin 以上だけ（`can_view_all` を使わない。`docs/database.md` 4-14）
+  - 画面「給与明細」`/payslips`（一覧 ／ 作成・修正 ／ 詳細＋PDF＋送信 ／ PDF）
+  - capability `payslip.manage`（admin 以上）、監査ログ 5 種
+  - 会社設定 `payslip_enabled`（既定 off）/ `payslip_number_prefix` /
+    `payslip_mail_subject_template` / `payslip_mail_body_template`
+  - メール本文に金額を書かない（誤送信と転送を考える）。BCC の控えも送らない
+  - 検証: `050_assert_invoices.sql` に 33 アサーション、単体テスト 35 件、PDF の生成 4 件
+  - ADR `docs/decisions/0012-payslips.md`
+
 - **交通費** — 経費の中に「出勤日ごとに 1 行」で入れる画面を追加
   - マイグレーション `024_transport_expenses.sql`
     - `expenses` に `is_transport` / `transport_site_id` / `transport_destination` /

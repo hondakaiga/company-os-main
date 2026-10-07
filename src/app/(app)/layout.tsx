@@ -46,7 +46,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       */}
       <Nav
         role={context.role}
-        features={{ performance: context.settings.performance_enabled }}
+        features={{
+          performance: context.settings.performance_enabled,
+          payslip: context.settings.payslip_enabled,
+        }}
       />
 
       {children}

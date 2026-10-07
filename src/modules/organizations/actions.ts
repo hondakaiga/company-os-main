@@ -232,6 +232,29 @@ export async function updatePerformanceSettings(
 }
 
 // ---------------------------------------------------------------------------
+// 給与明細（025）
+// ---------------------------------------------------------------------------
+
+export async function updatePayslipSettings(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const enabled = checkbox(formData, 'payslip_enabled')
+  const prefix = text(formData, 'payslip_number_prefix')
+
+  return saveSettings(
+    {
+      payslip_enabled: enabled,
+      ...(prefix !== null ? { payslip_number_prefix: prefix } : {}),
+    },
+    null,
+    enabled
+      ? '給与明細を有効にしました。請求書のメニューに「給与明細」が出ます。'
+      : '給与明細を無効にしました。発行済みの明細は残っています。',
+  )
+}
+
+// ---------------------------------------------------------------------------
 // 認証
 // ---------------------------------------------------------------------------
 

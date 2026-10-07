@@ -75,7 +75,7 @@ interface SectionDefinition {
  * ここで settings 全体を受け取らないのは、ドメイン層が
  * 会社設定の型に依存しないようにするため。
  */
-export type FeatureFlag = 'performance'
+export type FeatureFlag = 'performance' | 'payslip'
 
 export type FeatureFlags = Partial<Record<FeatureFlag, boolean>>
 
@@ -129,6 +129,12 @@ const SECTIONS: SectionDefinition[] = [
       // 会社全体の回収状況を並べる画面なので、全件を見られる人だけ
       { href: '/invoices/unpaid', label: '未入金', viewAllOnly: true },
       { href: '/received-invoices', label: '受領' },
+      // 給与明細／支払明細書。会社設定で有効にした会社だけに出す（025）
+      {
+        href: '/payslips',
+        label: '給与明細',
+        featureFlag: 'payslip',
+      },
     ],
   },
   {

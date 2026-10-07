@@ -1,0 +1,113 @@
+/**
+ * 明細の PDF を実際に生成して確かめる。
+ *
+ * 描画ライブラリとフォントの組み合わせは、型検査や単体テストでは壊れたことに気づけない
+ * （日本語が豆腐になる、長い項目名が枠からはみ出す、など）。
+ * ここで実際に PDF を作り、文字が埋め込まれていることを確認する。
+ *
+ * 生成した PDF は PAYSLIP_PDF_OUT を指定するとそこに保存する（目視確認用）。
+ */
+
+import { writeFileSync } from 'node:fs'
+
+import { describe, expect, it } from 'vitest'
+
+import { buildPayslipPdfModel } from '@/modules/payslips/domain/pdf-model'
+import { renderPayslipPdf } from '@/modules/payslips/pdf'
+import type { PayslipKind } from '@/modules/payslips/domain/payslip'
+
+function sample(kind: PayslipKind, lineCount = 5) {
+  const earnings = Array.from({ length: lineCount }, (_, index) => ({
+    name:
+      index === 1
+        ? 'とても長い項目名が枠からはみ出さずに折り返されることを確認するための項目名です。切り捨ててはいけません。'
+        : `支給項目 ${index + 1}`,
+    amount: 100_000 + index * 1_234,
+  }))
+  const deductions = [
+    { name: kind === 'contract' ? '源泉徴収税' : '健康保険料', amount: 33_693 },
+    { name: kind === 'contract' ? '振込手数料' : '厚生年金保険料', amount: 440 },
+  ]
+
+  const gross = earnings.reduce((sum, item) => sum + item.amount, 0)
+  const deduction = deductions.reduce((sum, item) => sum + item.amount, 0)
+
+  return buildPayslipPdfModel(
+    {
+      slipNumber: 'PAY-2026-0001',
+      kind,
+      year: 2026,
+      month: 10,
+      payDate: '2026-11-25',
+      note: '不明な点があればご連絡ください。',
+      recipient: { name: '本田 海河', employeeCode: 'E-001' },
+      earnings,
+      deductions,
+      totals: { gross, deduction, net: gross - deduction },
+    },
+    {
+      companyName: 'ベータ工業',
+      legalName: 'ベータ工業株式会社',
+      postalCode: '100-0001',
+      address: '東京都千代田区千代田1-1',
+      tel: '03-0000-0000',
+      email: 'keiri@beta.example.com',
+    },
+  )
+}
+
+describe('明細 PDF の生成', () => {
+  it('日本語フォントを埋め込んだ PDF が作れる（支払明細書）', async () => {
+    const pdf = await renderPayslipPdf(sample('contract'))
+
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+    // フォントがサブセットで埋め込まれている（豆腐にならない）
+    expect(pdf.toString('latin1')).toMatch(/NotoSansJP/)
+    // 必要な文字だけを埋め込むので、フォント 1 本分（5MB）より十分小さい
+    expect(pdf.byteLength).toBeLessThan(500_000)
+
+    if (process.env['PAYSLIP_PDF_OUT']) writeFileSync(process.env['PAYSLIP_PDF_OUT'], pdf)
+  })
+
+  it('給与明細でも作れる', async () => {
+    const pdf = await renderPayslipPdf(sample('salary'))
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+
+    if (process.env['PAYSLIP_PDF_OUT_SALARY'])
+      writeFileSync(process.env['PAYSLIP_PDF_OUT_SALARY'], pdf)
+  })
+
+  it('項目が多くても生成でき、複数ページになる', async () => {
+    const pdf = await renderPayslipPdf(sample('salary', 45))
+    const pages = pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []
+    expect(pages.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('控除が 1 件も無くても生成できる', async () => {
+    const model = buildPayslipPdfModel(
+      {
+        slipNumber: 'PAY-2026-0002',
+        kind: 'contract',
+        year: 2026,
+        month: 10,
+        payDate: null,
+        note: null,
+        recipient: { name: '佐藤 あすか', employeeCode: null },
+        earnings: [{ name: '業務委託報酬', amount: 50_000 }],
+        deductions: [],
+        totals: { gross: 50_000, deduction: 0, net: 50_000 },
+      },
+      {
+        companyName: 'ベータ工業',
+        legalName: null,
+        postalCode: null,
+        address: null,
+        tel: null,
+        email: null,
+      },
+    )
+
+    const pdf = await renderPayslipPdf(model)
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+  })
+})

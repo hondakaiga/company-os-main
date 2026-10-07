@@ -1028,6 +1028,144 @@ export interface Database {
         }
         Relationships: []
       }
+      payslip_items: {
+        Row: {
+          organization_id: string
+          id: string
+          payslip_id: string
+          line_no: number
+          section: Database['app']['Enums']['payslip_section']
+          name: string
+          amount: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          payslip_id: string
+          line_no: number
+          section: Database['app']['Enums']['payslip_section']
+          name: string
+          amount: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          payslip_id?: string
+          line_no?: number
+          section?: Database['app']['Enums']['payslip_section']
+          name?: string
+          amount?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      payslips: {
+        Row: {
+          organization_id: string
+          id: string
+          member_id: string
+          kind: Database['app']['Enums']['payslip_kind']
+          year: number
+          month: number
+          pay_date: string | null
+          slip_number: string
+          sequence_number: number
+          issue_year: number
+          recipient_snapshot: Json
+          gross_total: number
+          deduction_total: number
+          net_total: number
+          status: Database['app']['Enums']['payslip_status']
+          note: string | null
+          recipients: string[]
+          pdf_file_id: string | null
+          approved_by: string | null
+          approved_at: string | null
+          sent_at: string | null
+          sent_by: string | null
+          send_error: string | null
+          send_attempts: number
+          last_send_attempt_at: string | null
+          discarded_at: string | null
+          discard_reason: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          member_id: string
+          kind: Database['app']['Enums']['payslip_kind']
+          year: number
+          month: number
+          pay_date?: string | null
+          slip_number: string
+          sequence_number: number
+          issue_year: number
+          recipient_snapshot: Json
+          gross_total?: number
+          deduction_total?: number
+          net_total?: number
+          status?: Database['app']['Enums']['payslip_status']
+          note?: string | null
+          recipients?: string[]
+          pdf_file_id?: string | null
+          approved_by?: string | null
+          approved_at?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          send_error?: string | null
+          send_attempts?: number
+          last_send_attempt_at?: string | null
+          discarded_at?: string | null
+          discard_reason?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          member_id?: string
+          kind?: Database['app']['Enums']['payslip_kind']
+          year?: number
+          month?: number
+          pay_date?: string | null
+          slip_number?: string
+          sequence_number?: number
+          issue_year?: number
+          recipient_snapshot?: Json
+          gross_total?: number
+          deduction_total?: number
+          net_total?: number
+          status?: Database['app']['Enums']['payslip_status']
+          note?: string | null
+          recipients?: string[]
+          pdf_file_id?: string | null
+          approved_by?: string | null
+          approved_at?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          send_error?: string | null
+          send_attempts?: number
+          last_send_attempt_at?: string | null
+          discarded_at?: string | null
+          discard_reason?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       performance_carriers: {
         Row: {
           organization_id: string
@@ -1732,6 +1870,14 @@ export interface Database {
         }
         Returns: Json
       }
+      begin_payslip_send: {
+        Args: {
+          target_payslip_id?: string | null
+          target_recipients?: unknown | null
+          target_pdf_file_id?: string | null
+        }
+        Returns: Json
+      }
       claim_due_invoices: {
         Args: {
           max_count?: number | null
@@ -1767,6 +1913,13 @@ export interface Database {
         }
         Returns: Json
       }
+      discard_payslip: {
+        Args: {
+          target_payslip_id?: string | null
+          reason?: string | null
+        }
+        Returns: Json
+      }
       execute_settlement: {
         Args: {
           target_member_id?: string | null
@@ -1779,6 +1932,14 @@ export interface Database {
       finish_invoice_send: {
         Args: {
           target_invoice_id?: string | null
+          succeeded?: boolean | null
+          failure_message?: string | null
+        }
+        Returns: Json
+      }
+      finish_payslip_send: {
+        Args: {
+          target_payslip_id?: string | null
           succeeded?: boolean | null
           failure_message?: string | null
         }
@@ -1851,6 +2012,19 @@ export interface Database {
           target_send_mode?: string | null
           target_send_at?: string | null
           target_bank_account_id?: string | null
+        }
+        Returns: Json
+      }
+      save_payslip: {
+        Args: {
+          target_payslip_id?: string | null
+          target_member_id?: string | null
+          target_kind?: string | null
+          target_year?: number | null
+          target_month?: number | null
+          target_pay_date?: string | null
+          target_note?: string | null
+          target_items?: Json | null
         }
         Returns: Json
       }
@@ -1931,6 +2105,9 @@ export interface Database {
       invoice_status: 'draft' | 'pending_approval' | 'approved' | 'scheduled' | 'sending' | 'sent' | 'discarded'
       member_role: 'viewer' | 'member' | 'admin' | 'owner'
       payment_method: 'personal_advance' | 'corporate_card' | 'petty_cash'
+      payslip_kind: 'salary' | 'contract'
+      payslip_section: 'earning' | 'deduction'
+      payslip_status: 'draft' | 'pending_approval' | 'approved' | 'sending' | 'sent' | 'discarded'
       received_invoice_status: 'unconfirmed' | 'confirmed' | 'paid'
       storage_provider: 'supabase' | 'google_drive'
       tax_rate_type: 'rate_10' | 'rate_8' | 'exempt' | 'unknown'

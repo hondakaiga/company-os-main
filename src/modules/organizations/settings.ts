@@ -94,6 +94,23 @@ export const organizationSettingsSchema = z.object({
    * 既定は、どの会社にも最初から入っている「旅費交通費」のコード。
    */
   transport_category_code: z.string().min(1).max(64).default('travel'),
+
+  // --- 給与明細 / 支払明細書（025）---
+
+  /** 明細番号の接頭辞。請求書とは別の連番になる。 */
+  payslip_number_prefix: z.string().min(1).max(32).default('PAY'),
+  /** 本人へ送るメールの件名。{{title}} は「給与明細」か「支払明細書」。 */
+  payslip_mail_subject_template: z
+    .string()
+    .default('{{year}}年{{month}}月の{{title}}（{{company_name}}）'),
+  payslip_mail_body_template: z.string().default(''),
+  /**
+   * 給与明細を使うか。
+   *
+   * 請求書だけを使う会社もあるため、既定は無効にしておく。
+   * 有効にするまでメニューにも出さない（performance_enabled と同じ考え方）。
+   */
+  payslip_enabled: z.boolean().default(false),
   /** 自己承認を許可するか。既定は禁止。 */
   allow_self_approval: z.boolean().default(false),
   /**

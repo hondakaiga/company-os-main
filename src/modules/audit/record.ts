@@ -47,6 +47,13 @@ export const AUDIT_ACTIONS = [
   'expense.transport_saved',
   'settlement.executed',
   'settlement.reversed',
+  // 給与明細／支払明細書（025）。個人の収入の記録そのものなので、
+  // 誰がいつ作り、誰に送ったかを必ず追えるようにする
+  'payslip.created',
+  'payslip.updated',
+  'payslip.sent',
+  'payslip.send_failed',
+  'payslip.discarded',
   'received_invoice.received',
   'received_invoice.confirmed',
   'received_invoice.paid',

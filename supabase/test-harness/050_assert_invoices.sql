@@ -906,3 +906,218 @@ $$;
 \echo '================================================'
 \echo ' 入金と未入金（022）に合格しました'
 \echo '================================================'
+
+
+-- =============================================================================
+-- 給与明細 / 支払明細書（025）
+--
+-- 【ここで確かめること】
+--   - 合計は行から計算される（引数で渡せない）
+--   - 控除が支給を超える明細は作れない
+--   - 1 人 1 月 1 枚
+--   - 番号は請求書とは別の連番になる
+--   - 送信済みは内容を変更できない。破棄して作り直す
+--   - 本人は自分の明細だけ見られる。閲覧専用には見えない
+--   - member は作れない。他社には見えない
+-- =============================================================================
+
+do $$
+declare
+  beta  uuid := (select id from public.organizations where slug = 'beta');
+  alpha uuid := (select id from public.organizations where slug = 'alpha');
+  owner_user uuid; staff_user uuid; viewer_user uuid; alpha_owner_user uuid;
+  staff_member uuid; owner_member uuid;
+  pdf uuid;
+  r jsonb;
+  slip uuid; slip2 uuid;
+  row_ public.payslips%rowtype;
+  blocked boolean;
+  cnt integer;
+  items jsonb := jsonb_build_array(
+    jsonb_build_object('section','earning','name','業務委託報酬','amount',330000),
+    jsonb_build_object('section','earning','name','立替精算','amount',4080),
+    jsonb_build_object('section','deduction','name','源泉徴収税','amount',33693)
+  );
+begin
+  raise notice '--- 明細: 作成と合計 ---';
+
+  select m.user_id, m.id into owner_user, owner_member from public.organization_members m
+   where m.organization_id = beta and m.role = 'owner' and m.user_id is not null limit 1;
+  select m.user_id, m.id into staff_user, staff_member from public.organization_members m
+   where m.organization_id = beta and m.role = 'member' and m.user_id is not null limit 1;
+  select m.user_id into alpha_owner_user from public.organization_members m
+   where m.organization_id = alpha and m.role = 'owner' and m.user_id is not null limit 1;
+  select id into pdf from public.files where organization_id = beta limit 1;
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(owner_user);
+
+  r := public.save_payslip(null, staff_member, 'contract', 2026, 10, '2026-11-25', 'テスト', items);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '管理者は明細を作れる');
+  slip := (r ->> 'payslip_id')::uuid;
+
+  perform pg_temp.assert((r ->> 'gross_total')::bigint = 334080, '支給の合計が行から計算される');
+  perform pg_temp.assert((r ->> 'deduction_total')::bigint = 33693, '控除の合計が行から計算される');
+  perform pg_temp.assert((r ->> 'net_total')::bigint = 300387, '差引支給額は支給 − 控除');
+
+  perform set_config('role', 'postgres', true);
+  select * into row_ from public.payslips where id = slip;
+  perform pg_temp.assert(row_.status = 'pending_approval', '作成した時点では未送信');
+  perform pg_temp.assert(row_.recipient_snapshot ->> 'name' is not null, '宛名を凍結する');
+  perform pg_temp.assert(row_.slip_number like '%-2026-%', '番号は {接頭辞}-{年}-{4桁}');
+  perform pg_temp.assert(
+    (select count(*) from public.payslip_items where payslip_id = slip) = 3,
+    '行が 3 つ入る');
+  perform set_config('role', 'authenticated', true);
+
+  -- 番号は請求書と別の連番
+  perform pg_temp.assert(
+    (select last_number from public.invoice_counters
+      where organization_id = beta and year = 2026 and doc_type = 'payslip') = 1,
+    '明細の連番は請求書とは別に進む');
+
+  raise notice '--- 明細: 受け付けない入力 ---';
+
+  r := public.save_payslip(null, owner_member, 'contract', 2026, 10, null, null,
+         jsonb_build_array(
+           jsonb_build_object('section','earning','name','報酬','amount',1000),
+           jsonb_build_object('section','deduction','name','源泉','amount',2000)));
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'deduction_exceeds_gross',
+    '控除が支給を超える明細は作れない');
+
+  r := public.save_payslip(null, owner_member, 'contract', 2026, 13, null, null, items);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_month', '13 月は作れない');
+
+  r := public.save_payslip(null, owner_member, 'bonus', 2026, 10, null, null, items);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_kind', '知らない種類は作れない');
+
+  r := public.save_payslip(null, owner_member, 'salary', 2026, 10, null, null, '[]'::jsonb);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'items_required', '行が無い明細は作れない');
+
+  r := public.save_payslip(null, owner_member, 'salary', 2026, 10, null, null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','','amount',1000)));
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_item', '項目名の無い行は作れない');
+
+  r := public.save_payslip(null, owner_member, 'salary', 2026, 10, null, null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','基本給','amount',-1)));
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_item', 'マイナスの金額は入れられない');
+
+  -- 1 人 1 月 1 枚
+  blocked := false;
+  begin
+    r := public.save_payslip(null, staff_member, 'contract', 2026, 10, null, null, items);
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '同じ人の同じ月の明細は 2 枚作れない');
+
+  raise notice '--- 明細: 直す ---';
+
+  r := public.save_payslip(slip, staff_member, 'contract', 2026, 10, '2026-11-25', '直した',
+         jsonb_build_array(
+           jsonb_build_object('section','earning','name','業務委託報酬','amount',300000),
+           jsonb_build_object('section','deduction','name','源泉徴収税','amount',30630)));
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false) and (r ->> 'net_total')::bigint = 269370,
+    '未送信の明細は直せて、合計も計算し直される');
+  perform pg_temp.assert(
+    (select count(*) from public.payslip_items where payslip_id = slip) = 2,
+    '行は入れ替わる（古い行が残らない）');
+
+  raise notice '--- 明細: 送信 ---';
+
+  r := public.begin_payslip_send(slip, array['member-b@b.example.com'], null);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'pdf_required', 'PDF が無いと送信を始められない');
+
+  r := public.begin_payslip_send(slip, array['not-an-address'], pdf);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_recipient', '宛先の形式を確かめる');
+
+  r := public.begin_payslip_send(slip, '{}'::text[], pdf);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'recipient_required', '宛先が無ければ送信できない');
+
+  r := public.begin_payslip_send(slip, array[' Member-B@b.example.com '], pdf);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '前後の空白と大文字は整えて受け付ける');
+
+  r := public.begin_payslip_send(slip, array['member-b@b.example.com'], pdf);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'not_sendable', '送信中の明細を二重に送信開始できない');
+
+  r := public.finish_payslip_send(slip, false, 'Resend が 500 を返した');
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '失敗を記録できる');
+  perform pg_temp.assert(
+    (select status = 'approved' and send_error is not null from public.payslips where id = slip),
+    '失敗したら承認済み・未送信に戻る（再送できる）');
+
+  r := public.begin_payslip_send(slip, array['member-b@b.example.com'], pdf);
+  r := public.finish_payslip_send(slip, true, null);
+  perform pg_temp.assert(
+    (select status = 'sent' and sent_at is not null from public.payslips where id = slip),
+    '成功したら送信済みになる');
+
+  raise notice '--- 明細: 送信済みは凍結 ---';
+
+  r := public.save_payslip(slip, staff_member, 'contract', 2026, 10, null, null, items);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'not_editable', '送信済みの明細は直せない');
+
+  blocked := false;
+  begin
+    update public.payslips set net_total = 1 where id = slip;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '送信済みの明細は金額を直接書き換えられない');
+
+  blocked := false;
+  begin
+    insert into public.payslip_items (organization_id, payslip_id, line_no, section, name, amount)
+    values (beta, slip, 99, 'earning', '後から足す', 1);
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '送信済みの明細に行を足せない');
+
+  raise notice '--- 明細: 破棄して作り直す ---';
+
+  r := public.discard_payslip(slip, '金額の誤り');
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '送信済みでも破棄できる');
+
+  r := public.save_payslip(null, staff_member, 'contract', 2026, 10, null, null, items);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false),
+    '破棄したあとは同じ月で作り直せる');
+  slip2 := (r ->> 'payslip_id')::uuid;
+  perform pg_temp.assert((r ->> 'slip_number') <> row_.slip_number, '作り直すと番号が変わる');
+
+  raise notice '--- 明細: 権限と組織の分離 ---';
+
+  perform auth.set_test_user(staff_user);
+  r := public.save_payslip(null, staff_member, 'contract', 2026, 9, null, null, items);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'insufficient_role',
+    'member は明細を作れない');
+
+  perform pg_temp.assert(
+    (select count(*) from public.payslips where id = slip2) = 1,
+    '本人は自分の明細を見られる');
+
+  -- RLS は例外ではなく「対象 0 行」で止める。値が変わっていないことで確かめる
+  update public.payslips set net_total = 1 where id = slip2;
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert(
+    (select net_total from public.payslips where id = slip2) = 300387,
+    'member は明細を書き換えられない（RLS が 0 行で止める）');
+  perform set_config('role', 'authenticated', true);
+
+  perform auth.set_test_user(alpha_owner_user);
+  perform pg_temp.assert(
+    (select count(*) from public.payslips where id = slip2) = 0,
+    'A社の owner に B社の明細は見えない');
+  perform pg_temp.assert(
+    (select count(*) from public.payslip_items where payslip_id = slip2) = 0,
+    'A社の owner に B社の明細の行は見えない');
+
+  r := public.discard_payslip(slip2, '他社から破棄');
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'not_a_member',
+    'A社の owner は B社の明細を破棄できない');
+
+  perform set_config('role', 'postgres', true);
+end;
+$$;
+
+\echo ''
+\echo '================================================'
+\echo ' 給与明細 / 支払明細書（025）に合格しました'
+\echo '================================================'

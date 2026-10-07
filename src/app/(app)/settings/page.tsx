@@ -11,6 +11,7 @@ import {
   updateFileCategories,
   updateInvoiceSettings,
   updateMailSettings,
+  updatePayslipSettings,
   updatePerformanceSettings,
 } from '@/modules/organizations/actions'
 import { getOrganization, getSettings } from '@/modules/organizations/repository'
@@ -279,6 +280,35 @@ export default async function SettingsPage() {
             <Link href="/performance/submission-settings">提出設定へ</Link>
           </p>
         )}
+      </section>
+
+      {/* ── 給与明細 ─────────────────────────────────────── */}
+      <section className="panel">
+        <h2>給与明細</h2>
+        <Form action={updatePayslipSettings}>
+          <Checkbox
+            name="payslip_enabled"
+            label="給与明細を使う"
+            defaultChecked={settings.payslip_enabled}
+          />
+          <p className="hint">
+            雇用の方への給与明細と、業務委託の方への支払明細書を発行する機能です。
+            on にすると請求書のメニューに「給与明細」が出ます。発行できるのは管理者だけで、
+            本人は自分の分だけを見られます。
+          </p>
+          <Field
+            label="明細番号の接頭辞"
+            name="payslip_number_prefix"
+            hint="請求書とは別の連番になります（例: PAY-2026-0001）。"
+          >
+            <TextInput
+              name="payslip_number_prefix"
+              defaultValue={settings.payslip_number_prefix}
+              placeholder="PAY"
+              hint
+            />
+          </Field>
+        </Form>
       </section>
 
       {/* ── ファイル区分 ─────────────────────────────────── */}

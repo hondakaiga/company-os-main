@@ -60,6 +60,7 @@ export type Capability =
   | 'audit.view'
   | 'performance.create'
   | 'performance.manage'
+  | 'payslip.manage'
 
 /** 各操作に必要な最低ロール（要件 4-3 の表）。 */
 const REQUIRED_ROLE: Record<Capability, MemberRole> = {
@@ -86,6 +87,11 @@ const REQUIRED_ROLE: Record<Capability, MemberRole> = {
   //   現場・キャリアのマスタは既存の master.manage（取引先・経費の分類・振込先）と同じ扱い。
   'performance.create': 'member',
   'performance.manage': 'admin',
+  // 給与明細の作成・送信・破棄は admin 以上。
+  // 「見る」側の capability は作らない。本人は自分の分だけ、admin 以上は全員分、
+  // という線は RLS で引いている（025 / docs/database.md 4-14）。
+  // 給与は個人の収入そのものなので、ここだけは canViewAll（viewer を含む）を使わない。
+  'payslip.manage': 'admin',
 }
 
 export function can(role: MemberRole, capability: Capability): boolean {

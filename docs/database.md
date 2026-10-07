@@ -51,6 +51,7 @@ SQL の正本は migration ファイルです。矛盾があれば migration が
 | `022_invoice_payments.sql` | 発行請求書への入金（追記のみ）と未入金のビュー |
 | `023_performance_schedule.sql` | 出勤予定（シフト制）。提出対象を曜日ではなく月ごとの出勤日で決める。自分の予定は本人も入れられる |
 | `024_transport_expenses.sql` | 交通費。経費の行に交通費の欄を足し、1 か月ぶんをまとめて保存する |
+| `025_payslips.sql` | 給与明細／支払明細書。雇用と業務委託を 1 つの形で扱い、本人へメールで送る |
 
 **既存の migration ファイルは書き換えません。** 変更は必ず新しい番号のファイルで行います。
 
@@ -354,7 +355,36 @@ SQL と画面の 2 か所に書くと必ずずれるためです（判定は `sr
 どの勘定科目に入れるかは会社ごとに違うため、会社設定 `transport_category_code`
 （既定 `travel`）で持ちます。
 
-### 4-14. ビューには必ず `security_invoker = true`
+### 4-14. 給与明細だけは `can_view_all` を使わない
+
+ほかのテーブルは「全件を見られる人（viewer / admin / owner）」を
+`app.can_view_all` で判定しています。**`payslips` だけはこれを使いません。**
+
+```sql
+create policy payslips_select on public.payslips
+  for select to authenticated
+  using (
+    (select app.has_role(organization_id, 'admin'))
+    or member_id = (select app.current_member_id(organization_id))
+  );
+```
+
+給与は個人の収入そのもので、閲覧専用の人に全員分を見せる理由がないためです。
+本人は自分の分、admin 以上は全員分、という線を引いています。
+`roles.ts` の「読み取り専用の capability を足さない」という方針からは外れますが、
+ここは意図した例外です（`capability` は `payslip.manage` だけで、作成・送信・破棄に使います）。
+
+**合計は行から計算します。** 行の金額は手入力ですが、合計を人が入力する経路は作りません
+（請求書の 4-7 と同じ考え方）。控除も正の数で持ち、差し引きは合計の計算で行います。
+控除が支給を超える明細は保存できません。
+
+**送信済みは凍結しますが、破棄だけはできます。** 誤った明細を直す唯一の方法が
+「破棄して新しい番号で作り直す」だからです。請求書は送信済みを破棄できませんが、
+相手が社外か社内かで取り消しの意味が違うため、ここは分けています。
+
+番号は `invoice_counters` を `doc_type = 'payslip'` で使い、請求書とは別の連番になります。
+
+### 4-15. ビューには必ず `security_invoker = true`
 
 指定しないと、ビュー作成者の権限で下位テーブルの RLS が評価され、
 **組織分離が完全に無効になります**。`scripts/check-rls.ts` が指定漏れを検出します。
