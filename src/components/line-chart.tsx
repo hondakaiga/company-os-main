@@ -14,6 +14,13 @@
  *   サーバーで SVG を返すので、読み込んだ瞬間に出る。
  *   値は <title> で読める（ブラウザ標準のツールチップ・読み上げ対応）。
  *   同じ数字は必ず近くの表にも出す。色や線を読まないと分からない作りにはしない。
+ *
+ * 【スマホ用に横長でない形も描いておく】
+ *   SVG を幅 100% で伸び縮みさせると、中の文字も一緒に伸び縮みする。
+ *   横 640 の絵をスマホの 330px に収めると倍率が約 0.5 になり、
+ *   11px で書いた軸の数字が 6px ほどになって読めない。
+ *   そこで、同じデータで横幅の違う 2 枚を描いておき、CSS でどちらか一方だけ出す。
+ *   サーバーで描くので切り替えに JavaScript は要らず、絵は 1 枚ぶんしか見えない。
  */
 
 import { plotLine, sharedMax, toPath, type ChartPoint } from '@/modules/performance/domain/chart'
@@ -25,9 +32,107 @@ export interface LineChartSeries {
   context?: boolean
 }
 
-const WIDTH = 640
 const AXIS_LEFT = 36
 const AXIS_RIGHT = 12
+
+/** 広い画面用（横長）。 */
+const WIDE_WIDTH = 640
+/** スマホ用。画面の幅に近いので、文字がほぼ原寸で出る。 */
+const NARROW_WIDTH = 330
+
+function Plot({
+  series,
+  valueLabel,
+  format,
+  width,
+  height,
+  max,
+  className,
+}: {
+  series: readonly LineChartSeries[]
+  valueLabel: string
+  format: (value: number) => string
+  width: number
+  height: number
+  max: number
+  className: string
+}) {
+  const geometries = series.map((item) => plotLine(item.points, { width, height, max }))
+  const axis = geometries[0]
+  if (axis === undefined) return null
+
+  const labels = series[0]?.points.map((point) => point.label) ?? []
+  const labelX = (index: number): number =>
+    labels.length <= 1
+      ? width / 2
+      : AXIS_LEFT + ((width - AXIS_LEFT - AXIS_RIGHT) / (labels.length - 1)) * index
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className={className}
+      role="img"
+      aria-label={`${valueLabel}の推移`}
+      preserveAspectRatio="none"
+    >
+      {/* 目盛り線は背景として薄く。読むのは線であって罫線ではない */}
+      {axis.gridLines.map((line) => (
+        <g key={line.value}>
+          <line
+            x1={AXIS_LEFT}
+            x2={width - AXIS_RIGHT}
+            y1={line.y}
+            y2={line.y}
+            className="chart-grid"
+            vectorEffect="non-scaling-stroke"
+          />
+          <text x={AXIS_LEFT - 4} y={line.y + 4} className="chart-axis" textAnchor="end">
+            {format(line.value)}
+          </text>
+        </g>
+      ))}
+
+      {series.map((item, index) => {
+        const geometry = geometries[index]
+        if (geometry === undefined) return null
+        const isContext = item.context === true
+
+        return (
+          <g key={item.name}>
+            {geometry.segments.map((segment, segmentIndex) => (
+              <path
+                key={segmentIndex}
+                d={toPath(segment)}
+                className={isContext ? 'chart-line context' : 'chart-line'}
+                fill="none"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+            {!isContext &&
+              geometry.points.map((point) => (
+                <circle key={point.label} cx={point.x} cy={point.y} r={5} className="chart-dot">
+                  <title>{`${point.label} ${item.name}: ${format(point.value)}`}</title>
+                </circle>
+              ))}
+          </g>
+        )
+      })}
+
+      {/* 横軸は月だけ。すべての点に数字を書くと読めなくなる */}
+      {labels.map((label, index) => (
+        <text
+          key={`${label}-${index}`}
+          x={labelX(index)}
+          y={height - 6}
+          className="chart-axis"
+          textAnchor="middle"
+        >
+          {label}
+        </text>
+      ))}
+    </svg>
+  )
+}
 
 export function LineChart({
   series,
@@ -48,81 +153,15 @@ export function LineChart({
     return <p className="muted">グラフに出せる実績がまだありません（{valueLabel}）。</p>
   }
 
+  // 2 枚とも同じ上限で描く。画面の幅で目盛りが変わると、見比べたときに混乱する。
   const max = sharedMax(series.map((item) => item.points))
-  const geometries = series.map((item) => plotLine(item.points, { width: WIDTH, height, max }))
-  const axis = geometries[0]
-  if (axis === undefined) return null
-
-  const labels = series[0]?.points.map((point) => point.label) ?? []
-  const labelX = (index: number): number =>
-    labels.length <= 1
-      ? WIDTH / 2
-      : AXIS_LEFT + ((WIDTH - AXIS_LEFT - AXIS_RIGHT) / (labels.length - 1)) * index
+  const shared = { series, valueLabel, format, max }
 
   return (
     <figure className="chart">
-      <svg
-        viewBox={`0 0 ${WIDTH} ${height}`}
-        role="img"
-        aria-label={`${valueLabel}の推移`}
-        preserveAspectRatio="none"
-      >
-        {/* 目盛り線は背景として薄く。読むのは線であって罫線ではない */}
-        {axis.gridLines.map((line) => (
-          <g key={line.value}>
-            <line
-              x1={AXIS_LEFT}
-              x2={WIDTH - AXIS_RIGHT}
-              y1={line.y}
-              y2={line.y}
-              className="chart-grid"
-              vectorEffect="non-scaling-stroke"
-            />
-            <text x={AXIS_LEFT - 4} y={line.y + 4} className="chart-axis" textAnchor="end">
-              {format(line.value)}
-            </text>
-          </g>
-        ))}
-
-        {series.map((item, index) => {
-          const geometry = geometries[index]
-          if (geometry === undefined) return null
-          const isContext = item.context === true
-
-          return (
-            <g key={item.name}>
-              {geometry.segments.map((segment, segmentIndex) => (
-                <path
-                  key={segmentIndex}
-                  d={toPath(segment)}
-                  className={isContext ? 'chart-line context' : 'chart-line'}
-                  fill="none"
-                  vectorEffect="non-scaling-stroke"
-                />
-              ))}
-              {!isContext &&
-                geometry.points.map((point) => (
-                  <circle key={point.label} cx={point.x} cy={point.y} r={5} className="chart-dot">
-                    <title>{`${point.label} ${item.name}: ${format(point.value)}`}</title>
-                  </circle>
-                ))}
-            </g>
-          )
-        })}
-
-        {/* 横軸は月だけ。すべての点に数字を書くと読めなくなる */}
-        {labels.map((label, index) => (
-          <text
-            key={`${label}-${index}`}
-            x={labelX(index)}
-            y={height - 6}
-            className="chart-axis"
-            textAnchor="middle"
-          >
-            {label}
-          </text>
-        ))}
-      </svg>
+      <Plot {...shared} width={WIDE_WIDTH} height={height} className="chart-wide" />
+      {/* スマホでは縦に少し伸ばす。横が狭いぶん、線の上下の差が見えなくなるため */}
+      <Plot {...shared} width={NARROW_WIDTH} height={height - 20} className="chart-narrow" />
 
       <figcaption className="muted">
         縦軸は{valueLabel}（0 からの目盛り）。実績が無い月は線が切れます。

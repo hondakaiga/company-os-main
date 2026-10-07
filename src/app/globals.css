@@ -177,7 +177,9 @@ a.button.secondary:hover { color: var(--text); }
 
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
 dl.kv dt { color: var(--text-muted); font-size: 0.9rem; }
-dl.kv dd { margin: 0; }
+/* メールアドレスや登録番号は区切りが無いので、枠からはみ出す。
+   どこでも折り返してよいことにして、横スクロールが出ないようにする。 */
+dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------------------
    ナビゲーション
@@ -311,7 +313,18 @@ ul.notice { padding-left: 32px; }
 /* ---------------------------------------------------------------------------
    一覧表
 --------------------------------------------------------------------------- */
-.table-scroll { overflow-x: auto; margin: 16px 0; }
+/* 横に滑らせる一覧表。
+   狭い画面では右端が切れるだけで「まだ続きがある」ことが分からないので、
+   端に薄い影を出す。影は背景として敷いてあり、端まで送ると消える。 */
+.table-scroll {
+  overflow-x: auto;
+  margin: 16px 0;
+  background:
+    linear-gradient(to right, var(--surface), transparent) 0 0 / 20px 100% no-repeat local,
+    linear-gradient(to left, var(--surface), transparent) 100% 0 / 20px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--border-strong), transparent) 0 0 / 8px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--border-strong), transparent) 100% 0 / 8px 100% no-repeat scroll;
+}
 
 table {
   width: 100%;
@@ -723,6 +736,10 @@ details.more[open] > summary { margin-bottom: 4px; font-weight: 600; color: var(
   overflow: visible;
 }
 
+/* 同じグラフを横長とスマホ用の 2 枚描いてあり、幅に合うほうだけ出す。
+   display: none にすると読み上げの対象からも外れるので、二重に読まれない。 */
+.chart .chart-narrow { display: none; }
+
 .chart-grid { stroke: var(--border); stroke-width: 1px; }
 .chart-axis { fill: var(--text-faint); font-size: 11px; }
 
@@ -810,7 +827,56 @@ table.calendar th { text-align: center; font-size: 0.8rem; color: var(--text-mut
   border: 0;
 }
 
+/* =============================================================================
+   狭い画面（スマホ）
+
+   【方針】
+     ① 画面の外に何も出さない。横に動かさないと読めない画面を作らない。
+     ② 例外は一覧表だけ。列を無理に詰めると日本語が 1 文字ずつ折り返して
+        かえって読めなくなるため、表は幅を保ったまま横に滑らせる。
+     ③ 余白を削って本文の幅を稼ぐ。28px の余白は両側で 56px、
+        390px の画面では 1 割以上を占める。
+   ========================================================================== */
 @media (max-width: 640px) {
-  .cal-cell { height: 56px; }
-  .cal-count { font-size: 0.95rem; }
+  .shell { padding: 20px 16px 56px; }
+  .panel { margin: 16px 0; padding: 18px 16px; }
+  h1 { font-size: 1.5rem; }
+  .card { padding: 24px 20px; }
+
+  /* 表は縮めずに横へ滑らせる。
+     列幅を詰めると「本田 海河」が 1 文字ずつ縦に折り返してしまう。 */
+  .table-scroll table { width: auto; min-width: 100%; }
+  /* 日本語はどこでも折り返せるので、放っておくと列が 1 文字幅まで潰れて
+     「本田海河」が縦に並ぶ。列に下限を与えて、潰れる代わりに横へ伸ばす。
+     上限もあわせて置き、長い備考が 1 列で画面何枚ぶんにもならないようにする。 */
+  .table-scroll table:not(.calendar) :is(th, td) { min-width: 8em; max-width: 14em; }
+  .table-scroll table:not(.calendar) :is(th, td).amount { min-width: 4em; }
+
+  /* 説明と値を上下に積む。横に並べると値が画面の外に出る。 */
+  dl.kv { grid-template-columns: 1fr; gap: 0; }
+  dl.kv dt { margin-top: 10px; }
+  dl.kv dt:first-of-type { margin-top: 0; }
+
+  /* 金額の表は右に寄せず、画面いっぱいに使う */
+  .totals-preview { min-width: 0; width: 100%; }
+
+  /* グラフは横長をやめ、スマホ用の 1 枚に差し替える（文字が原寸で出る） */
+  .chart .chart-wide { display: none; }
+  .chart .chart-narrow { display: block; }
+
+  /* カレンダーは 7 列を画面内に収める。横に動かすと今日が見つけられない */
+  table.calendar { min-width: 0; }
+  table.calendar th { font-size: 0.72rem; padding: 2px 0; }
+  .cal-cell { height: 62px; }
+  .cal-cell .cal-link { padding: 3px 2px; }
+  .cal-cell:not(:has(.cal-link)) { padding: 3px 2px; }
+  .cal-cell > .cal-day,
+  .cal-cell .cal-link > .cal-day { font-size: 0.68rem; }
+  .cal-state { font-size: 0.66rem; margin-top: 1px; }
+  .cal-count { font-size: 0.9rem; margin-top: 0; }
+  .cal-note { font-size: 0.6rem; }
+  .cal-unit { font-size: 0.58rem; }
+
+  /* PDF の下見は縦に長すぎると前後が見えなくなる */
+  .pdf-frame { height: 440px; }
 }
