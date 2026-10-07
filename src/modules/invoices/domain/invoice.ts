@@ -115,15 +115,32 @@ const REASON_MESSAGES: Record<string, string> = {
   bank_account_not_found:
     '選んだ振込先が見つかりません。別の口座を選ぶか、「振込先」の画面で登録し直してください。',
   still_sending: '送信を始めてから 10 分たっていません。しばらく待ってから確認してください。',
+
+  // 入金の記録（022）
+  invoice_not_sent: 'まだ送信していない請求書には入金を記録できません。',
+  paid_on_required: '入金日を入力してください。',
+  paid_on_in_future: '入金日に未来の日付は入れられません。通帳に入った日を入力してください。',
+  amount_must_be_positive: '入金額は 1 円以上の数字で入力してください。',
+  amount_exceeds_outstanding: '入金額が残額を超えています。金額を確認してください。',
+  payment_not_found: 'その入金の記録が見つかりません。画面を再読み込みしてください。',
+  payment_already_voided: 'その入金はすでに取り消し済みです。',
+  void_reason_required: '取り消す理由を入力してください。',
 }
 
-export function describeInvoiceReason(reason: string, extra?: { lineNo?: number; address?: string }): string {
+export function describeInvoiceReason(
+  reason: string,
+  extra?: { lineNo?: number; address?: string; remaining?: number },
+): string {
   const base = REASON_MESSAGES[reason] ?? '処理を完了できませんでした。画面を再読み込みしてやり直してください。'
   if (reason === 'invalid_item' && extra?.lineNo !== undefined) {
     return `${extra.lineNo} 行目の明細を確認してください（品目名・数量・単価・税率）。`
   }
   if (reason === 'invalid_recipient' && extra?.address !== undefined) {
     return `送信先「${extra.address}」の形式が正しくありません。`
+  }
+  // 残額を添える。「超えています」だけでは、いくらにすればよいか分からない
+  if (reason === 'amount_exceeds_outstanding' && extra?.remaining !== undefined) {
+    return `入金額が残額を超えています。この請求書の残額は ${new Intl.NumberFormat('ja-JP').format(extra.remaining)} 円です。`
   }
   return base
 }

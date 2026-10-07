@@ -45,6 +45,10 @@ SQL の正本は migration ファイルです。矛盾があれば migration が
 | `016_bank_accounts.sql` | 振込先口座（複数登録・請求書ごとの選択・論理削除） |
 | `017_received_invoice_dismiss.sql` | 受領請求書の「対象外」（請求書でないメールの仕分け） |
 | `018_performance.sql` | 実績管理（稼働日と実績明細、キャリア・現場のマスタ、提出設定）。業種特化機能のため会社設定 `performance_enabled` で切り替える |
+| `019_performance_submission_exceptions.sql` | 実績の提出対象を日単位で上書きする例外（シフトが不定の人向け） |
+| `020_performance_breakdown_view.sql` | キャリア × 現場 × クライアントの月次集計ビュー |
+| `021_performance_range_totals.sql` | 期間合計を DB 側で計算する関数と、期間検索用の索引 |
+| `022_invoice_payments.sql` | 発行請求書への入金（追記のみ）と未入金のビュー |
 
 **既存の migration ファイルは書き換えません。** 変更は必ず新しい番号のファイルで行います。
 
@@ -83,6 +87,7 @@ erDiagram
     bank_accounts ||--o{ invoices : "paid into"
     payment_terms ||--o{ partners : defines
     invoices ||--|{ invoice_items : contains
+    invoices ||--o{ invoice_payments : "paid by"
     invoices }o--o| invoices : corrects
     invoices ||--o{ email_messages : "sent via"
     email_messages ||--o{ email_events : tracks
@@ -267,7 +272,25 @@ returning last_number;
 トリガがあるため、`service_role` や `postgres` 権限でも変更できません。
 これは電子帳簿保存法の真実性確保（要件 11-2 案 A）の実装です。
 
-### 4-11. ビューには必ず `security_invoker = true`
+### 4-11. 入金は請求書に書かず、別表に 1 件ずつ足す
+
+`invoices` に `paid_at` を足さず、`invoice_payments` を別に作りました。理由は 3 つです。
+
+1. **送信済みの請求書は変更できない。** `app.guard_invoice_update()` が `status` を含む
+   主要な列を凍結しています（4-9）。入金を `status` の遷移で表すと、この守りを緩めることになります。
+2. **入金は 1 回とは限らない。** 振込手数料を引かれた分が後から入る、月末にまとめて入る、
+   といったことが起きます。1 行に 1 つの日付しか置けないと、そこで破綻します。
+3. **お金が入ったという記録そのもの**なので、`settlements` と同じく追記のみにしたいためです。
+
+訂正は行を消さず `voided_at` を立てます。`app.guard_invoice_payment_update()` が
+金額・日付・請求書の変更を拒否し、取り消しを元に戻すこともできません。
+直したいときは「取り消して、正しい内容でもう 1 件記録する」に一本化しています。
+
+未入金額は `v_invoice_receivables` が `請求額 − 取り消していない入金の合計` で返します。
+**「期日が近い」かどうかはビューに持たせません。** 何日前から注意するかは見せ方の決めごとで、
+SQL と画面の 2 か所に書くと必ずずれるためです（判定は `src/modules/invoices/domain/receivable.ts`）。
+
+### 4-12. ビューには必ず `security_invoker = true`
 
 指定しないと、ビュー作成者の権限で下位テーブルの RLS が評価され、
 **組織分離が完全に無効になります**。`scripts/check-rls.ts` が指定漏れを検出します。
@@ -302,6 +325,9 @@ returning last_number;
 | `v_unsettled_by_member` | 社員別の未精算額（要件 5-6） |
 | `v_expense_dashboard` | 管理画面の指標を 1 行で返す |
 | `v_performance_monthly_by_member` | 社員別の実績の月次集計。**件数と稼働人日を整数で返すだけ**で、生産性（割り算）はアプリのドメイン層が計算する |
+| `v_performance_monthly_breakdown` | キャリア × 現場 × クライアントの月次集計。同じく整数のみ |
+| `v_invoice_receivables` | 送信済み請求書ごとの請求額・入金済み額・未入金額。取り消した入金は含めない |
+| `v_invoice_receivable_dashboard` | 会社全体の未入金を 1 行で返す。期日超過は JST の今日で判定する |
 
 検索 UI は `v_ebook_documents` **1 本だけ**を参照します。
 テーブルごとに検索画面を作ると、必ずどれかが要件を満たさなくなるためです。

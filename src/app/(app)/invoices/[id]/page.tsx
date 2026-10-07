@@ -17,10 +17,22 @@ import {
   STUCK_SENDING_MINUTES,
 } from '@/modules/invoices/domain/invoice'
 import { formatQuantity } from '@/modules/invoices/domain/pdf-model'
-import { getInvoice, listInvoiceEmails } from '@/modules/invoices/repository'
+import {
+  RECEIVABLE_STATE_LABELS,
+  daysBetween,
+  receivableState,
+  receivableStateTone,
+} from '@/modules/invoices/domain/receivable'
+import {
+  getInvoice,
+  getReceivable,
+  listInvoiceEmails,
+  listInvoicePayments,
+} from '@/modules/invoices/repository'
 import { resolveMailConfig } from '@/modules/mail/resend'
 
 import { ApproveForm, DiscardForm, RecoverForm } from './approve-form'
+import { RecordPaymentForm, VoidPaymentForm } from './payment-forms'
 
 export const metadata = { title: '請求書 | Company OS' }
 
@@ -36,6 +48,10 @@ const YEN = new Intl.NumberFormat('ja-JP')
 
 function tomorrowInJst(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date(Date.now() + 86_400_000))
+}
+
+function todayInJst(): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
 }
 
 export default async function InvoiceDetailPage({
@@ -54,9 +70,14 @@ export default async function InvoiceDetailPage({
   const { invoice, items } = loaded
   const isApprover = can(context.role, 'invoice.send')
 
-  const [profile, emails] = await Promise.all([
+  // 入金は送信済みの請求書にしか付かない。送信前は問い合わせそのものを省く
+  const tracksPayment = invoice.status === 'sent'
+
+  const [profile, emails, receivable, payments] = await Promise.all([
     loadOrganizationProfile(context.organizationId),
     isApprover ? listInvoiceEmails(context.organizationId, id) : Promise.resolve([]),
+    tracksPayment ? getReceivable(context.organizationId, id) : Promise.resolve(null),
+    tracksPayment ? listInvoicePayments(context.organizationId, id) : Promise.resolve([]),
   ])
 
   const model = pdfModelFor(invoice, items, profile)
@@ -232,6 +253,118 @@ export default async function InvoiceDetailPage({
         {model.notes.length > 0 && <p className="muted">備考: {model.notes.join(' ／ ')}</p>}
         <p className="muted">端数処理: {invoice.taxRound === 'ceil' ? '切り上げ' : invoice.taxRound === 'floor' ? '切り捨て' : '四捨五入'}（作成時の会社設定）</p>
       </section>
+
+      {/* 入金（022）。
+          送信済みの請求書にだけ出す。まだ届いていないものに入金欄があると、
+          「送ったつもり」で入金を記録してしまう。 */}
+      {receivable !== null && (
+        <section className="panel">
+          <h2>入金</h2>
+
+          {(() => {
+            const today = todayInJst()
+            const state = receivableState(receivable, today)
+            const overdueDays = daysBetween(receivable.dueDate, today)
+
+            return (
+              <>
+                <div className="stat-grid">
+                  <div className="stat">
+                    <div className="stat-label">請求額</div>
+                    <div className="stat-value">{YEN.format(receivable.total)}</div>
+                  </div>
+                  <div className="stat">
+                    <div className="stat-label">入金済み</div>
+                    <div className="stat-value">{YEN.format(receivable.paidTotal)}</div>
+                    {receivable.paymentCount > 0 && (
+                      <div className="stat-hint">{receivable.paymentCount} 回</div>
+                    )}
+                  </div>
+                  <div className={receivable.outstanding > 0 ? 'stat emphasise' : 'stat'}>
+                    <div className="stat-label">未入金額</div>
+                    <div className="stat-value">{YEN.format(receivable.outstanding)}</div>
+                    <div className="stat-hint">
+                      <span className={`badge tone-${receivableStateTone(state)}`}>
+                        {RECEIVABLE_STATE_LABELS[state]}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {state === 'overdue' && (
+                  <p className="notice error" role="status">
+                    支払期日（{formatDate(receivable.dueDate)}）を {overdueDays} 日過ぎています。
+                  </p>
+                )}
+
+                {payments.length > 0 && (
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>入金日</th>
+                          <th className="amount">金額</th>
+                          <th>方法</th>
+                          <th>メモ</th>
+                          {isApprover && <th>操作</th>}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {payments.map((payment) => (
+                          <tr
+                            key={payment.id}
+                            className={payment.voidedAt !== null ? 'inactive' : undefined}
+                          >
+                            <td>{formatDate(payment.paidOn)}</td>
+                            <td className="amount">{YEN.format(payment.amount)} 円</td>
+                            <td>{payment.method ?? '—'}</td>
+                            <td>
+                              {payment.note ?? '—'}
+                              {payment.voidedAt !== null && (
+                                <div className="warning">
+                                  取り消し済み（{payment.voidReason}）
+                                </div>
+                              )}
+                            </td>
+                            {isApprover && (
+                              <td className="row-actions">
+                                {payment.voidedAt === null && (
+                                  <VoidPaymentForm
+                                    invoiceId={invoice.id}
+                                    paymentId={payment.id}
+                                    paidOn={payment.paidOn}
+                                    amount={payment.amount}
+                                  />
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {receivable.outstanding > 0 ? (
+                  isApprover ? (
+                    <RecordPaymentForm
+                      invoiceId={invoice.id}
+                      outstanding={receivable.outstanding}
+                      today={today}
+                    />
+                  ) : (
+                    <p className="muted">入金の記録は管理者が行います。</p>
+                  )
+                ) : (
+                  <p className="muted">
+                    全額の入金が記録されています。金額を直したいときは、上の履歴から取り消して記録し直してください。
+                  </p>
+                )}
+              </>
+            )
+          })()}
+        </section>
+      )}
 
       {(sendable || (!isApprover && invoice.status === 'pending_approval')) && (
         <section className="panel">

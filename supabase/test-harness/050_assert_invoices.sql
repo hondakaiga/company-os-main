@@ -658,3 +658,249 @@ $$;
 \echo '================================================'
 \echo ' 請求書（発行・予約・破棄）と受領の登録に合格しました'
 \echo '================================================'
+
+
+-- =============================================================================
+-- 入金と未入金（022）
+--
+-- 【ここで確かめること】
+--   - 送信済みの請求書にだけ入金を記録できる
+--   - admin 未満は記録できない
+--   - 残額を超える入金と未来日付は断る
+--   - 分割入金で残額が正しく減る
+--   - 記録した入金は後から書き換えられない（取り消しだけできる）
+--   - 取り消した入金は合計に入らない。取り消しは戻せない
+--   - 他社の請求書・入金には触れない
+-- =============================================================================
+
+do $$
+declare
+  alpha uuid := (select id from public.organizations where slug = 'alpha');
+  beta  uuid := (select id from public.organizations where slug = 'beta');
+  owner_user uuid; staff_user uuid; alpha_owner_user uuid;
+  partner uuid; pdf uuid;
+  items jsonb := '[{"name":"業務委託費","quantity":1,"unit_price":100000,"tax_rate":10}]'::jsonb;
+  r jsonb;
+  paid_inv uuid; draft_inv uuid;
+  pay1 uuid; pay2 uuid;
+  total_ bigint;
+  blocked boolean;
+begin
+  raise notice '--- 入金: 記録できる条件 ---';
+
+  select m.user_id into owner_user from public.organization_members m
+   where m.organization_id = beta and m.role = 'owner' and m.user_id is not null limit 1;
+  select m.user_id into staff_user from public.organization_members m
+   where m.organization_id = beta and m.role = 'member' and m.user_id is not null limit 1;
+  select m.user_id into alpha_owner_user from public.organization_members m
+   where m.organization_id = alpha and m.role = 'owner' and m.user_id is not null limit 1;
+
+  select id into partner from public.partners
+   where organization_id = beta and deleted_at is null order by created_at limit 1;
+  select id into pdf from public.files where organization_id = beta limit 1;
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(owner_user);
+
+  -- 送信済みの請求書を 1 件作る
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '入金テスト', null, items);
+  paid_inv := (r ->> 'invoice_id')::uuid;
+  r := public.begin_invoice_send(paid_inv, 'now', null, array['keiri@sample.example.com'], pdf);
+  r := public.finish_invoice_send(paid_inv, true, null);
+
+  perform set_config('role', 'postgres', true);
+  select total into total_ from public.invoices where id = paid_inv;
+  perform set_config('role', 'authenticated', true);
+
+  -- 送信前の請求書には入金を記録できない
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '未送信', null, items);
+  draft_inv := (r ->> 'invoice_id')::uuid;
+  r := public.record_invoice_payment(draft_inv, current_date, 1000, null, null);
+  perform pg_temp.assert(
+    not (r ->> 'ok')::boolean and r ->> 'reason' = 'invoice_not_sent',
+    '送信前の請求書には入金を記録できない'
+  );
+
+  -- 未来の日付は断る
+  r := public.record_invoice_payment(paid_inv, current_date + 1, 1000, null, null);
+  perform pg_temp.assert(
+    not (r ->> 'ok')::boolean and r ->> 'reason' = 'paid_on_in_future',
+    '未来の日付の入金は記録できない'
+  );
+
+  -- 0 円・マイナスは断る
+  r := public.record_invoice_payment(paid_inv, current_date, 0, null, null);
+  perform pg_temp.assert(
+    not (r ->> 'ok')::boolean and r ->> 'reason' = 'amount_must_be_positive',
+    '0 円の入金は記録できない'
+  );
+
+  -- 請求額を超える入金は断り、残額を返す
+  r := public.record_invoice_payment(paid_inv, current_date, total_ + 1, null, null);
+  perform pg_temp.assert(
+    not (r ->> 'ok')::boolean and r ->> 'reason' = 'amount_exceeds_outstanding'
+      and (r ->> 'remaining')::bigint = total_,
+    '請求額を超える入金は断り、残額を知らせる'
+  );
+
+  raise notice '--- 入金: 分割して入る ---';
+
+  r := public.record_invoice_payment(paid_inv, current_date, 60000, '振込', '一部入金');
+  perform pg_temp.assert((r ->> 'ok')::boolean, '一部入金を記録できる');
+  perform pg_temp.assert((r ->> 'remaining')::bigint = total_ - 60000, '残額が請求額から引かれる');
+  pay1 := (r ->> 'payment_id')::uuid;
+
+  perform pg_temp.assert(
+    (select outstanding from public.v_invoice_receivables where invoice_id = paid_inv) = total_ - 60000,
+    '未入金のビューにも残額が出る'
+  );
+
+  -- 残りを超える 2 回目は断る
+  r := public.record_invoice_payment(paid_inv, current_date, total_ - 60000 + 1, null, null);
+  perform pg_temp.assert(
+    not (r ->> 'ok')::boolean and (r ->> 'remaining')::bigint = total_ - 60000,
+    '2 回目も残額を超えると断る'
+  );
+
+  r := public.record_invoice_payment(paid_inv, current_date, total_ - 60000, '振込', null);
+  perform pg_temp.assert((r ->> 'ok')::boolean and (r ->> 'remaining')::bigint = 0, '残額ちょうどなら記録できる');
+  pay2 := (r ->> 'payment_id')::uuid;
+
+  perform pg_temp.assert(
+    (select outstanding from public.v_invoice_receivables where invoice_id = paid_inv) = 0,
+    '全額入ると未入金額が 0 になる'
+  );
+  perform pg_temp.assert(
+    (select payment_count from public.v_invoice_receivables where invoice_id = paid_inv) = 2,
+    '入金の回数が数えられる'
+  );
+
+  raise notice '--- 入金: 記録は書き換えられない ---';
+
+  blocked := false;
+  begin
+    update public.invoice_payments set amount = 1 where id = pay1;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '記録した入金額は後から書き換えられない');
+
+  blocked := false;
+  begin
+    update public.invoice_payments set paid_on = current_date - 10 where id = pay1;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '入金日も後から書き換えられない');
+
+  blocked := false;
+  begin
+    delete from public.invoice_payments where id = pay1;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '入金の記録は削除できない');
+
+  raise notice '--- 入金: 取り消し ---';
+
+  r := public.void_invoice_payment(pay1, null);
+  perform pg_temp.assert(
+    not (r ->> 'ok')::boolean and r ->> 'reason' = 'void_reason_required',
+    '理由なしでは取り消せない'
+  );
+
+  r := public.void_invoice_payment(pay1, '金額の入力間違い');
+  perform pg_temp.assert((r ->> 'ok')::boolean, '理由をつければ取り消せる');
+
+  perform pg_temp.assert(
+    (select count(*) from public.invoice_payments where id = pay1) = 1,
+    '取り消しても行は消えない（記録が残る）'
+  );
+  perform pg_temp.assert(
+    (select outstanding from public.v_invoice_receivables where invoice_id = paid_inv) = 60000,
+    '取り消した入金は合計に入らない（未入金額が戻る）'
+  );
+
+  r := public.void_invoice_payment(pay1, 'もう一度');
+  perform pg_temp.assert(
+    not (r ->> 'ok')::boolean and r ->> 'reason' = 'payment_already_voided',
+    '取り消し済みの入金は二度取り消せない'
+  );
+
+  blocked := false;
+  begin
+    update public.invoice_payments set voided_at = null, void_reason = null where id = pay1;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '取り消しは元に戻せない');
+
+  -- 取り消したぶんは、もう一度記録できる
+  r := public.record_invoice_payment(paid_inv, current_date, 60000, '振込', '記録し直し');
+  perform pg_temp.assert((r ->> 'ok')::boolean and (r ->> 'remaining')::bigint = 0,
+    '取り消したぶんを正しい内容で記録し直せる');
+
+  raise notice '--- 入金: 権限と組織の分離 ---';
+
+  perform auth.set_test_user(staff_user);
+  r := public.record_invoice_payment(paid_inv, current_date, 1, null, null);
+  perform pg_temp.assert(
+    not (r ->> 'ok')::boolean and r ->> 'reason' = 'insufficient_role',
+    'member は入金を記録できない'
+  );
+  perform pg_temp.assert(
+    (select count(*) from public.invoice_payments where invoice_id = paid_inv) >= 2,
+    'member でも自社の入金は見られる（請求書と同じ扱い）'
+  );
+
+  blocked := false;
+  begin
+    insert into public.invoice_payments (organization_id, invoice_id, paid_on, amount)
+    values (beta, paid_inv, current_date, 1);
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, 'member は入金を直接 insert できない');
+
+  perform auth.set_test_user(alpha_owner_user);
+  r := public.record_invoice_payment(paid_inv, current_date, 1, null, null);
+  perform pg_temp.assert(
+    not (r ->> 'ok')::boolean and r ->> 'reason' = 'not_a_member',
+    'A社の owner は B社の請求書に入金を記録できない'
+  );
+  perform pg_temp.assert(
+    (select count(*) from public.v_invoice_receivables where invoice_id = paid_inv) = 0,
+    'A社に B社の未入金は見えない'
+  );
+  perform pg_temp.assert(
+    (select count(*) from public.invoice_payments where invoice_id = paid_inv) = 0,
+    'A社に B社の入金は見えない'
+  );
+
+  r := public.void_invoice_payment(pay2, '他社の入金を取り消す');
+  perform pg_temp.assert(
+    not (r ->> 'ok')::boolean and r ->> 'reason' = 'not_a_member',
+    'A社の owner は B社の入金を取り消せない'
+  );
+
+  raise notice '--- 未入金: ビューの数字 ---';
+
+  perform auth.set_test_user(owner_user);
+  perform pg_temp.assert(
+    (select paid_total from public.v_invoice_receivables where invoice_id = paid_inv) = total_,
+    '入金済みの合計が請求額と一致する'
+  );
+  perform pg_temp.assert(
+    (select count(*) from public.v_invoice_receivables where invoice_id = draft_inv) = 0,
+    '送信していない請求書は未入金に出ない'
+  );
+  perform pg_temp.assert(
+    (select outstanding_total from public.v_invoice_receivable_dashboard where organization_id = beta)
+      = (select coalesce(sum(outstanding), 0) from public.v_invoice_receivables
+          where organization_id = beta and outstanding > 0),
+    '会社全体の未入金額が、請求書ごとの合計と一致する'
+  );
+
+  perform set_config('role', 'postgres', true);
+end;
+$$;
+
+\echo ''
+\echo '================================================'
+\echo ' 入金と未入金（022）に合格しました'
+\echo '================================================'

@@ -121,6 +121,8 @@ const SECTIONS: SectionDefinition[] = [
     href: '/invoices',
     links: [
       { href: '/invoices', label: '発行' },
+      // 会社全体の回収状況を並べる画面なので、全件を見られる人だけ
+      { href: '/invoices/unpaid', label: '未入金', viewAllOnly: true },
       { href: '/received-invoices', label: '受領' },
     ],
   },

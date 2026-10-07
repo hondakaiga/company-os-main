@@ -22,6 +22,7 @@ import type { BankAccountSnapshot } from '@/modules/bank-accounts/domain/bank-ac
 
 import { isInvoiceStatus, type InvoiceStatus } from './domain/invoice'
 import type { PaymentTermRule } from './domain/due-date'
+import type { Receivable } from './domain/receivable'
 
 // ---------------------------------------------------------------------------
 // 型
@@ -387,6 +388,8 @@ const rpcResultSchema = z
     line_no: z.number().optional(),
     address: z.string().optional(),
     current_status: z.string().optional(),
+    /** 入金を断ったときの残額（022）。画面に「残りいくらか」を出すために使う。 */
+    remaining: z.number().optional(),
   })
   .passthrough()
 
@@ -530,4 +533,196 @@ export async function registerPartnerForInvoice(input: RegisterPartnerInput): Pr
 
   if (error) throw new Error(`取引先の登録に失敗しました: ${error.message}`)
   return parseRpc(data, '取引先の登録')
+}
+
+// ---------------------------------------------------------------------------
+// 入金と未入金（022）
+// ---------------------------------------------------------------------------
+
+const receivableRowSchema = z.object({
+  invoice_id: z.string(),
+  invoice_number: z.string(),
+  partner_id: z.string(),
+  partner_name: z.string(),
+  subject: z.string(),
+  issue_date: z.string(),
+  due_date: z.string(),
+  total: z.number(),
+  paid_total: z.number(),
+  outstanding: z.number(),
+  last_paid_on: z.string().nullable(),
+  payment_count: z.number(),
+})
+
+/**
+ * 送信済み請求書ごとの未入金額。
+ *
+ * 【ビューから読む】
+ *   入金は 1 件の請求書に何回も入りうる。明細を全部読んでアプリで足すと、
+ *   請求書が増えるほど運ぶ行が増える。足し算は DB（v_invoice_receivables）に任せる。
+ *
+ * @param onlyOpen true なら残額があるものだけ。未入金の画面はこちらを使う。
+ */
+export async function listReceivables(
+  organizationId: string,
+  options: { onlyOpen?: boolean; limit?: number } = {},
+): Promise<Receivable[]> {
+  const supabase = await createClient()
+
+  let query = supabase
+    .from('v_invoice_receivables')
+    .select(
+      'invoice_id, invoice_number, partner_id, partner_name, subject, issue_date, due_date, total, paid_total, outstanding, last_paid_on, payment_count',
+    )
+    .eq('organization_id', organizationId)
+    .order('due_date', { ascending: true })
+    .limit(options.limit ?? 500)
+
+  if (options.onlyOpen === true) query = query.gt('outstanding', 0)
+
+  const { data, error } = await query
+  if (error) throw new Error(`未入金の取得に失敗しました: ${error.message}`)
+
+  return (data ?? []).map((row) => {
+    const parsed = receivableRowSchema.parse(row)
+    return {
+      invoiceId: parsed.invoice_id,
+      invoiceNumber: parsed.invoice_number,
+      partnerId: parsed.partner_id,
+      partnerName: parsed.partner_name,
+      subject: parsed.subject,
+      issueDate: parsed.issue_date,
+      dueDate: parsed.due_date,
+      total: parsed.total,
+      paidTotal: parsed.paid_total,
+      outstanding: parsed.outstanding,
+      lastPaidOn: parsed.last_paid_on,
+      paymentCount: parsed.payment_count,
+    }
+  })
+}
+
+/** 1 件の請求書の入金状況（詳細画面の「入金」欄）。送信前の請求書なら null。 */
+export async function getReceivable(
+  organizationId: string,
+  invoiceId: string,
+): Promise<Receivable | null> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('v_invoice_receivables')
+    .select(
+      'invoice_id, invoice_number, partner_id, partner_name, subject, issue_date, due_date, total, paid_total, outstanding, last_paid_on, payment_count',
+    )
+    .eq('organization_id', organizationId)
+    .eq('invoice_id', invoiceId)
+    .maybeSingle()
+
+  if (error) throw new Error(`入金状況の取得に失敗しました: ${error.message}`)
+  if (data === null) return null
+
+  const parsed = receivableRowSchema.parse(data)
+  return {
+    invoiceId: parsed.invoice_id,
+    invoiceNumber: parsed.invoice_number,
+    partnerId: parsed.partner_id,
+    partnerName: parsed.partner_name,
+    subject: parsed.subject,
+    issueDate: parsed.issue_date,
+    dueDate: parsed.due_date,
+    total: parsed.total,
+    paidTotal: parsed.paid_total,
+    outstanding: parsed.outstanding,
+    lastPaidOn: parsed.last_paid_on,
+    paymentCount: parsed.payment_count,
+  }
+}
+
+const paymentRowSchema = z.object({
+  id: z.string(),
+  paid_on: z.string(),
+  amount: z.number(),
+  method: z.string().nullable(),
+  note: z.string().nullable(),
+  voided_at: z.string().nullable(),
+  void_reason: z.string().nullable(),
+  created_at: z.string(),
+})
+
+export interface InvoicePayment {
+  id: string
+  paidOn: string
+  amount: number
+  method: string | null
+  note: string | null
+  voidedAt: string | null
+  voidReason: string | null
+  createdAt: string
+}
+
+/** 1 件の請求書に記録された入金。取り消した分も返す（履歴として画面に出す）。 */
+export async function listInvoicePayments(
+  organizationId: string,
+  invoiceId: string,
+): Promise<InvoicePayment[]> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('invoice_payments')
+    .select('id, paid_on, amount, method, note, voided_at, void_reason, created_at')
+    .eq('organization_id', organizationId)
+    .eq('invoice_id', invoiceId)
+    .order('paid_on', { ascending: true })
+    .order('created_at', { ascending: true })
+
+  if (error) throw new Error(`入金履歴の取得に失敗しました: ${error.message}`)
+
+  return (data ?? []).map((row) => {
+    const parsed = paymentRowSchema.parse(row)
+    return {
+      id: parsed.id,
+      paidOn: parsed.paid_on,
+      amount: parsed.amount,
+      method: parsed.method,
+      note: parsed.note,
+      voidedAt: parsed.voided_at,
+      voidReason: parsed.void_reason,
+      createdAt: parsed.created_at,
+    }
+  })
+}
+
+/** 入金を 1 件記録する（admin 以上。残額を超える額と未来日付は DB 側で断る）。 */
+export async function recordInvoicePayment(input: {
+  invoiceId: string
+  paidOn: string
+  amount: number
+  method: string | null
+  note: string | null
+}): Promise<RpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('record_invoice_payment', {
+    target_invoice: input.invoiceId,
+    target_paid_on: input.paidOn,
+    target_amount: input.amount,
+    target_method: input.method as string,
+    target_note: input.note as string,
+  })
+
+  if (error) throw new Error(`入金の記録に失敗しました: ${error.message}`)
+  return parseRpc(data, '入金の記録')
+}
+
+/** 入金の記録を取り消す（admin 以上。行は消さない）。 */
+export async function voidInvoicePayment(paymentId: string, reason: string): Promise<RpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('void_invoice_payment', {
+    target_payment: paymentId,
+    target_reason: reason,
+  })
+
+  if (error) throw new Error(`入金の取り消しに失敗しました: ${error.message}`)
+  return parseRpc(data, '入金の取り消し')
 }

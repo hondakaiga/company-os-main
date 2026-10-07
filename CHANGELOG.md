@@ -12,6 +12,21 @@ Company OS の変更履歴。
 
 ### Added
 
+- **未入金の可視化** — 発行した請求書の入金を記録し、回収できていない金額を見えるようにする
+  - マイグレーション `022_invoice_payments.sql`
+    - `invoice_payments`（追記のみ。1 行 1 入金。分割入金・手数料差引に対応。
+      訂正は行を消さず `voided_at` を立てる。金額・日付は後から変更できない）
+    - `v_invoice_receivables`（送信済み請求書ごとの請求額・入金済み額・未入金額）
+    - `v_invoice_receivable_dashboard`（会社全体の未入金を 1 行で返す）
+    - `app.record_invoice_payment()` / `app.void_invoice_payment()`
+      （admin 以上。残額を超える入金と未来日付は断る）
+  - 画面「未入金」`/invoices/unpaid`（合計・期日超過・滞留の区分・取引先ごと・請求書ごと）。
+    請求書の詳細画面に「入金」欄（記録・履歴・取り消し）
+  - 請求書タブに「未入金」を追加（全件を見られる人のみ）
+  - 監査ログに `invoice.payment_recorded` / `invoice.payment_voided` を追加
+  - 検証: `050_assert_invoices.sql` に 30 アサーション、単体テスト 22 件
+  - ADR `docs/decisions/0011-invoice-payments.md`
+
 - **実績管理（Phase 1）** — 業種特化機能。会社設定 `performance_enabled` で切り替える（既定は無効）
   - マイグレーション `018_performance.sql`
     - `performance_carriers`（キャリアマスタ。会社ごとに登録。使う実績項目を 6 つの boolean で持つ）
@@ -30,38 +45,6 @@ Company OS の変更履歴。
   - ADR `docs/decisions/0010-performance-management.md`、受入手順 `docs/acceptance-performance.md`
 - `src/components/choice-group.tsx` — ワンタップの選択肢を共用部品に切り出し（経費の申請フォームから移動）
 - `src/modules/shared/domain/csv.ts` — CSV のエスケープ・BOM・CRLF を共通化（経費と実績の両方が使う）
-
-- **実績の画面の表示を速くした**（機能の変更なし。出る数字はすべて同じ）
-  - マイグレーション `021_performance_range_totals.sql`
-    - 関数 `performance_range_totals()` — 期間の合計を DB 側で足して 1 行だけ返す。
-      前月比のために期間内の稼働日と明細を全部読み出して JS で足していたのをやめた。
-      社員 10 人・20 日・1 日 2 明細で測ると **1 回あたり 209 kB → 149 バイト**
-    - 索引 `performance_days_org_date_idx` — 期間で絞る集計のための索引
-  - 問い合わせを 1 回の `Promise.all` にまとめた（往復を順番に待たない）
-    - 全体サマリー: **15 回 / 4 段 → 7 回 / 1 段**
-    - 登録者別: **15 回 / 2 段 → 10 回 / 1 段**
-    - 実績の詳細: **7 回 / 4 段 → 5 回 / 1 段**（キャリアと現場を 2 回ずつ取っていたのをやめた）
-    - 実績の登録: **6 回 / 2 段 → 6 回 / 1 段**
-  - `listMonthlyByMonths()` — 直近 6 か月を 1 回で取る（月ごとに 6 回取っていた）
-  - `listDayRecordsInRange()` / `listSubmissionExceptionRange()` — 今日と昨日を 1 回で取る
-- **キャリア別の画面**（`/performance/carriers`）— docomo / KDDI / SoftBank のようなキャリアをタブで切り替え、
-  当月の件数・前月比・件数の推移（直近 6 か月）・クライアント別集計・現場別集計を出す
-  - マイグレーション `020_performance_breakdown_view.sql`（ビュー `v_performance_monthly_breakdown` を 1 本追加）
-    - 粒度は「月 × キャリア × 現場 × クライアント」。キャリア別・クライアント別・現場別のどれもここから作る
-    - 返すのは件数だけ。**稼働人日は返さない**（1 日に 2 キャリアで稼働した人をキャリアごとに数えると
-      合計が実際の稼働日数を超えるため、分母が決まるまで生産性は出さない）
-  - 扱う項目はキャリアの設定（`uses_*`）から決める。「KDDI と SoftBank だけ光がある」とは書かない
-  - 検証: 社員別の集計と合計が一致することを SQL で確認（同じ明細を別の軸で束ねているだけなので、
-    ずれたら必ずどちらかが壊れている）
-- **月間カレンダー**（登録者別の画面）— 提出した日・休みの日・出していない日が一目で分かる。
-  提出義務の判定は提出状況の画面と同じ順序（個別設定 → 設定 → 曜日）で行う
-- **生産性の推移グラフ**（全体サマリーと登録者別）— 直近 6 か月。依存を増やさず SVG を
-  サーバーで描くため、JavaScript が無くても出る。実績が無い月は線を切る（0 と区別する）
-  - 個人の画面は「本人の線（実線）＋全体平均（点線）」。軸は 1 本で共有する
-  - 人ごとの比較は、社員別の表に並べたスパークラインで行う
-    （人数ぶんの線を 1 枚に重ねると誰の線か分からなくなるため）
-- `src/modules/performance/domain/chart.ts` — 折れ線の座標計算（純粋関数）
-- `src/modules/performance/domain/calendar.ts` — 月間カレンダーの組み立て（純粋関数）
 
 ### Changed
 

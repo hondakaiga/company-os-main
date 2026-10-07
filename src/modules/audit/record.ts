@@ -34,6 +34,10 @@ export const AUDIT_ACTIONS = [
   'invoice.sent',
   'invoice.send_failed',
   'invoice.discarded',
+  // 入金の記録と取り消し。お金が入ったという記録そのものなので、
+  // 誰がいつ記録し、いつ取り消したかを必ず追えるようにする（022）
+  'invoice.payment_recorded',
+  'invoice.payment_voided',
   'expense.submitted',
   'expense.approved',
   'expense.returned',

@@ -20,7 +20,7 @@ import { resolveMailConfig } from '@/modules/mail/resend'
 import { listPartners } from '@/modules/partners/repository'
 import { parseEmailList } from '@/modules/shared/domain/email-list'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
-import { list, requiredText, text } from '@/modules/shared/form-data'
+import { integer, list, requiredText, text } from '@/modules/shared/form-data'
 
 import { calcDueDate, formatPlainDate, parsePlainDate } from './domain/due-date'
 import {
@@ -44,9 +44,11 @@ import {
   discardInvoice,
   getInvoice,
   listPaymentTermRules,
+  recordInvoicePayment,
   recoverStuckInvoice,
   registerPartnerForInvoice,
   saveInvoice,
+  voidInvoicePayment,
   type RpcResult,
 } from './repository'
 
@@ -465,4 +467,130 @@ export async function recoverStuckInvoiceAction(
       ? '送信記録に成功の記録があったため、「送信済み」にしました。'
       : '送信記録に成功の記録がなかったため、「未送信」に戻しました。宛先を確認して「再送する」を押してください。',
   )
+}
+
+// ---------------------------------------------------------------------------
+// 入金の記録（022）
+//
+// 【どこまでをここで確かめるか】
+//   権限・状態・残額の最終判定は DB 関数（app.record_invoice_payment）が行う。
+//   ここで先に確かめるのは、数字として読めない入力をそのまま DB に送らず、
+//   「どの欄を直せばよいか」を利用者に返すためだけである。
+// ---------------------------------------------------------------------------
+
+export async function recordInvoicePaymentAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  // 入金の記録はお金の出入りの記録なので、送信と同じ権限（admin 以上）にそろえる
+  requireCapability(context, 'invoice.send')
+
+  const invoiceId = requiredText(formData, 'invoice_id')
+  const loaded = await getInvoice(context.organizationId, invoiceId)
+  if (loaded === null) return failure('請求書が見つかりません。')
+
+  const paidOn = text(formData, 'paid_on')
+  if (paidOn === null) {
+    return failure('入金日を入力してください。', { paid_on: '入金日を入力してください。' })
+  }
+  if (paidOn > todayInJst()) {
+    return failure('入金日に未来の日付は入れられません。通帳に入った日を入力してください。', {
+      paid_on: '今日より後の日付は入れられません。',
+    })
+  }
+
+  const amount = integer(formData, 'amount')
+  if (amount === null || amount <= 0) {
+    return failure('入金額は 1 円以上の数字で入力してください。', {
+      amount: '半角の数字で入力してください（例: 110000）。',
+    })
+  }
+
+  const result = await recordInvoicePayment({
+    invoiceId,
+    paidOn,
+    amount,
+    method: text(formData, 'method'),
+    note: text(formData, 'note'),
+  })
+
+  if (!result.ok) {
+    const message = describeInvoiceReason(result.reason ?? '', {
+      ...(result.remaining !== undefined ? { remaining: result.remaining } : {}),
+    })
+    return failure(message, result.reason === 'amount_exceeds_outstanding' ? { amount: message } : undefined)
+  }
+
+  await recordAudit(context, {
+    action: 'invoice.payment_recorded',
+    targetType: 'invoice',
+    targetId: invoiceId,
+    after: {
+      invoiceNumber: loaded.invoice.invoiceNumber,
+      paymentId: result['payment_id'],
+      paidOn,
+      amount,
+      remaining: result.remaining ?? null,
+    },
+  })
+
+  revalidatePath(INVOICES_PATH)
+  revalidatePath(`${INVOICES_PATH}/unpaid`)
+  revalidatePath(`${INVOICES_PATH}/${invoiceId}`)
+
+  const remaining = result.remaining ?? 0
+  return success(
+    remaining === 0
+      ? `${YEN.format(amount)} 円の入金を記録しました。全額の入金が済みました。`
+      : `${YEN.format(amount)} 円の入金を記録しました。残り ${YEN.format(remaining)} 円です。`,
+  )
+}
+
+/**
+ * 入金の記録を取り消す。
+ *
+ * 行は消さない。金額や日付を直す経路も作らない。
+ * 直したいときは「取り消して、正しい内容でもう 1 件記録する」。
+ * そうしておくと、通帳と突き合わせた記録が後からすり替わらない。
+ */
+export async function voidInvoicePaymentAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'invoice.send')
+
+  const invoiceId = requiredText(formData, 'invoice_id')
+  const paymentId = requiredText(formData, 'payment_id')
+
+  const loaded = await getInvoice(context.organizationId, invoiceId)
+  if (loaded === null) return failure('請求書が見つかりません。')
+
+  const reason = text(formData, 'void_reason')
+  if (reason === null) {
+    return failure('取り消す理由を入力してください。', {
+      void_reason: '「金額の入力間違い」など、後から見て分かる理由を書いてください。',
+    })
+  }
+
+  const result = await voidInvoicePayment(paymentId, reason)
+  if (!result.ok) return failure(reasonMessage(result))
+
+  await recordAudit(context, {
+    action: 'invoice.payment_voided',
+    targetType: 'invoice',
+    targetId: invoiceId,
+    after: {
+      invoiceNumber: loaded.invoice.invoiceNumber,
+      paymentId,
+      reason,
+    },
+  })
+
+  revalidatePath(INVOICES_PATH)
+  revalidatePath(`${INVOICES_PATH}/unpaid`)
+  revalidatePath(`${INVOICES_PATH}/${invoiceId}`)
+
+  return success('入金の記録を取り消しました。記録そのものは履歴として残ります。')
 }

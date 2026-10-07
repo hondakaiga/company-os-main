@@ -599,6 +599,57 @@ export interface Database {
         }
         Relationships: []
       }
+      invoice_payments: {
+        Row: {
+          organization_id: string
+          id: string
+          invoice_id: string
+          paid_on: string
+          amount: number
+          method: string | null
+          note: string | null
+          voided_at: string | null
+          voided_by: string | null
+          void_reason: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          invoice_id: string
+          paid_on: string
+          amount: number
+          method?: string | null
+          note?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          void_reason?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          invoice_id?: string
+          paid_on?: string
+          amount?: number
+          method?: string | null
+          note?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          void_reason?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       invoices: {
         Row: {
           organization_id: string
@@ -1570,6 +1621,38 @@ export interface Database {
         }
         Relationships: []
       }
+      v_invoice_receivable_dashboard: {
+        Row: {
+          organization_id: string | null
+          outstanding_total: number | null
+          outstanding_count: number | null
+          overdue_total: number | null
+          overdue_count: number | null
+          billed_total: number | null
+          paid_total: number | null
+          oldest_due_date: string | null
+        }
+        Relationships: []
+      }
+      v_invoice_receivables: {
+        Row: {
+          organization_id: string | null
+          invoice_id: string | null
+          invoice_number: string | null
+          partner_id: string | null
+          partner_name: string | null
+          subject: string | null
+          issue_date: string | null
+          due_date: string | null
+          sent_at: string | null
+          total: number | null
+          paid_total: number | null
+          outstanding: number | null
+          last_paid_on: string | null
+          payment_count: number | null
+        }
+        Relationships: []
+      }
       v_performance_monthly_breakdown: {
         Row: {
           organization_id: string | null
@@ -1700,6 +1783,16 @@ export interface Database {
         }
         Returns: Json
       }
+      record_invoice_payment: {
+        Args: {
+          target_invoice?: string | null
+          target_paid_on?: string | null
+          target_amount?: number | null
+          target_method?: string | null
+          target_note?: string | null
+        }
+        Returns: Json
+      }
       recover_stuck_invoice: {
         Args: {
           target_invoice_id?: string | null
@@ -1775,6 +1868,13 @@ export interface Database {
           target_is_required?: boolean | null
           target_weekdays?: unknown | null
           target_note?: string | null
+        }
+        Returns: Json
+      }
+      void_invoice_payment: {
+        Args: {
+          target_payment?: string | null
+          target_reason?: string | null
         }
         Returns: Json
       }
