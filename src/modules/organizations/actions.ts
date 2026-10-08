@@ -28,7 +28,14 @@ import {
   success,
   type ActionResult,
 } from '@/modules/shared/action-result'
-import { checkbox, integer, list, requiredText, text } from '@/modules/shared/form-data'
+import {
+  checkbox,
+  checkedValues,
+  integer,
+  list,
+  requiredText,
+  text,
+} from '@/modules/shared/form-data'
 
 import { getSettings, updateOrganization, upsertSettings } from './repository'
 import { organizationSettingsSchema, pickProvidedSettings } from './settings'
@@ -265,7 +272,7 @@ export async function updateLineSettings(
 ): Promise<ActionResult> {
   const enabled = checkbox(formData, 'line_enabled')
   // 知らない値が設定に入り込まないよう、ドメイン層で一覧と突き合わせる
-  const events = normaliseNotifyEvents(list(formData, 'line_notify_events'))
+  const events = normaliseNotifyEvents(checkedValues(formData, 'line_notify_events'))
   const quota = integer(formData, 'line_monthly_quota')
   const addFriendUrl = text(formData, 'line_add_friend_url')
 

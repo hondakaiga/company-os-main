@@ -50,6 +50,23 @@ export function list(formData: FormData, name: string): string[] {
     .filter((item) => item !== '')
 }
 
+/**
+ * 同じ name のチェックボックスをまとめて読む。
+ *
+ * 【list() と間違えないこと】
+ *   list() は「1 つの欄に改行で並べた文字列」を割るためのもので、
+ *   formData.get は最初の 1 つしか返さない。
+ *   チェックボックスの並びに list() を使うと、選んだうちの 1 つしか保存されず、
+ *   しかも画面上は正しく見えるため気づきにくい（実際にこの事故が起きた）。
+ */
+export function checkedValues(formData: FormData, name: string): string[] {
+  return formData
+    .getAll(name)
+    .filter((value): value is string => typeof value === 'string')
+    .map((value) => value.trim())
+    .filter((value) => value !== '')
+}
+
 /** 複数値を、フォームに戻すためのテキストへ変換する。 */
 export function listToText(values: readonly string[]): string {
   return values.join('\n')

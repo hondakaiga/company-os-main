@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { checkbox, integer, list, listToText, requiredText, text } from '@/modules/shared/form-data'
+import {
+  checkbox,
+  checkedValues,
+  integer,
+  list,
+  listToText,
+  requiredText,
+  text,
+} from '@/modules/shared/form-data'
 
 function form(values: Record<string, string>): FormData {
   const formData = new FormData()
@@ -78,5 +86,36 @@ describe('list', () => {
   it('フォームへ戻せる', () => {
     expect(listToText(['a', 'b'])).toBe('a\nb')
     expect(list(form({ v: listToText(['a', 'b']) }), 'v')).toEqual(['a', 'b'])
+  })
+})
+
+describe('checkedValues', () => {
+  function multi(name: string, values: readonly string[]): FormData {
+    const formData = new FormData()
+    for (const value of values) formData.append(name, value)
+    return formData
+  }
+
+  it('同じ name のチェックボックスをすべて拾う', () => {
+    expect(checkedValues(multi('e', ['a', 'b', 'c']), 'e')).toEqual(['a', 'b', 'c'])
+  })
+
+  it('1 つだけでも拾う', () => {
+    expect(checkedValues(multi('e', ['a']), 'e')).toEqual(['a'])
+  })
+
+  it('1 つも選ばれていなければ空', () => {
+    expect(checkedValues(new FormData(), 'e')).toEqual([])
+  })
+
+  it('空白だけの値は捨てる', () => {
+    expect(checkedValues(multi('e', ['a', '  ', ' b ']), 'e')).toEqual(['a', 'b'])
+  })
+
+  it('list() はチェックボックスの並びには使えない（取り違えの再発防止）', () => {
+    // formData.get は最初の 1 つしか返さない。
+    // ここが崩れたら、設定画面で選んだ項目が 1 つしか保存されなくなる。
+    expect(list(multi('e', ['a', 'b', 'c']), 'e')).toEqual(['a'])
+    expect(checkedValues(multi('e', ['a', 'b', 'c']), 'e')).toHaveLength(3)
   })
 })
