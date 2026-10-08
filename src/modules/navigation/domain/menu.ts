@@ -75,7 +75,7 @@ interface SectionDefinition {
  * ここで settings 全体を受け取らないのは、ドメイン層が
  * 会社設定の型に依存しないようにするため。
  */
-export type FeatureFlag = 'performance' | 'payslip'
+export type FeatureFlag = 'performance' | 'payslip' | 'line'
 
 export type FeatureFlags = Partial<Record<FeatureFlag, boolean>>
 
@@ -161,6 +161,9 @@ const SECTIONS: SectionDefinition[] = [
         capability: 'master.manage',
         featureFlag: 'performance',
       },
+      // LINE 連携は本人が自分で行うため、権限で絞らない。
+      // member だけの人にも設定タブがこの 1 つだけで出る（それでよい）。
+      { href: '/settings/line', label: 'LINE 連携', featureFlag: 'line' },
       { href: '/settings/members', label: 'メンバー', capability: 'organization.manage' },
       { href: '/settings/integrations', label: '外部連携', capability: 'organization.manage' },
     ],

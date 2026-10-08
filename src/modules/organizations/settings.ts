@@ -111,6 +111,36 @@ export const organizationSettingsSchema = z.object({
    * 有効にするまでメニューにも出さない（performance_enabled と同じ考え方）。
    */
   payslip_enabled: z.boolean().default(false),
+
+  // ── LINE 通知 ─────────────────────────────────────────────
+  /**
+   * LINE 通知を使うか。
+   *
+   * 既定は無効。有効にしてもメールは止めない（LINE は追加の経路）。
+   */
+  line_enabled: z.boolean().default(false),
+  /**
+   * どの出来事を LINE に送るか。
+   *
+   * 既定は空＝何も送らない。無料枠が月 200 通しかないため、
+   * 「有効にしたら全部飛ぶ」ではなく「必要なものだけ選ぶ」を既定にする。
+   */
+  line_notify_events: z.array(z.string().min(1).max(64)).default([]),
+  /**
+   * 1 か月に送ってよい通数の上限。
+   *
+   * 公式アカウントの無料プランは月 200 通。既定をその値にしておき、
+   * 達したら送信をやめて記録だけ残す。有料プランに切り替えた会社は
+   * この数字を上げる。プラン名をコードに書かないための設定。
+   */
+  line_monthly_quota: z.number().int().min(0).max(1_000_000).default(200),
+  /**
+   * 公式アカウントの友だち追加 URL。
+   *
+   * 会社ごとに違うため設定で持つ。連携の案内画面に出す。
+   */
+  line_add_friend_url: z.string().default(''),
+
   /** 自己承認を許可するか。既定は禁止。 */
   allow_self_approval: z.boolean().default(false),
   /**

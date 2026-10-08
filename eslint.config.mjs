@@ -62,6 +62,10 @@ const config = [
       'src/modules/files/supabase-storage.ts',
       // 受領請求書の取り込み（Webhook から呼ばれる部分のみ）
       'src/modules/received-invoices/inbound/**/*.ts',
+      // LINE の Webhook は利用者のセッションを持たない。
+      // 通知の送信も、承認や精算の裏側で動き、送信先は操作者とは限らない。
+      // system-repository.ts だけに限定し、organization_id の絞り込みは自分で書く。
+      'src/modules/line/system-repository.ts',
       'src/app/api/webhooks/**/*.ts',
       'src/app/api/cron/**/*.ts',
     ],

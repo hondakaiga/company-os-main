@@ -12,6 +12,24 @@ Company OS の変更履歴。
 
 ### Added
 
+- **LINE 通知（段 1）** — 公式アカウントから本人の LINE へ通知を送る
+  - マイグレーション `026_line.sql`
+    - `line_accounts`（メンバーと LINE の紐付け）/ `line_messages`（送信記録）
+    - `app.issue_line_link_code()` … 本人が 6 桁のコードを出す（10 分有効）
+    - `app.link_line_account()` … Webhook からコードを照合して紐付ける。
+      同じ LINE が別の人に紐付いたら古い方を自動で外す（誤送信の防止）
+    - `app.mark_line_blocked()` / `app.record_line_message()` / `app.line_sent_this_month()`
+    - 閲覧は本人と admin 以上だけ（給与明細と同じ線引き。`can_view_all` を使わない）
+    - 書き込みはすべて `app.*` 経由。画面から直接 INSERT / UPDATE できない
+  - Webhook `/api/webhooks/line`（署名検証 → 連携コードの照合 → 返信）
+  - 画面「LINE 連携」`/settings/line`（本人の連携・解除、管理者には全員の状況と残り通数）
+  - 会社設定 `line_enabled`（既定 off）/ `line_notify_events`（既定は空＝何も送らない）/
+    `line_monthly_quota`（既定 200）/ `line_add_friend_url`
+  - 環境変数 `LINE_CHANNEL_SECRET` / `LINE_CHANNEL_ACCESS_TOKEN`
+  - 無料プラン（月 200 通）に達したら送信をやめ、記録だけ残して画面に警告を出す
+  - 給与明細の通知には金額を書かない（ロック画面に出るため）
+  - 検証 `supabase/test-harness/030_assert_line.sql`（28 件）、単体テスト 42 件
+
 - **給与明細 / 支払明細書** — 雇用と業務委託の両方に対応し、PDF を本人へメールで送る
   - マイグレーション `025_payslips.sql`
     - `payslips` / `payslip_items`（合計は行から計算。控除も正の数で持つ）

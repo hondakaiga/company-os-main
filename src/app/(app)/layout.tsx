@@ -49,6 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         features={{
           performance: context.settings.performance_enabled,
           payslip: context.settings.payslip_enabled,
+          line: context.settings.line_enabled,
         }}
       />
 

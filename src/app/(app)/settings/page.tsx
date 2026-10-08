@@ -2,6 +2,11 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { Checkbox, Field, Form, Select, TextArea, TextInput } from '@/components/form'
+import {
+  LINE_AUDIENCE_LABELS,
+  LINE_EVENTS,
+  LINE_EVENT_SPECS,
+} from '@/modules/line/domain/notification'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import {
@@ -11,6 +16,7 @@ import {
   updateFileCategories,
   updateInvoiceSettings,
   updateMailSettings,
+  updateLineSettings,
   updatePayslipSettings,
   updatePerformanceSettings,
 } from '@/modules/organizations/actions'
@@ -306,6 +312,77 @@ export default async function SettingsPage() {
               defaultValue={settings.payslip_number_prefix}
               placeholder="PAY"
               hint
+            />
+          </Field>
+        </Form>
+      </section>
+
+      {/* ── LINE 通知 ────────────────────────────────────── */}
+      <section className="panel">
+        <h2>LINE 通知</h2>
+        <Form
+          action={updateLineSettings}
+          description="公式アカウントから本人の LINE へ通知を送ります。メールは止まりません（LINE は追加の経路です）。"
+        >
+          <Checkbox
+            name="line_enabled"
+            label="LINE 通知を使う"
+            defaultChecked={settings.line_enabled}
+          />
+          <p className="hint">
+            on にすると設定メニューに「LINE 連携」が出ます。連携は本人が行います。
+            別途、Vercel の環境変数に LINE_CHANNEL_SECRET と LINE_CHANNEL_ACCESS_TOKEN
+            の登録が必要です。
+          </p>
+
+          <fieldset className="field">
+            <legend>通知する出来事</legend>
+            <p className="hint">
+              選んだものだけを送ります。無料プランは月 200 通までなので、必要なものに絞ってください。
+            </p>
+            <div className="stack">
+              {LINE_EVENTS.map((event) => (
+                <div key={event} className="field checkbox">
+                  <input
+                    id={`line_event_${event}`}
+                    name="line_notify_events"
+                    type="checkbox"
+                    value={event}
+                    defaultChecked={settings.line_notify_events.includes(event)}
+                  />
+                  <label htmlFor={`line_event_${event}`}>
+                    {LINE_EVENT_SPECS[event].label}
+                    {'（'}
+                    {LINE_AUDIENCE_LABELS[LINE_EVENT_SPECS[event].audience]}
+                    {'へ）'} — {LINE_EVENT_SPECS[event].description}
+                  </label>
+                </div>
+              ))}
+            </div>
+          </fieldset>
+
+          <Field
+            label="1 か月に送ってよい通数"
+            name="line_monthly_quota"
+            hint="この数に達したら送信をやめ、記録だけ残します。公式アカウントの無料プラン（コミュニケーション）は月 200 通までです。有料プランに変えたら上げてください。"
+          >
+            <TextInput
+              name="line_monthly_quota"
+              type="number"
+              defaultValue={String(settings.line_monthly_quota)}
+              placeholder="200"
+            />
+          </Field>
+
+          <Field
+            label="友だち追加の URL"
+            name="line_add_friend_url"
+            hint="連携の案内画面に出します。LINE公式アカウントマネージャーの「友だち追加ガイド」で確認できます（https://line.me/R/ti/p/@xxxxxxx の形）。"
+          >
+            <TextInput
+              name="line_add_friend_url"
+              defaultValue={settings.line_add_friend_url}
+              placeholder="https://line.me/R/ti/p/@xxxxxxx"
             />
           </Field>
         </Form>

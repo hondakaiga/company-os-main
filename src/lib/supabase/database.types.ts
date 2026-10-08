@@ -797,6 +797,96 @@ export interface Database {
         }
         Relationships: []
       }
+      line_accounts: {
+        Row: {
+          organization_id: string
+          id: string
+          member_id: string
+          line_user_id: string | null
+          display_name: string | null
+          status: Database['app']['Enums']['line_account_status']
+          link_code: string | null
+          link_code_expires_at: string | null
+          linked_at: string | null
+          unlinked_at: string | null
+          blocked_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          member_id: string
+          line_user_id?: string | null
+          display_name?: string | null
+          status?: Database['app']['Enums']['line_account_status']
+          link_code?: string | null
+          link_code_expires_at?: string | null
+          linked_at?: string | null
+          unlinked_at?: string | null
+          blocked_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          member_id?: string
+          line_user_id?: string | null
+          display_name?: string | null
+          status?: Database['app']['Enums']['line_account_status']
+          link_code?: string | null
+          link_code_expires_at?: string | null
+          linked_at?: string | null
+          unlinked_at?: string | null
+          blocked_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      line_messages: {
+        Row: {
+          organization_id: string
+          id: string
+          line_account_id: string | null
+          event_type: string
+          body: string
+          status: Database['app']['Enums']['line_message_status']
+          reason: string | null
+          sent_at: string | null
+          created_at: string
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          line_account_id?: string | null
+          event_type: string
+          body: string
+          status: Database['app']['Enums']['line_message_status']
+          reason?: string | null
+          sent_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          line_account_id?: string | null
+          event_type?: string
+          body?: string
+          status?: Database['app']['Enums']['line_message_status']
+          reason?: string | null
+          sent_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       organization_members: {
         Row: {
           organization_id: string
@@ -1945,6 +2035,26 @@ export interface Database {
         }
         Returns: Json
       }
+      issue_line_link_code: {
+        Args: {
+          target_organization_id?: string | null
+        }
+        Returns: Json
+      }
+      link_line_account: {
+        Args: {
+          target_code?: string | null
+          target_line_user_id?: string | null
+          target_display_name?: string | null
+        }
+        Returns: Json
+      }
+      mark_line_blocked: {
+        Args: {
+          target_line_user_id?: string | null
+        }
+        Returns: Json
+      }
       performance_range_totals: {
         Args: {
           target_org?: string | null
@@ -1970,6 +2080,17 @@ export interface Database {
           target_amount?: number | null
           target_method?: string | null
           target_note?: string | null
+        }
+        Returns: Json
+      }
+      record_line_message: {
+        Args: {
+          target_organization_id?: string | null
+          target_line_account_id?: string | null
+          target_event_type?: string | null
+          target_body?: string | null
+          target_status?: string | null
+          target_reason?: string | null
         }
         Returns: Json
       }
@@ -2083,6 +2204,12 @@ export interface Database {
         }
         Returns: Json
       }
+      unlink_line_account: {
+        Args: {
+          target_member_id?: string | null
+        }
+        Returns: Json
+      }
       void_invoice_payment: {
         Args: {
           target_payment?: string | null
@@ -2103,6 +2230,8 @@ export interface Database {
       email_status: 'queued' | 'sent' | 'failed'
       expense_status: 'draft' | 'submitted' | 'approved' | 'awaiting_settlement' | 'settled' | 'returned' | 'rejected'
       invoice_status: 'draft' | 'pending_approval' | 'approved' | 'scheduled' | 'sending' | 'sent' | 'discarded'
+      line_account_status: 'pending' | 'linked' | 'unlinked' | 'blocked'
+      line_message_status: 'sent' | 'failed' | 'skipped'
       member_role: 'viewer' | 'member' | 'admin' | 'owner'
       payment_method: 'personal_advance' | 'corporate_card' | 'petty_cash'
       payslip_kind: 'salary' | 'contract'

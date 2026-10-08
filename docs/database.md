@@ -384,6 +384,42 @@ create policy payslips_select on public.payslips
 
 番号は `invoice_counters` を `doc_type = 'payslip'` で使い、請求書とは別の連番になります。
 
+### 4-15. LINE 連携は「本人が紐付ける」
+
+`line_accounts` はメンバーと LINE のユーザー ID を 1 対 1 で結びます。
+管理者が代わりに登録することはできません。**LINE のユーザー ID は本人にも見えない値**で、
+Webhook か LIFF を経由しなければ取得できないためです。
+
+紐付けの流れは、本人が 6 桁のコードを出す → 公式アカウントのトークへ送る →
+Webhook が `app.link_line_account()` で照合する、の 3 段です。
+コードは 10 分で切れ、**使った瞬間に消えます**（再利用させない）。
+
+```sql
+create unique index line_accounts_user_unique
+  on public.line_accounts (organization_id, line_user_id)
+  where line_user_id is not null;
+```
+
+同じ LINE ユーザー ID を 2 人のメンバーに紐付けません。
+端末の持ち主が変わったときに古い紐付けが残っていると、前の持ち主宛の通知が
+新しい持ち主に届きます。`app.link_line_account()` は紐付けの前に、
+同一組織内の同じ LINE ID を持つ古い行を `unlinked` にします。
+
+LINE のユーザー ID は**公式アカウント（チャネル）ごとに違う値**です。
+同じ人でも会社が変われば別の ID になるため、一意性は組織の中だけで保証します。
+
+**閲覧は本人と admin 以上だけ**です（4-14 と同じ線引き）。
+誰がどの LINE に紐付いているか、誰に何を送ったかを閲覧専用の人に見せる理由がありません。
+
+`line_messages` は**送れなかったものも含めて 1 通 1 行**で残します。
+無料プラン（月 200 通）の残りを数えるためと、「通知が来ない」の原因を追うためです。
+会社設定 `line_monthly_quota` に達したら送信をやめ、記録だけ残します。
+**上限 0 は「無制限」ではなく「送らない」**と解釈します
+（設定を消しただけで無制限に送れてしまうのを防ぐため）。
+
+月の区切りは JST で数えます。サーバーの時計は UTC なので、
+そのまま数えると月初の 9 時間ぶんが前月に入り、上限の判定が狂います。
+
 ### 4-15. ビューには必ず `security_invoker = true`
 
 指定しないと、ビュー作成者の権限で下位テーブルの RLS が評価され、

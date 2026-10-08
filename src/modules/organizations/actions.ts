@@ -20,6 +20,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { recordAudit } from '@/modules/audit/record'
+import { normaliseNotifyEvents } from '@/modules/line/domain/notification'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import {
   failure,
@@ -251,6 +252,40 @@ export async function updatePayslipSettings(
     enabled
       ? '給与明細を有効にしました。請求書のメニューに「給与明細」が出ます。'
       : '給与明細を無効にしました。発行済みの明細は残っています。',
+  )
+}
+
+// ---------------------------------------------------------------------------
+// LINE 通知（026）
+// ---------------------------------------------------------------------------
+
+export async function updateLineSettings(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const enabled = checkbox(formData, 'line_enabled')
+  // 知らない値が設定に入り込まないよう、ドメイン層で一覧と突き合わせる
+  const events = normaliseNotifyEvents(list(formData, 'line_notify_events'))
+  const quota = integer(formData, 'line_monthly_quota')
+  const addFriendUrl = text(formData, 'line_add_friend_url')
+
+  if (quota !== null && quota < 0) {
+    return failure('上限は 0 以上で入力してください。', {
+      line_monthly_quota: '0 以上の数で入力してください',
+    })
+  }
+
+  return saveSettings(
+    {
+      line_enabled: enabled,
+      line_notify_events: events,
+      ...(quota !== null ? { line_monthly_quota: quota } : {}),
+      ...(addFriendUrl !== null ? { line_add_friend_url: addFriendUrl } : {}),
+    },
+    null,
+    enabled
+      ? `LINE 通知を有効にしました。通知する出来事は ${events.length} 件です。`
+      : 'LINE 通知を無効にしました。連携の情報は残っています。',
   )
 }
 
