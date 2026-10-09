@@ -197,3 +197,4 @@ npm run verify:second-company  # 2 社立ち上げ + 完成条件の検証（DAT
 | `docs/acceptance.md` | 受入テスト（完成条件 14 項目の確認方法） |
 | `docs/integrations.md` | 外部連携（Google / Resend / AI）の仕様 |
 | `docs/decisions/` | 設計判断の記録（ADR） |
+| `docs/manual/` | **利用者向けの説明書**（社員向け・管理者向け）。画面や権限を変えたら一緒に直す |
