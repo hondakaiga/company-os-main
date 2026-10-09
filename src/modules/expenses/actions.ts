@@ -12,6 +12,7 @@
 import { revalidatePath } from 'next/cache'
 
 import { recordAudit } from '@/modules/audit/record'
+import { notifyLine } from '@/modules/line/notify'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import {
@@ -352,6 +353,17 @@ export async function submitExistingExpense(
     targetId: expenseId,
     before: { status: expense.status },
     after: { status: 'submitted' },
+  })
+
+  // LINE へ知らせる（承認者へ）
+  await notifyLine({
+    organizationId: context.organizationId,
+    event: 'expense_submitted',
+    context: {
+      actorName: context.displayName ?? '申請者',
+      amount: expense.amount,
+      path: '/approvals',
+    },
   })
 
   revalidatePath(EXPENSES_PATH)

@@ -13,6 +13,7 @@ import { z } from 'zod'
 
 import { createClient } from '@/lib/supabase/server'
 import { recordAudit } from '@/modules/audit/record'
+import { notifyLine } from '@/modules/line/notify'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { listMembers } from '@/modules/members/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
@@ -101,6 +102,14 @@ export async function executeSettlement(
   const members = await listMembers(context.organizationId)
   const member = members.find((item) => item.id === result.member_id)
   const name = member?.displayName ?? member?.invitedEmail ?? '対象の社員'
+
+  // LINE へ知らせる（精算された本人へ）
+  await notifyLine({
+    organizationId: context.organizationId,
+    event: 'settlement_done',
+    memberId: result.member_id,
+    context: { amount: result.amount, path: EXPENSES_PATH },
+  })
 
   revalidatePath(SETTLEMENTS_PATH)
   revalidatePath(EXPENSES_PATH)

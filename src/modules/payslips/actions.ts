@@ -20,6 +20,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import { recordAudit } from '@/modules/audit/record'
+import { notifyLine } from '@/modules/line/notify'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { resolveMailConfig } from '@/modules/mail/resend'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
@@ -219,6 +220,18 @@ export async function sendPayslipAction(
       slipNumber: payslip.slipNumber,
       recipients: outcome.recipients,
       netTotal: payslip.netTotal,
+    },
+  })
+
+  // LINE へ知らせる（本人へ）。文面に金額は入れない
+  await notifyLine({
+    organizationId: context.organizationId,
+    event: 'payslip_issued',
+    memberId: payslip.memberId,
+    context: {
+      title: PAYSLIP_TITLES[payslip.kind],
+      period: `${payslip.year}年${payslip.month}月分`,
+      path: `${PAYSLIPS_PATH}/${payslipId}`,
     },
   })
 

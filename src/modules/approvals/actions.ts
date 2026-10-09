@@ -21,6 +21,7 @@ import { createClient } from '@/lib/supabase/server'
 import { recordAudit, type AuditAction } from '@/modules/audit/record'
 import { requireMember } from '@/modules/auth/context'
 import { EXPENSE_STATUS_LABELS, type ExpenseStatus } from '@/modules/expenses/domain/expense'
+import { notifyLine } from '@/modules/line/notify'
 import { listMembers } from '@/modules/members/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { requiredText, text } from '@/modules/shared/form-data'
@@ -127,6 +128,18 @@ export async function decideExpense(
   const members = await listMembers(context.organizationId)
   const payer = members.find((member) => member.id === result.payer_member_id)
   const payerName = payer?.displayName ?? payer?.invitedEmail ?? '申請者'
+
+  // LINE へ知らせる（申請した本人へ）。
+  // 却下に対応する出来事は用意していない。却下は理由の説明が要るため、
+  // 1 行の通知で済ませるべきではないと判断した。
+  if (decision === 'approved' || decision === 'returned') {
+    await notifyLine({
+      organizationId: context.organizationId,
+      event: decision === 'approved' ? 'expense_approved' : 'expense_returned',
+      memberId: result.payer_member_id ?? undefined,
+      context: { amount: result.amount, path: `${EXPENSES_PATH}/${expenseId}` },
+    })
+  }
 
   revalidatePath(APPROVALS_PATH)
   revalidatePath(EXPENSES_PATH)

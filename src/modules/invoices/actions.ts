@@ -15,6 +15,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import { recordAudit } from '@/modules/audit/record'
+import { notifyLine } from '@/modules/line/notify'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { resolveMailConfig } from '@/modules/mail/resend'
 import { listPartners } from '@/modules/partners/repository'
@@ -378,6 +379,17 @@ export async function approveInvoiceAction(
     targetType: 'invoice',
     targetId: invoiceId,
     after: { invoiceNumber: invoice.invoiceNumber, recipients: delivered.recipients, total: invoice.total },
+  })
+
+  // LINE へ知らせる（管理者へ）
+  await notifyLine({
+    organizationId: context.organizationId,
+    event: 'invoice_sent',
+    context: {
+      title: invoice.invoiceNumber,
+      amount: invoice.total,
+      path: `${INVOICES_PATH}/${invoiceId}`,
+    },
   })
 
   const safe = delivered.safeMode
