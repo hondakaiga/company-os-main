@@ -31,6 +31,7 @@ import { pushText, resolveLineConfig } from './provider'
 import {
   countSentThisMonthForSystem,
   getLineTarget,
+  getLineTargetsByMembers,
   getLineTargetsByRole,
   recordLineMessage,
   type LineTarget,
@@ -77,7 +78,7 @@ async function send(input: NotifyInput): Promise<number> {
     return 0
   }
 
-  const targets = await resolveTargets(input)
+  const targets = await resolveTargets(input, settings.line_event_recipients)
   if (targets.length === 0) return 0
 
   const used = await countSentThisMonthForSystem(input.organizationId)
@@ -131,7 +132,19 @@ async function send(input: NotifyInput): Promise<number> {
   return sent
 }
 
-async function resolveTargets(input: NotifyInput): Promise<LineTarget[]> {
+/**
+ * 送信先を決める。
+ *
+ * 本人宛の出来事は、宛先を設定で変えられない。
+ * 給与や精算の通知を他人へ回せる余地を作らないためである。
+ *
+ * 管理者宛の出来事は、会社設定で指名があればその人たちだけに送る。
+ * 指名が無ければ admin / owner 全員に送る（設定しなくても届く状態を既定にする）。
+ */
+async function resolveTargets(
+  input: NotifyInput,
+  eventRecipients: Record<string, string[]>,
+): Promise<LineTarget[]> {
   const audience = LINE_EVENT_SPECS[input.event].audience
 
   if (audience === 'self') {
@@ -141,6 +154,11 @@ async function resolveTargets(input: NotifyInput): Promise<LineTarget[]> {
     }
     const target = await getLineTarget(input.organizationId, input.memberId)
     return target === null ? [] : [target]
+  }
+
+  const named = eventRecipients[input.event] ?? []
+  if (named.length > 0) {
+    return getLineTargetsByMembers(input.organizationId, named)
   }
 
   return getLineTargetsByRole(input.organizationId, MANAGER_ROLES)

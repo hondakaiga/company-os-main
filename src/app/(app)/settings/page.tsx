@@ -20,6 +20,7 @@ import {
   updatePayslipSettings,
   updatePerformanceSettings,
 } from '@/modules/organizations/actions'
+import { listMembers } from '@/modules/members/repository'
 import { getOrganization, getSettings } from '@/modules/organizations/repository'
 import { listToText } from '@/modules/shared/form-data'
 
@@ -31,9 +32,11 @@ export default async function SettingsPage() {
   // 組織設定は owner のみ。RLS でも守られるが、画面に出さないほうが親切。
   if (!can(context.role, 'organization.manage')) redirect('/settings/no-permission')
 
-  const [organization, { settings, warnings }] = await Promise.all([
+  const [organization, { settings, warnings }, members] = await Promise.all([
     getOrganization(context.organizationId),
     getSettings(context.organizationId),
+    // LINE の「出来事ごとの宛先」で選ぶため
+    listMembers(context.organizationId),
   ])
 
   const fileCategoriesText = Object.entries(settings.file_categories)
@@ -341,24 +344,52 @@ export default async function SettingsPage() {
               選んだものだけを送ります。無料プランは月 200 通までなので、必要なものに絞ってください。
             </p>
             <div className="stack">
-              {LINE_EVENTS.map((event) => (
-                <div key={event} className="field checkbox">
-                  <input
-                    id={`line_event_${event}`}
-                    name="line_notify_events"
-                    type="checkbox"
-                    value={event}
-                    defaultChecked={settings.line_notify_events.includes(event)}
-                  />
-                  <label htmlFor={`line_event_${event}`}>
-                    {LINE_EVENT_SPECS[event].label}
-                    {'（'}
-                    {LINE_AUDIENCE_LABELS[LINE_EVENT_SPECS[event].audience]}
-                    {'へ）'} — {LINE_EVENT_SPECS[event].description}
-                  </label>
-                </div>
-              ))}
+              {LINE_EVENTS.map((event) => {
+                const spec = LINE_EVENT_SPECS[event]
+                const named = settings.line_event_recipients[event] ?? []
+                return (
+                  <div key={event} className="panel" style={{ margin: '8px 0', padding: '12px 14px' }}>
+                    <div className="field checkbox">
+                      <input
+                        id={`line_event_${event}`}
+                        name="line_notify_events"
+                        type="checkbox"
+                        value={event}
+                        defaultChecked={settings.line_notify_events.includes(event)}
+                      />
+                      <label htmlFor={`line_event_${event}`}>
+                        {spec.label}（{LINE_AUDIENCE_LABELS[spec.audience]}へ） — {spec.description}
+                      </label>
+                    </div>
+
+                    {spec.audience !== 'self' && (
+                      <div style={{ marginLeft: 24 }}>
+                        <p className="hint">
+                          宛先（誰も選ばなければ、管理者・オーナー全員に届きます）
+                        </p>
+                        <div className="choice-group">
+                          {members.map((member) => (
+                            <label key={member.id} className="choice">
+                              <input
+                                type="checkbox"
+                                name={`line_recipients_${event}`}
+                                value={member.id}
+                                defaultChecked={named.includes(member.id)}
+                              />
+                              <span>{member.displayName ?? member.invitedEmail}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
+            <p className="hint">
+              本人宛の通知（経費の承認・差し戻し、精算、給与明細）は宛先を変えられません。
+              他人へ回せる余地を作らないためです。
+            </p>
           </fieldset>
 
           <Field

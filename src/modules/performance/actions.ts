@@ -18,6 +18,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import { recordAudit } from '@/modules/audit/record'
+import { notifyLine } from '@/modules/line/notify'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
@@ -218,6 +219,20 @@ export async function savePerformanceDayAction(
       on_behalf: memberId !== context.memberId,
     },
   })
+
+  // LINE へ知らせる（管理者・指名された人へ）。
+  // 更新のたびに送ると通数が跳ねるため、新規登録のときだけにする。
+  if (created) {
+    await notifyLine({
+      organizationId: context.organizationId,
+      event: 'performance_submitted',
+      context: {
+        actorName: context.displayName ?? '担当者',
+        period: validation.input.workDate,
+        path: SUMMARY_PATH,
+      },
+    })
+  }
 
   revalidatePath(PERFORMANCE_PATH)
   revalidatePath(SUMMARY_PATH)

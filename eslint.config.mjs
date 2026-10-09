@@ -62,6 +62,8 @@ const config = [
       'src/modules/files/supabase-storage.ts',
       // 受領請求書の取り込み（Webhook から呼ばれる部分のみ）
       'src/modules/received-invoices/inbound/**/*.ts',
+      // 実績の未提出リマインドは Cron から動き、全員ぶんを横断して見る。
+      'src/modules/performance/reminder.ts',
       // LINE の Webhook は利用者のセッションを持たない。
       // 通知の送信も、承認や精算の裏側で動き、送信先は操作者とは限らない。
       // system-repository.ts だけに限定し、organization_id の絞り込みは自分で書く。

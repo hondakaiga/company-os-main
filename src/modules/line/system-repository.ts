@@ -131,6 +131,28 @@ export async function getLineTargetsByRole(
   })
 }
 
+/** メンバーを指名して送信先を読む（出来事ごとの宛先指定に使う）。 */
+export async function getLineTargetsByMembers(
+  organizationId: string,
+  memberIds: readonly string[],
+): Promise<LineTarget[]> {
+  if (memberIds.length === 0) return []
+
+  const supabase = createAdminClient()
+  const { data, error } = await supabase
+    .from('line_accounts')
+    .select('id, line_user_id, status')
+    .eq('organization_id', organizationId)
+    .in('member_id', [...memberIds])
+
+  if (error) throw new Error(`送信先を読めませんでした: ${error.message}`)
+
+  return (data ?? []).map((row) => {
+    const parsed = targetRowSchema.parse(row)
+    return { lineAccountId: parsed.id, lineUserId: parsed.line_user_id, status: parsed.status }
+  })
+}
+
 /** 今月すでに送った通数（JST）。無料枠の判定に使う。 */
 export async function countSentThisMonthForSystem(organizationId: string): Promise<number> {
   const supabase = createAdminClient()

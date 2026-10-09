@@ -306,3 +306,34 @@ describe('Webhook の中身の読み取り', () => {
     )
   })
 })
+
+describe('実績の登録の通知', () => {
+  it('管理者宛で、登録者と対象日が入る', () => {
+    const text = renderLineMessage('performance_submitted', {
+      ...context,
+      actorName: '佐藤',
+      period: '2026-10-09',
+    })
+    expect(LINE_EVENT_SPECS.performance_submitted.audience).toBe('admin')
+    expect(text).toContain('佐藤')
+    expect(text).toContain('2026-10-09')
+  })
+
+  it('通数が増えることを設定画面で警告する', () => {
+    expect(LINE_EVENT_SPECS.performance_submitted.description).toContain('通数')
+  })
+})
+
+describe('宛先を指名できるのは管理者宛の出来事だけ', () => {
+  it('本人宛の出来事は self のまま（他人へ回せる余地を作らない）', () => {
+    for (const event of ['expense_approved', 'expense_returned', 'settlement_done', 'payslip_issued'] as const) {
+      expect(LINE_EVENT_SPECS[event].audience).toBe('self')
+    }
+  })
+
+  it('管理者・承認者宛の出来事は宛先を指名できる', () => {
+    for (const event of ['expense_submitted', 'invoice_sent', 'performance_submitted'] as const) {
+      expect(LINE_EVENT_SPECS[event].audience).not.toBe('self')
+    }
+  })
+})

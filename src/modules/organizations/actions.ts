@@ -276,6 +276,15 @@ export async function updateLineSettings(
   const quota = integer(formData, 'line_monthly_quota')
   const addFriendUrl = text(formData, 'line_add_friend_url')
 
+  // 出来事ごとの宛先。本人宛の出来事には欄を出していないので、ここにも入ってこない。
+  // 1 人も選ばれていない出来事はキーごと落とす（空配列を残すと
+  // 「指名したが全員外した」と「指名していない」の区別がつかなくなる）。
+  const eventRecipients: Record<string, string[]> = {}
+  for (const event of events) {
+    const members = checkedValues(formData, `line_recipients_${event}`)
+    if (members.length > 0) eventRecipients[event] = members
+  }
+
   if (quota !== null && quota < 0) {
     return failure('上限は 0 以上で入力してください。', {
       line_monthly_quota: '0 以上の数で入力してください',
@@ -286,6 +295,7 @@ export async function updateLineSettings(
     {
       line_enabled: enabled,
       line_notify_events: events,
+      line_event_recipients: eventRecipients,
       ...(quota !== null ? { line_monthly_quota: quota } : {}),
       ...(addFriendUrl !== null ? { line_add_friend_url: addFriendUrl } : {}),
     },

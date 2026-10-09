@@ -24,6 +24,7 @@ export const LINE_EVENTS = [
   'settlement_done',
   'invoice_sent',
   'payslip_issued',
+  'performance_submitted',
   'performance_reminder',
 ] as const
 
@@ -69,6 +70,11 @@ export const LINE_EVENT_SPECS: Record<LineEvent, LineEventSpec> = {
     label: '給与明細の発行',
     description: '給与明細・支払明細書が届いたことを本人に知らせます（金額は書きません）。',
     audience: 'self',
+  },
+  performance_submitted: {
+    label: '実績の登録',
+    description: '実績が登録されたことを管理者に知らせます（人数 × 出勤日数ぶん通数が増えます）。',
+    audience: 'admin',
   },
   performance_reminder: {
     label: '実績の未提出',
@@ -261,6 +267,14 @@ export function renderLineMessage(event: LineEvent, context: MessageContext): st
         (context.period === undefined ? '' : `\n対象: ${context.period}`) +
         '\nアプリまたはメールでご確認ください。' +
         link(context, context.path ?? '/payslips')
+      break
+
+    case 'performance_submitted':
+      body =
+        `【${company}】実績が登録されました。\n` +
+        `登録者: ${context.actorName ?? '—'}` +
+        (context.period === undefined ? '' : `\n対象日: ${context.period}`) +
+        link(context, context.path ?? '/performance/summary')
       break
 
     case 'performance_reminder':
