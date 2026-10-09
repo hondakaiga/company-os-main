@@ -27,7 +27,19 @@ import { publishableKeyOrNull, supabaseUrlOrNull } from '@/lib/supabase/env'
  * 一度も実行されない（月次集計メールが届かなかった原因）。
  * これらは各 Route Handler が CRON_SECRET・署名で自分自身を守っている。
  */
-const PUBLIC_PATHS = ['/login', '/no-access', '/auth/callback', '/auth/error', '/api/cron', '/api/webhooks']
+const PUBLIC_PATHS = [
+  '/login',
+  '/no-access',
+  '/auth/callback',
+  '/auth/error',
+  '/api/cron',
+  '/api/webhooks',
+  // LINE でのログイン（ADR 0014）。ログインする前に通る入口なので遮断しない。
+  // それぞれ LINE が発行した ID トークンを LINE に確かめさせてから、はじめてログインさせる。
+  '/auth/line',
+  '/api/auth/line',
+  '/liff',
+]
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))

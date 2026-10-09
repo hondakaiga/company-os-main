@@ -29,7 +29,7 @@ const config = [
               name: '@/lib/supabase/admin',
               message:
                 'admin クライアントは service_role キーを使い RLS を迂回します。' +
-                ' Webhook / Cron / 精算 / 請求書送信 / 監査ログ以外では使わないでください。' +
+                ' Webhook / Cron / 精算 / 請求書送信 / 監査ログ / LINE ログイン以外では使わないでください。' +
                 ' 通常の処理は @/lib/supabase/server を使います。',
             },
           ],
@@ -68,6 +68,10 @@ const config = [
       // 通知の送信も、承認や精算の裏側で動き、送信先は操作者とは限らない。
       // system-repository.ts だけに限定し、organization_id の絞り込みは自分で書く。
       'src/modules/line/system-repository.ts',
+      // LINE でのログイン（ADR 0014）。ログイン前なので RLS の下では何も読めず、
+      // セッションも管理用 API でしか作れない。LINE が本物と確かめた ID トークンを
+      // 受け取った後だけ動き、読むのはその LINE ユーザー ID で絞った行だけ。
+      'src/modules/line/login.ts',
       'src/app/api/webhooks/**/*.ts',
       'src/app/api/cron/**/*.ts',
     ],

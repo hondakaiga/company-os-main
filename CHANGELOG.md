@@ -12,6 +12,26 @@ Company OS の変更履歴。
 
 ### Added
 
+- **LINE でのログインと、LINE の中で開く入口（LIFF）**（ADR 0014。LINE 段 2・段 3）
+  - ログイン画面に「LINE でログイン」（認可コード + PKCE + state + nonce）。Google ログインは残す
+  - LIFF の入口 `/liff/<組織>/<行き先>`。リッチメニューから開くと、ログイン画面を通らずに
+    既存の画面（経費の申請・交通費・実績）へ入れる。申請専用の画面は作らない
+  - **使えるのは通知の連携（6 桁コード）を済ませた人だけ。** 作るセッションは、その人が
+    Google でログインしたときと同じユーザーのもの。メンバー確認・ドメイン制限・ロール・RLS は変わらない
+  - 連携を解除すると、その時点で LINE ログインもできなくなる。同じ LINE が別々の人に
+    連携されていたら断る（`decideLineLogin`、単体テスト 33 件）
+  - ID トークンは LINE の検証 API に確かめさせ、発行者・宛先・期限・nonce をこちらでも確かめる。
+    LIFF のログイン API は JSON と同一 Origin だけを受け付ける（ログイン CSRF 対策）
+  - 設定 → LINE 連携に「LINE でのログイン（準備）」。LIFF アプリを LINE の API で自動作成し、
+    ID を会社設定に保存する。チャネルの値の誤りを「接続を確認する」で検出する。
+    コールバック URL とリッチメニューに貼る URL をこのアプリの URL から組み立てて表示する
+  - 会社設定 `line_login_enabled`（既定 off）/ `line_liff_id`
+  - 環境変数 `LINE_LOGIN_CHANNEL_ID` / `LINE_LOGIN_CHANNEL_SECRET`（通知用とは別の LINE ログインチャネル）
+  - 監査ログ `auth.line_login`（入口 web / liff を記録）/ `line.liff_created`
+  - 秘密キーを使ってよい場所に `src/modules/line/login.ts` を追加（ログイン前は RLS の下で何も読めないため）
+  - 要件 4-1 を改訂、ADR 0003 を見直し、`docs/deployment.md` 7-5・`docs/operations.md` 3-8・説明書を更新
+  - DB のマイグレーションは無し
+
 - **利用者向けの説明書 2 種**（`docs/manual/`）
   - `member-guide.md` … 社員向け。ログイン、経費の申請、領収書の撮り方、交通費、実績、出勤予定、
     給与明細、LINE 連携。スマホの画面を前提に書く

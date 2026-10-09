@@ -16,6 +16,7 @@ import {
   sendLineTestAction,
   unlinkLineAction,
 } from '@/modules/line/actions'
+import { checkLineLoginAction, createLiffAppAction } from '@/modules/line/login-setup'
 import { IDLE, type ActionResult } from '@/modules/shared/action-result'
 
 function Submit({ label, secondary = false }: { label: string; secondary?: boolean }) {
@@ -93,6 +94,28 @@ export function SendTestForm() {
         自分の LINE へ 1 通だけ送って、経路が通っているかを確かめます。
         無料枠を 1 通ぶん使います。
       </p>
+    </form>
+  )
+}
+
+/** LIFF アプリを LINE の API で作り、ID を会社設定に保存する（ADR 0014）。 */
+export function CreateLiffForm() {
+  const [state, formAction] = useActionState(createLiffAppAction, IDLE)
+  return (
+    <form action={formAction} className="stack">
+      <Message state={state} />
+      <Submit label="LIFF アプリを作る" />
+    </form>
+  )
+}
+
+/** いまの設定で LINE につながるかを確かめる。設定は変えない。 */
+export function CheckLineLoginForm() {
+  const [state, formAction] = useActionState(checkLineLoginAction, IDLE)
+  return (
+    <form action={formAction} className="stack">
+      <Message state={state} />
+      <Submit label="接続を確認する" secondary />
     </form>
   )
 }

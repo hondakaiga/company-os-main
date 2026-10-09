@@ -102,6 +102,11 @@ export const AUDIT_ACTIONS = [
   // 「この人のこの日だけ対象外にした」という判断の記録。
   // 事後に外せる以上、誰がいつ外したのかは必ず残す必要がある。
   'performance_submission.exception_changed',
+  // LINE でログインした（ADR 0014）。Google 以外の入口から入ったことを後から追えるようにする。
+  // after.via に入口（web: ログイン画面のボタン / liff: LINE の中）を残す
+  'auth.line_login',
+  // LINE の中で開くための LIFF アプリを作った。入口そのものを増やす操作なので記録する
+  'line.liff_created',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
@@ -180,6 +185,46 @@ export async function recordSystemAudit(
       after: toJson(input.after),
       ip: null,
       user_agent: `system:${source}`,
+    })
+
+    if (error) {
+      console.error('[audit] 監査ログの記録に失敗しました', {
+        action: input.action,
+        targetId: input.targetId,
+        message: error.message,
+      })
+    }
+  } catch (cause) {
+    console.error('[audit] 監査ログの記録に失敗しました', cause)
+  }
+}
+
+/**
+ * ログインの監査ログ（ADR 0014）。
+ *
+ * ログインの処理中はまだ AuthContext が無い（セッションを作った同じリクエストでは
+ * Cookie が読み直されない）ため、組織とユーザーを直接受け取る。
+ * IP と端末の情報は通常の操作と同じく残す。
+ */
+export async function recordLoginAudit(
+  organizationId: string,
+  userId: string,
+  input: AuditInput,
+): Promise<void> {
+  try {
+    const requestHeaders = await headers()
+    const supabase = createAdminClient()
+
+    const { error } = await supabase.from('audit_logs').insert({
+      organization_id: organizationId,
+      actor_user_id: userId,
+      action: input.action,
+      target_type: input.targetType,
+      target_id: input.targetId ?? null,
+      before: toJson(input.before),
+      after: toJson(input.after),
+      ip: clientIp(requestHeaders),
+      user_agent: requestHeaders.get('user-agent'),
     })
 
     if (error) {

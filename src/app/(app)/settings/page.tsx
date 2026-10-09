@@ -431,6 +431,29 @@ export default async function SettingsPage() {
               placeholder="https://line.me/R/ti/p/@xxxxxxx"
             />
           </Field>
+
+          <Checkbox
+            name="line_login_enabled"
+            label="LINE でログインできるようにする"
+            defaultChecked={settings.line_login_enabled}
+          />
+          <p className="hint">
+            通知の連携を済ませた人が、LINE でログインできるようになります。LINE の中から開いたときは
+            ログイン画面を通らずに業務画面が開きます。Google ログインはそのまま使えます。
+            準備の手順と状況は「LINE 連携」の画面で確認できます。
+          </p>
+
+          <Field
+            label="LIFF ID"
+            name="line_liff_id"
+            hint="LINE の中で開くための ID です。「LINE 連携」の画面の「LIFF アプリを作る」を押すと自動で入ります。手で作った場合だけ貼ってください。"
+          >
+            <TextInput
+              name="line_liff_id"
+              defaultValue={settings.line_liff_id}
+              placeholder="1234567890-AbCdEfGh"
+            />
+          </Field>
         </Form>
       </section>
 

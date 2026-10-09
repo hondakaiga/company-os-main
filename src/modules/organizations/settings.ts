@@ -164,6 +164,25 @@ export const organizationSettingsSchema = z.object({
    * 会社ごとに違うため設定で持つ。連携の案内画面に出す。
    */
   line_add_friend_url: z.string().default(''),
+  /**
+   * LINE でログインできるようにするか（ADR 0014）。
+   *
+   * 既定は無効。有効にしても Google ログインは残る（LINE は追加の入口）。
+   * ログインできるのは、通知の連携（6 桁コード）を済ませた人だけ。
+   * 連携は Google でログインした人にしかできないため、本人確認はそこで済んでいる。
+   */
+  line_login_enabled: z.boolean().default(false),
+  /**
+   * LINE の中でアプリを開くための LIFF アプリの ID（ADR 0014）。
+   *
+   * LIFF アプリは会社ごとの LINE ログインチャネルに作るため、ID も会社ごとに違う。
+   * 設定画面の「LIFF アプリを作る」で自動的に入る。手で作った場合はここに貼る。
+   * 秘密の値ではない（LIFF の URL に含まれて誰にでも見える）。
+   */
+  line_liff_id: z
+    .string()
+    .regex(/^$|^[0-9]+-[A-Za-z0-9]+$/, 'LIFF ID の形式が正しくありません（例: 1234567890-AbCdEfGh）')
+    .default(''),
 
   /** 自己承認を許可するか。既定は禁止。 */
   allow_self_approval: z.boolean().default(false),

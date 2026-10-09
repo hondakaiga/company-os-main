@@ -276,6 +276,8 @@ export async function updateLineSettings(
   const quota = integer(formData, 'line_monthly_quota')
   const addFriendUrl = text(formData, 'line_add_friend_url')
   const noticeHour = integer(formData, 'performance_daily_notice_hour')
+  const loginEnabled = checkbox(formData, 'line_login_enabled')
+  const liffId = text(formData, 'line_liff_id')
 
   // 出来事ごとの宛先。本人宛の出来事には欄を出していないので、ここにも入ってこない。
   // 1 人も選ばれていない出来事はキーごと落とす（空配列を残すと
@@ -306,6 +308,9 @@ export async function updateLineSettings(
       ...(quota !== null ? { line_monthly_quota: quota } : {}),
       ...(noticeHour !== null ? { performance_daily_notice_hour: noticeHour } : {}),
       ...(addFriendUrl !== null ? { line_add_friend_url: addFriendUrl } : {}),
+      line_login_enabled: loginEnabled,
+      // 空欄で保存したら消す（作り直すときのため）
+      line_liff_id: liffId ?? '',
     },
     null,
     enabled
