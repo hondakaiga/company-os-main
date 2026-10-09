@@ -12,10 +12,11 @@
 
 import { revalidatePath } from 'next/cache'
 
-import { requireMember } from '@/modules/auth/context'
+import { requireCapability, requireMember } from '@/modules/auth/context'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { requiredText } from '@/modules/shared/form-data'
 
+import { sendLineTest } from './notify'
 import { issueLinkCode, unlinkLineAccount } from './repository'
 
 const LINE_PATH = '/settings/line'
@@ -64,4 +65,23 @@ export async function unlinkLineAction(
 
   revalidatePath(LINE_PATH)
   return success('連携を解除しました。通知は届かなくなります。')
+}
+
+/**
+ * 自分の LINE へテストを 1 通送る（管理者）。
+ *
+ * 本番のデータを作らずに「通知が届くか」だけを確かめるための入口。
+ * 無料枠は 1 通ぶん消費する。
+ */
+export async function sendLineTestAction(
+  _previous: ActionResult,
+  _formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'organization.manage')
+
+  const result = await sendLineTest(context.organizationId, context.memberId)
+
+  revalidatePath(LINE_PATH)
+  return result.ok ? success(result.message) : failure(result.message)
 }

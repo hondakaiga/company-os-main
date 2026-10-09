@@ -19,7 +19,7 @@ import { checkQuota } from '@/modules/line/domain/notification'
 import { countSentThisMonth, getMyLineAccount, listLineAccounts } from '@/modules/line/repository'
 import { listMembers } from '@/modules/members/repository'
 
-import { IssueCodeForm, UnlinkForm } from './link-forms'
+import { IssueCodeForm, SendTestForm, UnlinkForm } from './link-forms'
 
 export const metadata = { title: 'LINE 連携 | Company OS' }
 
@@ -82,6 +82,7 @@ export default async function LinePage() {
             <p className="muted">
               通知が届く状態です。届かなくなった場合は、公式アカウントをブロックしていないかご確認ください。
             </p>
+            {isAdmin && <SendTestForm />}
             <UnlinkForm memberId={context.memberId} label="連携を解除する" />
           </>
         ) : (

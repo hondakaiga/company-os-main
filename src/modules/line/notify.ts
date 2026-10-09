@@ -145,3 +145,91 @@ async function resolveTargets(input: NotifyInput): Promise<LineTarget[]> {
 
   return getLineTargetsByRole(input.organizationId, MANAGER_ROLES)
 }
+
+// =============================================================================
+// テスト送信
+//
+// 【なぜ要るのか】
+//   連携できても「本当に通知が届くか」は、経費の申請や精算を実際に起こすまで
+//   分からない。本番のデータを 1 件作らないと確かめられない、というのは筋が悪い。
+//   管理者が自分宛に 1 通送って、経路が通っていることだけを確かめられるようにする。
+//
+// 【テストでも上限は数える】
+//   無料枠を消費する点は通常の通知と同じ。記録も残す（event_type = 'test'）。
+//   「どの出来事を通知するか」の設定は見ない。設定を変えずに試せることが目的のため。
+// =============================================================================
+
+/** テスト送信の結果。画面にそのまま出せる日本語を返す。 */
+export interface LineTestResult {
+  ok: boolean
+  message: string
+}
+
+export async function sendLineTest(
+  organizationId: string,
+  memberId: string,
+): Promise<LineTestResult> {
+  try {
+    const profile = await loadOrganizationProfileForSystem(organizationId)
+
+    if (!profile.settings.line_enabled) {
+      return { ok: false, message: 'LINE 通知が無効です。会社設定で有効にしてください。' }
+    }
+
+    const config = resolveLineConfig()
+    if (config === null) {
+      return {
+        ok: false,
+        message:
+          'LINE_CHANNEL_ACCESS_TOKEN が設定されていません。Vercel の環境変数をご確認ください。',
+      }
+    }
+
+    const target = await getLineTarget(organizationId, memberId)
+    if (target === null || target.status !== 'linked' || target.lineUserId === null) {
+      return {
+        ok: false,
+        message:
+          target?.status === 'blocked'
+            ? '公式アカウントがブロックされています。ブロックを解除してからお試しください。'
+            : 'まだ LINE が連携されていません。先に連携してください。',
+      }
+    }
+
+    const used = await countSentThisMonthForSystem(organizationId)
+    const quota = checkQuota(used, profile.settings.line_monthly_quota)
+
+    if (quota.state === 'exhausted') {
+      return {
+        ok: false,
+        message: `今月の上限（${quota.quota} 通）に達しているため送れません。`,
+      }
+    }
+
+    const body =
+      `【${profile.legalName ?? profile.name}】テスト送信です。\n` +
+      'この文が届いていれば、LINE 通知は正しく設定できています。\n' +
+      '実際の通知は、経費の申請や精算などの出来事が起きたときに届きます。'
+
+    const result = await pushText(config, target.lineUserId, body)
+
+    await recordLineMessage({
+      organizationId,
+      lineAccountId: target.lineAccountId,
+      eventType: 'test',
+      body,
+      status: result.ok ? 'sent' : 'failed',
+      reason: result.error,
+    })
+
+    return result.ok
+      ? {
+          ok: true,
+          message: `テスト送信しました。LINE をご確認ください。今月の残りは ${quota.remaining - 1} 通です。`,
+        }
+      : { ok: false, message: result.error ?? '送信できませんでした。' }
+  } catch (cause) {
+    console.error('[line] テスト送信に失敗しました', cause)
+    return { ok: false, message: '送信できませんでした。しばらく待ってからお試しください。' }
+  }
+}

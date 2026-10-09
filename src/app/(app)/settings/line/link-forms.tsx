@@ -11,7 +11,11 @@
 import { useActionState } from 'react'
 import { useFormStatus } from 'react-dom'
 
-import { issueLinkCodeAction, unlinkLineAction } from '@/modules/line/actions'
+import {
+  issueLinkCodeAction,
+  sendLineTestAction,
+  unlinkLineAction,
+} from '@/modules/line/actions'
 import { IDLE, type ActionResult } from '@/modules/shared/action-result'
 
 function Submit({ label, secondary = false }: { label: string; secondary?: boolean }) {
@@ -68,6 +72,27 @@ export function UnlinkForm({ memberId, label }: { memberId: string; label: strin
       <Message state={state} />
       <input type="hidden" name="member_id" value={memberId} />
       <Submit label={label} secondary />
+    </form>
+  )
+}
+
+/**
+ * 自分宛にテストを 1 通送る（管理者）。
+ *
+ * 本番のデータを作らずに「本当に届くか」を確かめるための入口。
+ * 無料枠を 1 通使うことを、押す前に分かるように書いておく。
+ */
+export function SendTestForm() {
+  const [state, formAction] = useActionState(sendLineTestAction, IDLE)
+
+  return (
+    <form action={formAction} className="stack">
+      <Message state={state} />
+      <Submit label="自分にテスト送信する" secondary />
+      <p className="hint">
+        自分の LINE へ 1 通だけ送って、経路が通っているかを確かめます。
+        無料枠を 1 通ぶん使います。
+      </p>
     </form>
   )
 }
