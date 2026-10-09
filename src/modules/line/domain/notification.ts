@@ -24,7 +24,7 @@ export const LINE_EVENTS = [
   'settlement_done',
   'invoice_sent',
   'payslip_issued',
-  'performance_submitted',
+  'performance_daily_summary',
   'performance_reminder',
 ] as const
 
@@ -71,14 +71,16 @@ export const LINE_EVENT_SPECS: Record<LineEvent, LineEventSpec> = {
     description: '給与明細・支払明細書が届いたことを本人に知らせます（金額は書きません）。',
     audience: 'self',
   },
-  performance_submitted: {
-    label: '実績の登録',
-    description: '実績が登録されたことを管理者に知らせます（人数 × 出勤日数ぶん通数が増えます）。',
+  performance_daily_summary: {
+    label: '実績の提出状況（1 日 1 回）',
+    description:
+      'その日の提出状況を夜に 1 通だけまとめて管理者に知らせます（例: 対象 10 名／提出 8 名／未提出 2 名）。',
     audience: 'admin',
   },
   performance_reminder: {
-    label: '実績の未提出',
-    description: '出勤予定の日の実績が未提出であることを本人に知らせます。',
+    label: '実績の未提出（1 日 1 回）',
+    description:
+      'その日の実績がまだ出ていない本人に、夜に 1 通だけ催促します（提出済みの人には送りません）。',
     audience: 'self',
   },
 }
@@ -196,6 +198,10 @@ export interface MessageContext {
   actorName?: string | undefined
   amount?: number | undefined
   count?: number | undefined
+  /** 提出状況のまとめに使う。 */
+  total?: number | undefined
+  submitted?: number | undefined
+  names?: readonly string[] | undefined
   title?: string | undefined
   period?: string | undefined
   path?: string | undefined
@@ -269,19 +275,26 @@ export function renderLineMessage(event: LineEvent, context: MessageContext): st
         link(context, context.path ?? '/payslips')
       break
 
-    case 'performance_submitted':
+    case 'performance_daily_summary': {
+      const total = context.total ?? 0
+      const submitted = context.submitted ?? 0
+      const missing = context.count ?? 0
       body =
-        `【${company}】実績が登録されました。\n` +
-        `登録者: ${context.actorName ?? '—'}` +
-        (context.period === undefined ? '' : `\n対象日: ${context.period}`) +
+        `【${company}】${context.period ?? '本日'}の実績の提出状況です。\n` +
+        `対象 ${total} 名 ／ 提出 ${submitted} 名 ／ 未提出 ${missing} 名` +
+        // 誰が出していないかまで書く。人数だけでは、結局だれかが一覧を見に行くことになる
+        (missing > 0 && context.names !== undefined && context.names.length > 0
+          ? `\n未提出: ${context.names.join('、')}`
+          : '') +
+        (missing === 0 ? '\n全員ぶんそろっています。' : '') +
         link(context, context.path ?? '/performance/summary')
       break
+    }
 
     case 'performance_reminder':
       body =
-        `【${company}】実績が未提出の日があります。` +
-        (context.count === undefined ? '' : `\n未提出: ${context.count}日`) +
-        '\n出勤予定の日の実績を入れてください。' +
+        `【${company}】${context.period ?? '本日'}の実績がまだ出ていません。` +
+        '\n本日中に入れてください。' +
         link(context, context.path ?? '/performance')
       break
   }

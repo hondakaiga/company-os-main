@@ -18,7 +18,6 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import { recordAudit } from '@/modules/audit/record'
-import { notifyLine } from '@/modules/line/notify'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
@@ -220,20 +219,10 @@ export async function savePerformanceDayAction(
     },
   })
 
-  // LINE へ知らせる（管理者・指名された人へ）。
-  // 更新のたびに送ると通数が跳ねるため、新規登録のときだけにする。
-  if (created) {
-    await notifyLine({
-      organizationId: context.organizationId,
-      event: 'performance_submitted',
-      context: {
-        actorName: context.displayName ?? '担当者',
-        period: validation.input.workDate,
-        path: SUMMARY_PATH,
-      },
-    })
-  }
-
+  // LINE への通知はここでは出さない。
+  //   登録のたびに送ると「人数 × 出勤日数」ぶん通数が増え、無料枠 200 通を
+  //   すぐに使い切る。夜に 1 回まとめて提出状況を送る形にした
+  //   （/api/cron/performance-daily）。
   revalidatePath(PERFORMANCE_PATH)
   revalidatePath(SUMMARY_PATH)
   if (savedDayId !== null) revalidatePath(`${PERFORMANCE_PATH}/${savedDayId}`)

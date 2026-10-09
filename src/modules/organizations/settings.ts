@@ -143,6 +143,14 @@ export const organizationSettingsSchema = z.object({
    */
   line_event_recipients: z.record(z.string(), z.array(z.string())).default({}),
   /**
+   * 実績の提出状況とリマインドを送る時刻（0〜23、JST）。
+   *
+   * 会社によって締め切りの感覚が違う（夜まで現場にいる会社もあれば、
+   * 夕方で区切る会社もある）ため、固定にしない。
+   * Cron は毎時走り、この時刻に当たった会社にだけ送る。
+   */
+  performance_daily_notice_hour: z.number().int().min(0).max(23).default(22),
+  /**
    * 1 か月に送ってよい通数の上限。
    *
    * 公式アカウントの無料プランは月 200 通。既定をその値にしておき、

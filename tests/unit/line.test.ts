@@ -307,32 +307,68 @@ describe('Webhook の中身の読み取り', () => {
   })
 })
 
-describe('実績の登録の通知', () => {
-  it('管理者宛で、登録者と対象日が入る', () => {
-    const text = renderLineMessage('performance_submitted', {
+describe('実績の提出状況（1 日 1 回）', () => {
+  it('対象・提出・未提出の人数と、未提出者の名前が入る', () => {
+    const text = renderLineMessage('performance_daily_summary', {
       ...context,
-      actorName: '佐藤',
       period: '2026-10-09',
+      total: 10,
+      submitted: 8,
+      count: 2,
+      names: ['佐藤', '鈴木'],
     })
-    expect(LINE_EVENT_SPECS.performance_submitted.audience).toBe('admin')
-    expect(text).toContain('佐藤')
-    expect(text).toContain('2026-10-09')
+    expect(LINE_EVENT_SPECS.performance_daily_summary.audience).toBe('admin')
+    expect(text).toContain('対象 10 名')
+    expect(text).toContain('提出 8 名')
+    expect(text).toContain('未提出 2 名')
+    expect(text).toContain('佐藤、鈴木')
   })
 
-  it('通数が増えることを設定画面で警告する', () => {
-    expect(LINE_EVENT_SPECS.performance_submitted.description).toContain('通数')
+  it('全員そろっていれば、そう書く（名前は出さない）', () => {
+    const text = renderLineMessage('performance_daily_summary', {
+      ...context,
+      period: '2026-10-09',
+      total: 10,
+      submitted: 10,
+      count: 0,
+    })
+    expect(text).toContain('全員ぶんそろっています')
+    expect(text).not.toContain('未提出:')
+  })
+
+  it('1 日 1 回であることを設定画面で伝える', () => {
+    expect(LINE_EVENT_SPECS.performance_daily_summary.label).toContain('1 日 1 回')
+  })
+})
+
+describe('実績の未提出リマインド', () => {
+  it('本人宛で、対象日が入る', () => {
+    const text = renderLineMessage('performance_reminder', { ...context, period: '2026-10-09' })
+    expect(LINE_EVENT_SPECS.performance_reminder.audience).toBe('self')
+    expect(text).toContain('2026-10-09')
+    expect(text).toContain('まだ出ていません')
   })
 })
 
 describe('宛先を指名できるのは管理者宛の出来事だけ', () => {
   it('本人宛の出来事は self のまま（他人へ回せる余地を作らない）', () => {
-    for (const event of ['expense_approved', 'expense_returned', 'settlement_done', 'payslip_issued'] as const) {
+    for (const event of [
+      'expense_approved',
+      'expense_returned',
+      'settlement_done',
+      'payslip_issued',
+      'performance_reminder',
+    ] as const) {
       expect(LINE_EVENT_SPECS[event].audience).toBe('self')
     }
   })
 
   it('管理者・承認者宛の出来事は宛先を指名できる', () => {
-    for (const event of ['expense_submitted', 'invoice_sent', 'performance_submitted'] as const) {
+    for (const event of [
+      'expense_submitted',
+      'invoice_sent',
+      'performance_daily_summary',
+    ] as const) {
       expect(LINE_EVENT_SPECS[event].audience).not.toBe('self')
     }
   })

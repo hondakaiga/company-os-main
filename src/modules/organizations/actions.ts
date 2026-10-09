@@ -275,6 +275,7 @@ export async function updateLineSettings(
   const events = normaliseNotifyEvents(checkedValues(formData, 'line_notify_events'))
   const quota = integer(formData, 'line_monthly_quota')
   const addFriendUrl = text(formData, 'line_add_friend_url')
+  const noticeHour = integer(formData, 'performance_daily_notice_hour')
 
   // 出来事ごとの宛先。本人宛の出来事には欄を出していないので、ここにも入ってこない。
   // 1 人も選ばれていない出来事はキーごと落とす（空配列を残すと
@@ -283,6 +284,12 @@ export async function updateLineSettings(
   for (const event of events) {
     const members = checkedValues(formData, `line_recipients_${event}`)
     if (members.length > 0) eventRecipients[event] = members
+  }
+
+  if (noticeHour !== null && (noticeHour < 0 || noticeHour > 23)) {
+    return failure('お知らせの時刻は 0〜23 で選んでください。', {
+      performance_daily_notice_hour: '0〜23 の範囲で選んでください',
+    })
   }
 
   if (quota !== null && quota < 0) {
@@ -297,6 +304,7 @@ export async function updateLineSettings(
       line_notify_events: events,
       line_event_recipients: eventRecipients,
       ...(quota !== null ? { line_monthly_quota: quota } : {}),
+      ...(noticeHour !== null ? { performance_daily_notice_hour: noticeHour } : {}),
       ...(addFriendUrl !== null ? { line_add_friend_url: addFriendUrl } : {}),
     },
     null,

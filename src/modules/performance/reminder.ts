@@ -1,13 +1,20 @@
 /**
- * 実績の未提出リマインド（Cron から毎朝呼ばれる）。
+ * 実績の提出状況のお知らせ（Cron から毎時呼ばれ、会社ごとの時刻に送る）。
  *
- * 【なぜ前日を見るか】
- *   当日の朝に「今日の実績を出してください」と言っても、まだ働いていない。
- *   前日ぶんが未提出の人にだけ、翌朝に 1 通送る。
+ * 【夜に 1 回だけまとめる】
+ *   登録のたびに管理者へ送ると「人数 × 出勤日数」ぶん通数が増え、
+ *   無料枠 200 通をすぐ使い切る。その日の締めの時刻に 1 通だけ、
+ *   「対象 10 名 ／ 提出 8 名 ／ 未提出 2 名（名前）」の形で送る。
+ *   同じ時刻に、未提出の本人にだけ催促を送る。
+ *
+ * 【時刻は会社ごとに決める】
+ *   夜まで現場にいる会社もあれば、夕方で区切る会社もある。
+ *   performance_daily_notice_hour（0〜23・JST）で選ぶ。
+ *   Cron は毎時走り、その時刻に当たった会社にだけ送る。
  *
  * 【1 人 1 日 1 通まで】
- *   未提出が 3 日たまっていても 3 通は送らない。見るのは前日だけにする。
- *   無料枠は月 200 通しかなく、催促で埋めると本当に必要な通知が落ちる。
+ *   未提出が 3 日たまっていても 3 通は送らない。見るのは当日だけにする。
+ *   催促で枠を埋めると、本当に必要な通知が落ちる。
  *
  * 【判定はドメイン層と同じものを使う】
  *   画面に出る「未提出」と、通知が飛ぶ「未提出」がずれてはならない。
@@ -42,6 +49,10 @@ export interface ReminderOutcome {
   organizationId: string
   organizationName: string
   status: 'sent' | 'skipped'
+  /** 提出対象の人数。 */
+  target: number
+  /** 提出済みの人数。 */
+  submitted: number
   /** 未提出だった人数。 */
   notSubmitted: number
   /** 実際に送れた通数（未連携の人には届かないため、人数と一致しないことがある）。 */
@@ -71,13 +82,32 @@ const exceptionRowSchema = z.object({
   note: z.string().nullable(),
 })
 
-/** 前日（JST）。Cron は UTC で動くので、必ず JST に直してから日付を出す。 */
-export function previousDayInJst(now: Date = new Date()): string {
-  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000)
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(yesterday)
+/** 今日（JST）。Cron は UTC で動くので、必ず JST に直してから日付を出す。 */
+export function todayInJst(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(now)
 }
 
-export async function sendPerformanceReminders(workDate: string): Promise<ReminderOutcome[]> {
+/** いまの時（JST、0〜23）。会社ごとの送信時刻と突き合わせる。 */
+export function currentHourInJst(now: Date = new Date()): number {
+  return Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Tokyo',
+      hour: '2-digit',
+      hour12: false,
+    }).format(now),
+  )
+}
+
+/**
+ * その時刻に当たった会社へ、提出状況とリマインドを送る。
+ *
+ * @param workDate 対象日（JST の日付）
+ * @param hour     いまの時（JST）。この時刻を設定している会社だけが対象
+ */
+export async function sendPerformanceDailyNotices(
+  workDate: string,
+  hour: number,
+): Promise<ReminderOutcome[]> {
   const supabase = createAdminClient()
 
   const { data: organizations, error } = await supabase
@@ -91,7 +121,7 @@ export async function sendPerformanceReminders(workDate: string): Promise<Remind
 
   for (const organization of organizations ?? []) {
     const parsed = z.object({ id: z.string(), name: z.string() }).parse(organization)
-    outcomes.push(await remindOrganization(parsed.id, parsed.name, workDate))
+    outcomes.push(await remindOrganization(parsed.id, parsed.name, workDate, hour))
   }
 
   return outcomes
@@ -101,8 +131,16 @@ async function remindOrganization(
   organizationId: string,
   organizationName: string,
   workDate: string,
+  hour: number,
 ): Promise<ReminderOutcome> {
-  const base = { organizationId, organizationName, notSubmitted: 0, sent: 0 }
+  const base = {
+    organizationId,
+    organizationName,
+    target: 0,
+    submitted: 0,
+    notSubmitted: 0,
+    sent: 0,
+  }
   const supabase = createAdminClient()
 
   const { data: settingRows, error: settingError } = await supabase
@@ -120,8 +158,14 @@ async function remindOrganization(
   if (!settings.line_enabled) {
     return { ...base, status: 'skipped', reason: 'LINE 通知が無効' }
   }
-  if (!settings.line_notify_events.includes('performance_reminder')) {
-    return { ...base, status: 'skipped', reason: '未提出のリマインドが選ばれていない' }
+  if (settings.performance_daily_notice_hour !== hour) {
+    return { ...base, status: 'skipped', reason: 'この会社の送信時刻ではない' }
+  }
+
+  const wantsSummary = settings.line_notify_events.includes('performance_daily_summary')
+  const wantsReminder = settings.line_notify_events.includes('performance_reminder')
+  if (!wantsSummary && !wantsReminder) {
+    return { ...base, status: 'skipped', reason: '実績の通知が選ばれていない' }
   }
 
   const weekday = weekdayOf(workDate)
@@ -137,26 +181,50 @@ async function remindOrganization(
   const { targets, unset } = toSubmissionTargets(members, submissionSettings)
   const summary = submissionStatus(targets, days, unset, weekday, exceptions)
 
-  if (summary.notSubmitted.length === 0) {
-    return { ...base, status: 'skipped', reason: '未提出なし' }
+  // その日の提出対象が 1 人もいない（全員休みの日など）なら、何も送らない。
+  // 「対象 0 名」の通知が毎晩届いても、読む理由がない。
+  if (summary.targetCount === 0) {
+    return { ...base, status: 'skipped', reason: 'その日の提出対象が 0 名' }
+  }
+
+  const submittedCount = summary.submittedWorked.length + summary.submittedNotWorked.length
+  const counts = {
+    target: summary.targetCount,
+    submitted: submittedCount,
+    notSubmitted: summary.notSubmitted.length,
   }
 
   let sent = 0
-  for (const row of summary.notSubmitted) {
+
+  // ① 管理者へ 1 通（全員そろっていても「そろっている」ことを伝える）
+  if (wantsSummary) {
     sent += await notifyLine({
       organizationId,
-      event: 'performance_reminder',
-      memberId: row.memberId,
-      context: { count: 1, period: workDate, path: '/performance' },
+      event: 'performance_daily_summary',
+      context: {
+        period: workDate,
+        total: counts.target,
+        submitted: counts.submitted,
+        count: counts.notSubmitted,
+        names: summary.notSubmitted.map((row) => row.displayName),
+        path: '/performance/summary',
+      },
     })
   }
 
-  return {
-    ...base,
-    status: 'sent',
-    notSubmitted: summary.notSubmitted.length,
-    sent,
+  // ② 未提出の本人へ 1 通ずつ
+  if (wantsReminder) {
+    for (const row of summary.notSubmitted) {
+      sent += await notifyLine({
+        organizationId,
+        event: 'performance_reminder',
+        memberId: row.memberId,
+        context: { period: workDate, path: '/performance' },
+      })
+    }
   }
+
+  return { ...base, ...counts, status: 'sent', sent }
 }
 
 async function loadMembers(

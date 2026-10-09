@@ -393,6 +393,21 @@ export default async function SettingsPage() {
           </fieldset>
 
           <Field
+            label="実績のお知らせを送る時刻"
+            name="performance_daily_notice_hour"
+            hint="その日の提出状況（管理者へ）と、未提出の催促（本人へ）を、この時刻に 1 回だけ送ります。現場の終わる時間に合わせてください。"
+          >
+            <Select
+              name="performance_daily_notice_hour"
+              defaultValue={String(settings.performance_daily_notice_hour)}
+              options={Array.from({ length: 24 }, (_, hour) => ({
+                value: String(hour),
+                label: `${hour}:00`,
+              }))}
+            />
+          </Field>
+
+          <Field
             label="1 か月に送ってよい通数"
             name="line_monthly_quota"
             hint="この数に達したら送信をやめ、記録だけ残します。公式アカウントの無料プラン（コミュニケーション）は月 200 通までです。有料プランに変えたら上げてください。"

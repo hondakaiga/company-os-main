@@ -1,0 +1,79 @@
+/**
+ * 実績の提出状況のお知らせ（Vercel Cron から毎時呼ばれる）。
+ *
+ * 【毎時走らせる理由】
+ *   送る時刻は会社ごとに選べる（performance_daily_notice_hour、0〜23・JST）。
+ *   Cron 側で時刻を固定すると、会社ごとに違う時間に送れない。
+ *   毎時走らせて、その時刻に当たった会社にだけ送る。
+ *   月次集計メール（毎日走らせて送信日の会社だけに送る）と同じ考え方。
+ *
+ * 【送るもの】
+ *   ① 管理者・指名された人へ … その日の提出状況を 1 通
+ *      （対象 10 名 ／ 提出 8 名 ／ 未提出 2 名（名前））
+ *   ② 未提出の本人へ … 催促を 1 通ずつ
+ *   どちらを送るかは会社設定の「通知する出来事」で選ぶ。
+ *
+ * 【時刻は UTC ではなく JST で判定する】
+ *   Cron は UTC で動く。"0 * * * *" は毎時 0 分。
+ *   どの時に当たるかは、このコードが JST に直してから決める。
+ *   vercel.json は JSON なのでコメントを書けない。説明はここに置く。
+ *
+ * 【認証】
+ *   CRON_SECRET による共有シークレット。これがないと誰でも起動できる。
+ *
+ * 【手動で試せるようにする】
+ *   ?date=2026-10-09&hour=22 を付けると、その日・その時刻として動かせる。
+ *   運用開始の確認と、取りこぼしの再送に使う。
+ */
+
+import { NextResponse, type NextRequest } from 'next/server'
+
+import {
+  currentHourInJst,
+  sendPerformanceDailyNotices,
+  todayInJst,
+} from '@/modules/performance/reminder'
+
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
+export async function GET(request: NextRequest) {
+  const secret = process.env['CRON_SECRET']
+
+  if (!secret) {
+    return NextResponse.json({ error: 'CRON_SECRET が未設定です' }, { status: 500 })
+  }
+
+  const authorization = request.headers.get('authorization')
+  if (authorization !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  }
+
+  const dateParam = request.nextUrl.searchParams.get('date')
+  const hourParam = request.nextUrl.searchParams.get('hour')
+
+  const workDate =
+    dateParam !== null && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : todayInJst()
+  const hour =
+    hourParam !== null && /^([01]?\d|2[0-3])$/.test(hourParam)
+      ? Number(hourParam)
+      : currentHourInJst()
+
+  try {
+    const outcomes = await sendPerformanceDailyNotices(workDate, hour)
+
+    return NextResponse.json({
+      workDate,
+      hour,
+      sent: outcomes.reduce((total, outcome) => total + outcome.sent, 0),
+      notSubmitted: outcomes.reduce((total, outcome) => total + outcome.notSubmitted, 0),
+      outcomes,
+    })
+  } catch (cause) {
+    console.error('[cron] 実績の提出状況のお知らせに失敗しました', cause)
+    return NextResponse.json(
+      { error: cause instanceof Error ? cause.message : 'unknown error' },
+      { status: 500 },
+    )
+  }
+}
