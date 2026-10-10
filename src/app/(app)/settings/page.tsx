@@ -395,7 +395,7 @@ export default async function SettingsPage() {
           <Field
             label="実績のお知らせを送る時刻"
             name="performance_daily_notice_hour"
-            hint="その日の提出状況（管理者へ）と、未提出の催促（本人へ）を、この時刻に 1 回だけ送ります。現場の終わる時間に合わせてください。"
+            hint="その日の提出状況（管理者へ）と、未提出の催促（本人へ）を、この時刻に 1 回だけ送ります。注意: Vercel の無料プラン（Hobby）では自動の起動が 1 日 1 回（22 時台）に限られるため、22 時以外を選ぶと送られません。"
           >
             <Select
               name="performance_daily_notice_hour"

@@ -163,6 +163,7 @@ export DATABASE_URL="postgres://postgres@127.0.0.1:54322/postgres"
 | 6 | 通知の仕組みを作ったのに 1 通も飛ばない | 呼び出し側の配線漏れ。**作ったら必ず `grep` で呼び出し箇所を確認する** |
 | 7 | `vercel.json` の誤りがローカルで検出できない | `npm run check:vercel`（`verify` に含まれる）で検査する。**JSON にコメントは書けない**ので、説明は Route Handler 側のコメントに書く |
 | 8 | GitHub Desktop が反応しない・古い状態を表示する | 操作の許可は 30 分で切れる。取り直してから、**Fetch origin → Push origin** の順に押す |
+| 9 | push したのに本番が古いまま（2026-10-09〜10 に 4 コミット分デプロイされていなかった） | Vercel の無料プラン（Hobby）は Cron を 1 日 1 回しか許さず、`vercel.json` に毎時の式があるとデプロイ全体が失敗する。GitHub のコミット一覧の ✕（Vercel - Deployment failed）でしか気づけない。`npm run check:vercel` で検出するようにした。**push したら Vercel の Deployments で Ready になったかを必ず見る** |
 
 ---
 

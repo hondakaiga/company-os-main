@@ -25,6 +25,17 @@ const FILE = 'vercel.json'
 /** このリポジトリが使ってよい最上位の項目。 */
 const ALLOWED_TOP_LEVEL = new Set(['$schema', 'regions', 'crons'])
 
+/**
+ * 1 日に 2 回以上動く Cron を許すか。
+ *
+ * Vercel の無料プラン（Hobby）は Cron を 1 日 1 回しか許さない。
+ * 毎時などの式を書くと、ローカルでは何も起きず、デプロイした瞬間に
+ * 「Hobby accounts are limited to daily cron jobs」で失敗する。
+ * 実際に 2026-10-09 にこれでデプロイが止まり、翌日まで気づかなかった。
+ * Pro 以上の顧客だけ true にする。
+ */
+const ALLOW_SUBDAILY_CRON = false
+
 /** crons の各要素が持ってよい項目（Vercel の仕様）。 */
 const ALLOWED_CRON = new Set(['path', 'schedule'])
 
@@ -102,6 +113,16 @@ function main(): void {
     const schedule = cron['schedule']
     if (typeof schedule !== 'string' || schedule.trim().split(/\s+/).length !== 5) {
       fail(`crons[${index}].schedule は 5 つの項目からなる cron 式である必要があります`)
+    }
+
+    // 分と時が 1 つの数字でなければ、1 日に 2 回以上動く（*, */5, 1,13, 1-3 など）
+    const [minute, hour] = schedule.trim().split(/\s+/)
+    if (!ALLOW_SUBDAILY_CRON && !(/^\d{1,2}$/.test(minute!) && /^\d{1,2}$/.test(hour!))) {
+      fail(
+        `crons[${index}].schedule "${schedule}" は 1 日に 2 回以上動きます。`
+        + ' Vercel の無料プラン（Hobby）では、この式があるとデプロイ全体が失敗します。'
+        + ' 1 日 1 回の式（例: "0 13 * * *"）にするか、Pro の場合は ALLOW_SUBDAILY_CRON を true にしてください。',
+      )
     }
   }
 
