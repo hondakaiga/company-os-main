@@ -20,6 +20,8 @@ import { redirect } from 'next/navigation'
 import { recordAudit } from '@/modules/audit/record'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
+import { MAX_TRANSPORT_AMOUNT } from '@/modules/expenses/domain/transport'
+import { saveTransportExpenses } from '@/modules/expenses/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { checkbox, integer, requiredText, text } from '@/modules/shared/form-data'
 
@@ -231,11 +233,85 @@ export async function savePerformanceDayAction(
     return success('稼働なしとして登録しました。')
   }
 
+  const transportNote = await saveTransportFromPerformance(context, formData, {
+    memberId,
+    workDate: validation.input.workDate,
+    siteId: validation.input.entries[0]?.siteId ?? null,
+  })
+
   return success(
-    created
+    (created
       ? `実績を登録しました（明細 ${validation.input.entries.length} 件）。`
-      : `実績を更新しました（明細 ${validation.input.entries.length} 件）。`,
+      : `実績を更新しました（明細 ${validation.input.entries.length} 件）。`) + transportNote,
   )
+}
+
+/**
+ * 実績の登録画面の一番上で入れた交通費を、その日の交通費（経費）として申請する。
+ *
+ * - 会社設定 performance_transport_input が off なら何もしない
+ * - 金額が空欄・0 なら何もしない（その日の交通費を消すことはしない。
+ *   消したいときは交通費の画面で行う。誤って空欄で送って消える事故を防ぐため）
+ * - 保存と権限の判定は交通費の画面と同じ DB 関数（app.save_transport_expenses）が行う。
+ *   申請済み以降の行は書き換えない（skipped で返ってくる）
+ * - 交通費の保存に失敗しても、実績の登録は取り消さない（実績は保存済み）。結果は文で返す
+ *
+ * @returns 登録結果の文の後ろに付ける一文（先頭に改行）。何もしなければ空文字
+ */
+async function saveTransportFromPerformance(
+  context: Awaited<ReturnType<typeof requireMember>>,
+  formData: FormData,
+  target: { memberId: string; workDate: string; siteId: string | null },
+): Promise<string> {
+  if (!context.settings.performance_transport_input) return ''
+  if (!can(context.role, 'expense.create')) return ''
+
+  const amount = integer(formData, 'transport_amount')
+  if (amount === null || amount <= 0) return ''
+  if (amount > MAX_TRANSPORT_AMOUNT) {
+    return `\n交通費は ${MAX_TRANSPORT_AMOUNT.toLocaleString()} 円までです。交通費は登録していません。金額を直して登録し直してください。`
+  }
+
+  try {
+    const result = await saveTransportExpenses({
+      memberId: target.memberId,
+      rows: [
+        {
+          used_on: target.workDate,
+          amount,
+          site_id: target.siteId === '' ? null : target.siteId,
+          destination: null,
+          route: text(formData, 'transport_route'),
+          round_trip: false,
+        },
+      ],
+      submit: true,
+    })
+
+    if (!result.ok) {
+      return result.reason === 'transport_category_missing'
+        ? '\n交通費は登録できませんでした（交通費を入れる勘定科目が見つかりません。管理者に伝えてください）。'
+        : '\n交通費は登録できませんでした。経費 →「交通費」の画面から入れてください。'
+    }
+    if (typeof result['skipped'] === 'number' && result['skipped'] > 0) {
+      return '\nこの日の交通費はすでに申請済みのため、変えていません。'
+    }
+
+    await recordAudit(context, {
+      action: 'expense.transport_saved',
+      targetType: 'organization_member',
+      targetId: target.memberId,
+      after: { from: 'performance', used_on: target.workDate, amount, submitted: true },
+    })
+    revalidatePath('/expenses')
+    revalidatePath('/expenses/transport')
+    revalidatePath('/approvals')
+
+    return `\n交通費 ${amount.toLocaleString()} 円を申請しました。`
+  } catch (cause) {
+    console.error('[performance] 交通費の保存に失敗しました', cause)
+    return '\n交通費は登録できませんでした。経費 →「交通費」の画面から入れてください。'
+  }
 }
 
 export async function deletePerformanceDayAction(

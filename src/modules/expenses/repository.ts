@@ -464,3 +464,60 @@ export async function listTransportAmounts(
     .parse(data ?? [])
     .map((row) => ({ payerMemberId: row.payer_member_id, amount: row.amount, status: row.status }))
 }
+
+// ---------------------------------------------------------------------------
+// 実績の登録画面で使う交通費（その日の分と、前回の分）
+// ---------------------------------------------------------------------------
+
+const transportDayRowSchema = z.object({
+  amount: z.number(),
+  status: z.enum(EXPENSE_STATUSES),
+  transport_route: z.string().nullable(),
+  used_on: z.string().nullable(),
+})
+
+export interface TransportDay {
+  amount: number
+  status: ExpenseStatus
+  route: string | null
+  usedOn: string | null
+}
+
+/**
+ * その日の交通費と、前回（その日より前で一番新しい）交通費を読む。
+ *
+ * - その日の分 … すでに申請済みなら画面で書き換えさせず、金額と状態を見せるため
+ * - 前回の分   … 金額と区間を初期値にするため（毎日同じ金額の人が触らずに登録できる）
+ */
+export async function getTransportForPerformance(
+  organizationId: string,
+  memberId: string,
+  workDate: string,
+): Promise<{ today: TransportDay | null; previous: TransportDay | null }> {
+  const supabase = await createClient()
+
+  const base = () =>
+    supabase
+      .from('expenses')
+      .select('amount, status, transport_route, used_on')
+      .eq('organization_id', organizationId)
+      .eq('payer_member_id', memberId)
+      .eq('is_transport', true)
+      .is('deleted_at', null)
+
+  const [today, previous] = await Promise.all([
+    base().eq('used_on', workDate).order('created_at', { ascending: true }).limit(1),
+    base().lt('used_on', workDate).neq('status', 'rejected').order('used_on', { ascending: false }).limit(1),
+  ])
+  if (today.error) throw new Error(`交通費の取得に失敗しました: ${today.error.message}`)
+  if (previous.error) throw new Error(`交通費の取得に失敗しました: ${previous.error.message}`)
+
+  const toDay = (rows: unknown): TransportDay | null => {
+    const row = z.array(transportDayRowSchema).parse(rows ?? [])[0]
+    return row === undefined
+      ? null
+      : { amount: row.amount, status: row.status, route: row.transport_route, usedOn: row.used_on }
+  }
+
+  return { today: toDay(today.data), previous: toDay(previous.data) }
+}

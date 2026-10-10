@@ -137,6 +137,80 @@ export interface PerformanceFormProps {
   memberName: string
   /** 管理者が他の人の代理で入力しているか。 */
   onBehalf: boolean
+  /**
+   * 交通費の欄（会社設定 performance_transport_input が on のときだけ渡す）。
+   * 入れた金額は、その日の交通費（経費）として申請される。
+   */
+  transport?: TransportFieldProps
+}
+
+export interface TransportFieldProps {
+  /** 初期値（前回の金額）。空なら空欄 */
+  defaultAmount: string
+  /** 初期値（前回の区間） */
+  defaultRoute: string
+  /** その日の交通費がすでに申請済み以降なら、書き換えさせずに見せる */
+  locked: { amount: number; statusLabel: string } | null
+}
+
+const YEN = new Intl.NumberFormat('ja-JP')
+
+/**
+ * 交通費の欄。実績の登録画面の一番上に置く。
+ *
+ * 【なぜ一番上か】
+ *   毎日入れるもののうち、件数より先に決まっているもの（行き帰りの運賃）だから。
+ *   前回の金額が初めから入っているので、同じ金額なら触らずに下へ進める。
+ *
+ * 【稼働なしの日は出さない】
+ *   休みの日に交通費は発生しない。欄を出すと誤って登録される。
+ */
+function TransportField({ transport }: { transport: TransportFieldProps }) {
+  if (transport.locked !== null) {
+    return (
+      <section className="panel">
+        <h2 style={{ fontSize: '1rem', marginTop: 0 }}>交通費</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          この日の交通費は <strong>{YEN.format(transport.locked.amount)} 円</strong>（{transport.locked.statusLabel}）です。
+          申請済みのため、ここでは変えられません。直すときは管理者に差し戻しを依頼してください。
+        </p>
+      </section>
+    )
+  }
+
+  return (
+    <section className="panel">
+      <div className="field">
+        <label htmlFor="transport_amount">交通費（円・往復の合計）</label>
+        <input
+          id="transport_amount"
+          name="transport_amount"
+          type="text"
+          inputMode="numeric"
+          placeholder="例: 640"
+          defaultValue={transport.defaultAmount}
+        />
+        <p className="hint">
+          {transport.defaultAmount === ''
+            ? 'その日の交通費を入れると、実績と一緒に申請されます。かからなかった日は空欄のままにしてください。'
+            : '前回と同じ金額を入れてあります。違うときだけ直してください。かからなかった日は消してください。'}
+        </p>
+      </div>
+      <details className="more">
+        <summary>区間を入れる（任意）</summary>
+        <div className="field" style={{ marginTop: 12 }}>
+          <label htmlFor="transport_route">区間</label>
+          <input
+            id="transport_route"
+            name="transport_route"
+            type="text"
+            placeholder="新宿〜町田"
+            defaultValue={transport.defaultRoute}
+          />
+        </div>
+      </details>
+    </section>
+  )
 }
 
 /**
@@ -172,6 +246,7 @@ function PerformanceFormBody({
   memberId,
   memberName,
   onBehalf,
+  transport,
   onStartAnother,
 }: PerformanceFormProps & {
   /** 登録後に「別の日を登録する」を押したとき。 */
@@ -257,7 +332,7 @@ function PerformanceFormBody({
   if (!isEditing && state.status === 'success') {
     return (
       <section className="panel">
-        <p className="notice success" role="status">
+        <p className="notice success" role="status" style={{ whiteSpace: 'pre-wrap' }}>
           {state.message}
         </p>
         <div className="button-row">
@@ -281,7 +356,11 @@ function PerformanceFormBody({
       )}
 
       {state.status !== 'idle' && state.message !== undefined && (
-        <p className={state.status === 'error' ? 'notice error' : 'notice success'} role="status">
+        <p
+          className={state.status === 'error' ? 'notice error' : 'notice success'}
+          role="status"
+          style={{ whiteSpace: 'pre-wrap' }}
+        >
           {state.message}
         </p>
       )}
@@ -297,6 +376,8 @@ function PerformanceFormBody({
       <form action={formAction} className="stack">
         <input type="hidden" name="member_id" value={memberId} />
         {isEditing && <input type="hidden" name="day_id" value={existing.dayId} />}
+
+        {transport !== undefined && worked !== 'false' && <TransportField transport={transport} />}
 
         <section className="panel">
           <div className="field">

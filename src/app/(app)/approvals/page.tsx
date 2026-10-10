@@ -8,6 +8,9 @@ import { PAYMENT_METHOD_LABELS, TAX_RATE_LABELS } from '@/modules/expenses/domai
 import { listExpenses } from '@/modules/expenses/repository'
 import { listMembers } from '@/modules/members/repository'
 
+import { pickBulkTransportApprovals, summarizeByPayer } from '@/modules/approvals/domain/bulk'
+
+import { BulkTransportForm } from './bulk-transport-form'
 import { DecisionForm } from './decision-form'
 
 export const metadata = { title: '承認待ち | Company OS' }
@@ -19,7 +22,8 @@ export default async function ApprovalsPage() {
   if (!can(context.role, 'expense.approve')) redirect('/settings/no-permission')
 
   const [pending, categories, members] = await Promise.all([
-    listExpenses(context.organizationId, { status: 'submitted' }),
+    // 交通費は出勤日ごとに 1 件ずつ届くため、既定の 100 件では足りない
+    listExpenses(context.organizationId, { status: 'submitted', limit: 1000 }),
     listCategories(context.organizationId),
     listMembers(context.organizationId),
   ])
@@ -28,6 +32,20 @@ export default async function ApprovalsPage() {
   const memberById = new Map(members.map((member) => [member.id, member]))
 
   const total = pending.reduce((sum, expense) => sum + expense.amount, 0)
+
+  const memberName = (memberId: string | null): string => {
+    const member = memberId === null ? undefined : memberById.get(memberId)
+    return member?.displayName ?? member?.invitedEmail ?? '不明'
+  }
+
+  // まとめて承認できる交通費（自己承認が許されていなければ自分の分は外す）
+  const bulkTransport = pickBulkTransportApprovals(
+    pending,
+    null,
+    context.memberId,
+    context.settings.allow_self_approval,
+  )
+  const bulkTotal = bulkTransport.reduce((sum, expense) => sum + expense.amount, 0)
 
   return (
     <main>
@@ -38,6 +56,25 @@ export default async function ApprovalsPage() {
         <p className="figure">{YEN.format(total)} 円</p>
         <p className="muted">{pending.length} 件</p>
       </section>
+
+      {bulkTransport.length > 0 && (
+        <section className="panel">
+          <h2>交通費をまとめて承認</h2>
+          <p className="muted">
+            交通費は出勤日ごとに 1 件ずつ届きます。立替者ごとの件数と合計を確かめて、まとめて承認できます。
+            気になるものは、先に下の一覧から 1 件ずつ差し戻してください。
+          </p>
+          <BulkTransportForm
+            expenseIds={bulkTransport.map((expense) => expense.id)}
+            total={bulkTotal}
+            payers={summarizeByPayer(bulkTransport).map((payer) => ({
+              name: memberName(payer.payerMemberId),
+              count: payer.count,
+              amount: payer.amount,
+            }))}
+          />
+        </section>
+      )}
 
       {pending.length === 0 ? (
         <section className="panel">

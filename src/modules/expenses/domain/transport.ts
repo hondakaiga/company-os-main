@@ -13,6 +13,8 @@
 
 import { divideAndRound } from '@/modules/shared/domain/integer-math'
 
+import type { ExpenseStatus } from './expense'
+
 /** 1 日ぶんの交通費。 */
 export interface TransportRow {
   /** 'YYYY-MM-DD' */
@@ -208,4 +210,36 @@ export function summarizeTransportByMember(
 export function transportPerWorkedDay(total: number, workedDays: number): number | null {
   if (workedDays <= 0) return null
   return divideAndRound(total, workedDays, 'round')
+}
+
+/**
+ * 実績の登録画面に出す「交通費」の欄の中身を決める。
+ *
+ * - その日の交通費がまだ無い、または下書き・差し戻しなら、入力できる
+ *   （初期値はその日の分、無ければ直近の日の分。毎日ほぼ同じ金額のため）
+ * - 申請済み・承認済みなどなら、金額と状態を見せるだけにする（ここから書き換えさせない）
+ */
+export interface TransportDayInput {
+  amount: number
+  status: ExpenseStatus
+  route: string | null
+}
+
+export type PerformanceTransportField =
+  | { kind: 'editable'; defaultAmount: string; defaultRoute: string }
+  | { kind: 'locked'; amount: number; status: ExpenseStatus }
+
+export function performanceTransportField(
+  today: TransportDayInput | null,
+  previous: TransportDayInput | null,
+): PerformanceTransportField {
+  if (today !== null && today.status !== 'draft' && today.status !== 'returned') {
+    return { kind: 'locked', amount: today.amount, status: today.status }
+  }
+  const source = today ?? previous
+  return {
+    kind: 'editable',
+    defaultAmount: source === null ? '' : String(source.amount),
+    defaultRoute: source?.route ?? '',
+  }
 }

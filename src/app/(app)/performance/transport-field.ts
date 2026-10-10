@@ -1,0 +1,35 @@
+import type { AuthContext } from '@/modules/auth/context'
+import { can } from '@/modules/auth/domain/roles'
+import { EXPENSE_STATUS_LABELS } from '@/modules/expenses/domain/expense'
+import { performanceTransportField } from '@/modules/expenses/domain/transport'
+import { getTransportForPerformance } from '@/modules/expenses/repository'
+
+import type { TransportFieldProps } from './new/performance-form'
+
+/**
+ * 実績の登録・修正画面に出す交通費の欄。
+ * 会社設定で無効、または交通費を申請できないロールなら undefined（欄を出さない）。
+ */
+export async function transportFieldFor(
+  context: AuthContext,
+  memberId: string,
+  workDate: string,
+): Promise<TransportFieldProps | undefined> {
+  if (!context.settings.performance_transport_input) return undefined
+  if (!can(context.role, 'expense.create')) return undefined
+
+  const { today, previous } = await getTransportForPerformance(
+    context.organizationId,
+    memberId,
+    workDate,
+  )
+  const field = performanceTransportField(today, previous)
+  if (field.kind === 'locked') {
+    return {
+      defaultAmount: '',
+      defaultRoute: '',
+      locked: { amount: field.amount, statusLabel: EXPENSE_STATUS_LABELS[field.status] },
+    }
+  }
+  return { defaultAmount: field.defaultAmount, defaultRoute: field.defaultRoute, locked: null }
+}

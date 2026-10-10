@@ -229,9 +229,10 @@ export async function updatePerformanceSettings(
   formData: FormData,
 ): Promise<ActionResult> {
   const enabled = checkbox(formData, 'performance_enabled')
+  const transportInput = checkbox(formData, 'performance_transport_input')
 
   return saveSettings(
-    { performance_enabled: enabled },
+    { performance_enabled: enabled, performance_transport_input: transportInput },
     null,
     enabled
       ? '実績管理を有効にしました。上部メニューに「実績」が出ます。先に「実績のマスタ」でキャリアと現場を登録してください。'

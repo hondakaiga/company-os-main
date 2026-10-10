@@ -25,6 +25,15 @@ import { notifyLine } from '@/modules/line/notify'
 import { listMembers } from '@/modules/members/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { requiredText, text } from '@/modules/shared/form-data'
+import { listExpenses } from '@/modules/expenses/repository'
+import { can } from '@/modules/auth/domain/roles'
+
+import {
+  describeBulkResult,
+  MAX_BULK_APPROVALS,
+  pickBulkTransportApprovals,
+  summarizeByPayer,
+} from './domain/bulk'
 
 import {
   describeDecisionReason,
@@ -58,6 +67,33 @@ const AUDIT_ACTION_BY_DECISION: Record<ApprovalAction, AuditAction> = {
   rejected: 'expense.rejected',
 }
 
+type DecisionResult = z.infer<typeof decisionResultSchema>
+
+/** app.decide_expense() を呼んで結果を読む。判定はすべて DB 関数が行う。 */
+async function callDecideExpense(
+  expenseId: string,
+  decision: ApprovalAction,
+  comment: string | null,
+): Promise<DecisionResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('decide_expense', {
+    target_expense_id: expenseId,
+    decision,
+    decision_comment: comment,
+  })
+
+  if (error) {
+    throw new Error(`承認処理に失敗しました: ${error.message}`)
+  }
+
+  const parsed = decisionResultSchema.safeParse(data)
+  if (!parsed.success) {
+    throw new Error('承認処理の結果を解釈できませんでした')
+  }
+  return parsed.data
+}
+
 export async function decideExpense(
   _previous: ActionResult,
   formData: FormData,
@@ -78,24 +114,7 @@ export async function decideExpense(
     })
   }
 
-  const supabase = await createClient()
-
-  const { data, error } = await supabase.rpc('decide_expense', {
-    target_expense_id: expenseId,
-    decision,
-    decision_comment: comment,
-  })
-
-  if (error) {
-    throw new Error(`承認処理に失敗しました: ${error.message}`)
-  }
-
-  const parsed = decisionResultSchema.safeParse(data)
-  if (!parsed.success) {
-    throw new Error('承認処理の結果を解釈できませんでした')
-  }
-
-  const result = parsed.data
+  const result = await callDecideExpense(expenseId, decision, comment)
 
   if (!result.ok) {
     const reason = result.reason
@@ -146,4 +165,93 @@ export async function decideExpense(
   revalidatePath(`${EXPENSES_PATH}/${expenseId}`)
 
   return success(describeDecisionSuccess(decision, result.amount, payerName))
+}
+
+/**
+ * 承認待ちの交通費をまとめて承認する。
+ *
+ * - 承認するのは「画面に出ていた交通費」のうち、いまも承認待ちのものだけ（domain/bulk.ts）
+ * - 1 件ずつ app.decide_expense() を呼ぶ。権限・自己承認・同時実行の判定は 1 件ずつと同じ
+ * - 一部が失敗しても、承認できた分は戻さない（1 件ずつ承認したのと同じ結果にする）
+ * - 監査ログは 1 件ずつ残す（要件 10-1）。まとめて承認したことも記録する
+ * - LINE は立替者ごとに 1 通にまとめる（件数ぶん送ると無料枠を使い切る）
+ */
+export async function approveTransportBulk(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  if (!can(context.role, 'expense.approve')) return failure('経費を承認できるのは管理者以上です。')
+
+  const requestedIds = formData
+    .getAll('expense_id')
+    .filter((value): value is string => typeof value === 'string' && value !== '')
+  if (requestedIds.length === 0) return failure('承認する交通費がありません。')
+  if (requestedIds.length > MAX_BULK_APPROVALS) {
+    return failure(`一度に承認できるのは ${MAX_BULK_APPROVALS} 件までです。`)
+  }
+
+  const pending = await listExpenses(context.organizationId, {
+    status: 'submitted',
+    limit: 1000,
+  })
+  const targets = pickBulkTransportApprovals(
+    pending,
+    requestedIds,
+    context.memberId,
+    context.settings.allow_self_approval,
+  )
+
+  const approved: typeof targets = []
+  let failed = 0
+
+  // 同時に投げすぎない（DB の接続を占有しない）よう、10 件ずつ処理する
+  const CHUNK = 10
+  for (let start = 0; start < targets.length; start += CHUNK) {
+    const chunk = targets.slice(start, start + CHUNK)
+    const results = await Promise.all(
+      chunk.map(async (expense) => {
+        try {
+          return { expense, result: await callDecideExpense(expense.id, 'approved', null) }
+        } catch (cause) {
+          console.error('[approvals] まとめて承認の 1 件に失敗しました', expense.id, cause)
+          return { expense, result: null }
+        }
+      }),
+    )
+    for (const { expense, result } of results) {
+      if (result === null || !result.ok) {
+        failed += 1
+        continue
+      }
+      approved.push(expense)
+      await recordAudit(context, {
+        action: 'expense.approved',
+        targetType: 'expense',
+        targetId: expense.id,
+        after: { status: result.status, amount: result.amount, comment: null, bulk: 'transport' },
+      })
+    }
+  }
+
+  for (const payer of summarizeByPayer(approved)) {
+    if (payer.payerMemberId === null) continue
+    await notifyLine({
+      organizationId: context.organizationId,
+      event: 'expense_approved',
+      memberId: payer.payerMemberId,
+      context: { amount: payer.amount, path: `${EXPENSES_PATH}/transport` },
+    })
+  }
+
+  revalidatePath(APPROVALS_PATH)
+  revalidatePath(EXPENSES_PATH)
+  revalidatePath(`${EXPENSES_PATH}/transport`)
+
+  const message = describeBulkResult({
+    approved: approved.length,
+    approvedAmount: approved.reduce((sum, expense) => sum + expense.amount, 0),
+    failed: failed + (requestedIds.length - targets.length),
+  })
+  return approved.length === 0 ? failure(message) : success(message)
 }

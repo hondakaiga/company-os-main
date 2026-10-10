@@ -17,6 +17,7 @@ import {
   listSites,
 } from '@/modules/performance/repository'
 
+import { transportFieldFor } from '../transport-field'
 import { PerformanceForm } from '../new/performance-form'
 
 export const metadata = { title: '実績の詳細 | Company OS' }
@@ -74,7 +75,7 @@ export default async function PerformanceDayPage({
    * 直せないものを編集フォームとして出さない。
    */
   const canEdit = isAdmin || (isOwnRecord && day.workDate === today)
-
+  const transport = canEdit ? await transportFieldFor(context, day.memberId, day.workDate) : undefined
 
   const carrierName = (carrierId: string): string =>
     allCarriers.find((carrier) => carrier.id === carrierId)?.name ?? '（不明）'
@@ -238,6 +239,7 @@ export default async function PerformanceDayPage({
             memberId={day.memberId}
             memberName={memberName}
             onBehalf={!isOwnRecord}
+            transport={transport}
           />
         </section>
       ) : (

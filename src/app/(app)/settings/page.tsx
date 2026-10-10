@@ -280,6 +280,15 @@ export default async function SettingsPage() {
             この業務がない会社では off のままにしてください。
             on にすると上部メニューに「実績」が出ます。
           </p>
+          <Checkbox
+            name="performance_transport_input"
+            label="実績の登録画面で交通費も入れられるようにする"
+            defaultChecked={settings.performance_transport_input}
+          />
+          <p className="hint">
+            実績の登録画面の一番上に交通費の欄が出ます。入れた金額は、その日の交通費として申請されます
+            （承認・精算は経費の交通費と同じです）。前回の金額が初めから入るので、同じ金額なら触らずに登録できます。
+          </p>
         </Form>
 
         {settings.performance_enabled && (
