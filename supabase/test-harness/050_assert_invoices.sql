@@ -723,8 +723,10 @@ begin
     '送信前の請求書には入金を記録できない'
   );
 
-  -- 未来の日付は断る
-  r := public.record_invoice_payment(paid_inv, current_date + 1, 1000, null, null);
+  -- 未来の日付は断る。
+  -- 「今日」は関数と同じ日本時間で数える。current_date（DB の時間帯 = UTC）を使うと、
+  -- 日本時間の 0〜9 時は current_date + 1 が日本時間の今日になり、断られずに失敗する。
+  r := public.record_invoice_payment(paid_inv, app.today_jst() + 1, 1000, null, null);
   perform pg_temp.assert(
     not (r ->> 'ok')::boolean and r ->> 'reason' = 'paid_on_in_future',
     '未来の日付の入金は記録できない'
