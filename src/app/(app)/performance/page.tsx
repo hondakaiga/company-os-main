@@ -115,6 +115,13 @@ export default async function PerformancePage({
         <p className="muted">
           提出設定が未設定です。提出が必要かどうかは管理者が決めます。
         </p>
+      ) : mySetting.isRequired && mySetting.usesSchedule ? (
+        // シフト制の人は曜日を見ない。曜日の設定を出すと「なし」などと出て混乱する
+        <p className="muted">
+          あなたの提出対象: <strong>出勤予定で選んだ日</strong>
+          {mySetting.note !== null && `（${mySetting.note}）`}。{' '}
+          <Link href="/performance/schedule">出勤予定を見る・入れる</Link>
+        </p>
       ) : mySetting.isRequired ? (
         <p className="muted">
           あなたの提出対象: <strong>{describeWeekdays(mySetting.weekdays)}</strong>

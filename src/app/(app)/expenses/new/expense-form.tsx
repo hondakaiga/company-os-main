@@ -4,7 +4,12 @@ import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { ChoiceGroup } from '@/components/choice-group'
-import { saveExpenseDraft, submitExpense } from '@/modules/expenses/actions'
+import {
+  resubmitEditedExpense,
+  saveEditedExpense,
+  saveExpenseDraft,
+  submitExpense,
+} from '@/modules/expenses/actions'
 import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
@@ -29,6 +34,28 @@ export interface FormOption {
 }
 
 /**
+ * 直すときの初期値（下書き・差戻しの経費）。
+ * 新規のときは渡さない。
+ */
+export interface ExpenseFormInitial {
+  expenseId: string
+  payerMemberId: string | null
+  payerNameOther: string | null
+  usedOn: string | null
+  amount: number
+  paymentMethod: string
+  categoryId: string
+  taxRateType: string
+  description: string
+  partnerId: string | null
+  partnerNameRaw: string | null
+  hasReceipt: boolean
+  note: string | null
+  /** すでに添付してある領収書の数。ここで足した分は追加になる */
+  receiptCount: number
+}
+
+/**
  * 経費の申請フォーム。
  *
  * 【入力を減らすことが最優先】
@@ -50,6 +77,7 @@ export function ExpenseForm({
   partners,
   defaultPayerMemberId,
   today,
+  initial,
 }: {
   members: readonly FormOption[]
   categories: readonly FormOption[]
@@ -58,13 +86,23 @@ export function ExpenseForm({
   partners: readonly FormOption[]
   defaultPayerMemberId: string | null
   today: string
+  /** 下書き・差戻しの経費を直すときの初期値。新規なら省略 */
+  initial?: ExpenseFormInitial
 }) {
+  const editing = initial !== undefined
   const [uploaded, setUploaded] = useState<UploadedReceipt[]>([])
-  const [payerKind, setPayerKind] = useState<'member' | 'other'>('member')
-  const [paymentMethod, setPaymentMethod] = useState<string>('personal_advance')
-  const [hasReceipt, setHasReceipt] = useState<'yes' | 'no'>('yes')
-  const [categoryId, setCategoryId] = useState<string>('')
-  const [taxRate, setTaxRate] = useState<string>('rate_10')
+  const [payerKind, setPayerKind] = useState<'member' | 'other'>(
+    initial !== undefined && initial.payerMemberId === null ? 'other' : 'member',
+  )
+  const [paymentMethod, setPaymentMethod] = useState<string>(initial?.paymentMethod ?? 'personal_advance')
+  const [hasReceipt, setHasReceipt] = useState<'yes' | 'no'>(initial?.hasReceipt === false ? 'no' : 'yes')
+  // 用途が任意の会社で「選ばずに申請」した経費は「わからない」に寄せて保存されている。
+  // 直すときは、その値が選択肢に無ければ未選択から始める
+  const [categoryId, setCategoryId] = useState<string>(
+    initial !== undefined && categories.some((item) => item.value === initial.categoryId) ? initial.categoryId : '',
+  )
+  const [taxRate, setTaxRate] = useState<string>(initial?.taxRateType ?? 'rate_10')
+  const existingReceipts = initial?.receiptCount ?? 0
 
   const categoryLabel = categoryRequired ? '勘定科目' : '用途'
 
@@ -87,6 +125,11 @@ export function ExpenseForm({
   const [state, formAction] = useActionState(
     async (previous: ActionResult, formData: FormData) => {
       const intent = formData.get('intent')
+      if (editing) {
+        return intent === 'draft'
+          ? saveEditedExpense(previous, formData)
+          : resubmitEditedExpense(previous, formData)
+      }
       return intent === 'draft'
         ? saveExpenseDraft(previous, formData)
         : submitExpense(previous, formData)
@@ -99,6 +142,12 @@ export function ExpenseForm({
 
   return (
     <>
+      {existingReceipts > 0 && (
+        <p className="notice" role="status">
+          この経費には領収書が {existingReceipts} 件添付されています。下で選んだ画像は追加になります
+          （添付済みのものは消えません。電子帳簿保存法で、受け取った画像を残す必要があるためです）。
+        </p>
+      )}
       <ReceiptUpload
         uploaded={uploaded}
         onUploaded={(file, nextDraft) => {
@@ -143,6 +192,7 @@ export function ExpenseForm({
         )}
 
         <form id="expense-form" action={formAction} className="stack">
+          {initial !== undefined && <input type="hidden" name="expense_id" value={initial.expenseId} />}
           {draft?.reviewId != null && (
             <input type="hidden" name="ai_review_id" value={draft.reviewId} />
           )}
@@ -157,7 +207,7 @@ export function ExpenseForm({
               name="used_on"
               type="date"
               max={today}
-              defaultValue={draft?.usedOn ?? ''}
+              defaultValue={draft?.usedOn ?? initial?.usedOn ?? ''}
             />
             {aiFilled.has('used_on') && <AiBadge />}
             <p className="hint">空欄なら今日（{today}）になります。</p>
@@ -175,7 +225,7 @@ export function ExpenseForm({
               type="text"
               inputMode="numeric"
               placeholder="14280"
-              defaultValue={draft?.amount ?? ''}
+              defaultValue={draft?.amount ?? initial?.amount ?? ''}
             />
             {aiFilled.has('amount') && (
               <p className="hint warning">
@@ -236,11 +286,17 @@ export function ExpenseForm({
             <label htmlFor="description">
               内容<span className="required"> ※必須</span>
             </label>
-            <input id="description" name="description" type="text" placeholder="◯◯商談のための移動" />
+            <input
+              id="description"
+              name="description"
+              type="text"
+              placeholder="◯◯商談のための移動"
+              defaultValue={initial?.description ?? ''}
+            />
           </div>
 
           {/* 領収書の有無は、写真が無いときだけ聞く */}
-          {uploaded.length === 0 ? (
+          {uploaded.length === 0 && existingReceipts === 0 ? (
             <fieldset className="field">
               <legend>
                 領収書<span className="required"> ※必須</span>
@@ -292,7 +348,11 @@ export function ExpenseForm({
               {payerKind === 'member' ? (
                 <div className="field">
                   <label htmlFor="payer_member_id">メンバー</label>
-                  <select id="payer_member_id" name="payer_member_id" defaultValue={defaultPayerMemberId ?? ''}>
+                  <select
+                    id="payer_member_id"
+                    name="payer_member_id"
+                    defaultValue={initial?.payerMemberId ?? defaultPayerMemberId ?? ''}
+                  >
                     <option value="">選択してください</option>
                     {members.map((member) => (
                       <option key={member.value} value={member.value}>
@@ -305,7 +365,12 @@ export function ExpenseForm({
               ) : (
                 <div className="field">
                   <label htmlFor="payer_name_other">立替者名</label>
-                  <input id="payer_name_other" name="payer_name_other" type="text" />
+                  <input
+                    id="payer_name_other"
+                    name="payer_name_other"
+                    type="text"
+                    defaultValue={initial?.payerNameOther ?? ''}
+                  />
                   <p className="hint">
                     メンバー以外が立て替えた場合に使います。
                     <strong>振込先を特定できないため精算はできません。</strong>
@@ -329,7 +394,7 @@ export function ExpenseForm({
               {/* 店舗・取引先 */}
               <div className="field">
                 <label htmlFor="partner_id">取引先（マスタから選択）</label>
-                <select id="partner_id" name="partner_id" defaultValue="">
+                <select id="partner_id" name="partner_id" defaultValue={initial?.partnerId ?? ''}>
                   <option value="">選択しない</option>
                   {partners.map((partner) => (
                     <option key={partner.value} value={partner.value}>
@@ -341,19 +406,25 @@ export function ExpenseForm({
 
               <div className="field">
                 <label htmlFor="partner_name_raw">店舗名（マスタに無い場合）</label>
-                <input id="partner_name_raw" name="partner_name_raw" type="text" placeholder="JR東海" />
+                <input
+                  id="partner_name_raw"
+                  name="partner_name_raw"
+                  type="text"
+                  placeholder="JR東海"
+                  defaultValue={initial?.partnerNameRaw ?? ''}
+                />
               </div>
 
               {/* 備考 */}
               <div className="field">
                 <label htmlFor="note">備考</label>
-                <textarea id="note" name="note" rows={3} />
+                <textarea id="note" name="note" rows={3} defaultValue={initial?.note ?? ''} />
               </div>
             </div>
           </details>
 
           <div className="button-row">
-            <SubmitButtons disabled={otherPayerConflict} />
+            <SubmitButtons disabled={otherPayerConflict} editing={editing} />
           </div>
         </form>
       </div>
@@ -366,13 +437,13 @@ function AiBadge() {
   return <span className="ai-badge">AI が自動入力しました。確認してください</span>
 }
 
-function SubmitButtons({ disabled }: { disabled: boolean }) {
+function SubmitButtons({ disabled, editing }: { disabled: boolean; editing: boolean }) {
   const { pending } = useFormStatus()
 
   return (
     <>
       <button type="submit" name="intent" value="submit" className="button" disabled={pending || disabled}>
-        {pending ? '送信しています…' : '申請する'}
+        {pending ? '送信しています…' : editing ? '直して申請する' : '申請する'}
       </button>
       <button
         type="submit"
@@ -381,7 +452,7 @@ function SubmitButtons({ disabled }: { disabled: boolean }) {
         className="button secondary"
         disabled={pending || disabled}
       >
-        下書き保存
+        {editing ? '保存だけする' : '下書き保存'}
       </button>
     </>
   )

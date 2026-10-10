@@ -2,7 +2,9 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
-import { canViewAll } from '@/modules/auth/domain/roles'
+import { can, canViewAll } from '@/modules/auth/domain/roles'
+import { summarizeTransportByMember, transportPerWorkedDay } from '@/modules/expenses/domain/transport'
+import { listTransportAmounts } from '@/modules/expenses/repository'
 import { formatDate } from '@/modules/invoices/domain/invoice'
 import { listMembers } from '@/modules/members/repository'
 import {
@@ -85,7 +87,7 @@ export default async function PerformanceMemberPage({
     メンバーの確認のために先に 1 回待つと、その往復ぶんだけ画面が遅れる。
     知らない memberId かどうかは、返ってきてから確かめれば足りる。
   */
-  const [members, days, carriers, sites, clients, settings, currentRange, previousRange, monthlyRows, exceptions] =
+  const [members, days, carriers, sites, clients, settings, currentRange, previousRange, monthlyRows, exceptions, transportRows] =
     await Promise.all([
       listMembers(context.organizationId),
       listDays(context.organizationId, {
@@ -115,9 +117,11 @@ export default async function PerformanceMemberPage({
       // 全員ぶんを取り、本人の行と全体の平均をこの 1 組から作る。
       listMonthlyByMonths(context.organizationId, trendMonths),
       listSubmissionExceptionRange(context.organizationId, { from: range.from, to: range.to }),
+      listTransportAmounts(context.organizationId, range, { memberId }),
     ])
 
   const member = members.find((item) => item.id === memberId)
+  const transport = summarizeTransportByMember(transportRows).get(memberId) ?? { total: 0, days: 0 }
   if (member === undefined) notFound()
 
   const history = trendMonths.map((item) => ({
@@ -208,18 +212,28 @@ export default async function PerformanceMemberPage({
     <main>
       <div className="page-head">
         <h1>{displayName} の実績</h1>
-        <Link href="/performance/summary" className="button secondary">
-          全体へ戻る
-        </Link>
+        <div className="button-row">
+          {/* 本人が出し忘れた日を、管理者が代わりに登録する（本人は 3 日前までしか登録できない） */}
+          {can(context.role, 'performance.manage') && (
+            <Link href={`/performance/new?member=${memberId}`} className="button">
+              代わりに登録
+            </Link>
+          )}
+          <Link href="/performance/summary" className="button secondary">
+            全体へ戻る
+          </Link>
+        </div>
       </div>
 
       <p className="muted">
         提出対象:{' '}
         {setting === undefined
           ? '未設定'
-          : setting.isRequired
-            ? describeWeekdays(setting.weekdays)
-            : '対象外'}
+          : !setting.isRequired
+            ? '対象外'
+            : setting.usesSchedule
+              ? '出勤予定で選んだ日'
+              : describeWeekdays(setting.weekdays)}
         {setting?.note !== null && setting?.note !== undefined && `（${setting.note}）`}
       </p>
 
@@ -300,6 +314,23 @@ export default async function PerformanceMemberPage({
               <div className="stat-value">{currentRange.counts[item]}</div>
             </div>
           ))}
+
+          {/* 交通費（見るだけ）。申請済み以降のものだけを数える */}
+          <div className="stat">
+            <div className="stat-label">交通費</div>
+            <div className="stat-value">{YEN.format(transport.total)}</div>
+            <div className="stat-hint">{transport.days} 日分</div>
+          </div>
+          <div className="stat">
+            <div className="stat-label">交通費 / 稼働日</div>
+            <div className="stat-value">
+              {(() => {
+                const perDay = transportPerWorkedDay(transport.total, currentRange.workedDays)
+                return perDay === null ? '—' : YEN.format(perDay)
+              })()}
+            </div>
+            <div className="stat-hint">円</div>
+          </div>
         </div>
       </section>
 
@@ -459,3 +490,5 @@ export default async function PerformanceMemberPage({
     </main>
   )
 }
+
+const YEN = new Intl.NumberFormat('ja-JP')

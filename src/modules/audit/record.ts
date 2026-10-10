@@ -39,6 +39,8 @@ export const AUDIT_ACTIONS = [
   'invoice.payment_recorded',
   'invoice.payment_voided',
   'expense.submitted',
+  // 下書き・差戻しの経費を本人が直した。差戻し後に金額を変えた場合などを追えるようにする
+  'expense.updated',
   'expense.approved',
   'expense.returned',
   'expense.rejected',

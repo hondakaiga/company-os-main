@@ -165,7 +165,7 @@ export default async function MonthlySummaryPage({
         {summary.review.unknownCategory + summary.review.unknownTaxRate + summary.review.noReceipt >
         0 ? (
           <p className="hint warning">
-            放置すると消費税の申告に影響します。経費一覧で該当の申請を開いて修正してください。
+            放置すると消費税の申告に影響します。承認前のものは差し戻して本人に直してもらい、承認後のものは会計ソフトへ転記するときに正しい分類・税率で記帳してください。
           </p>
         ) : (
           <p className="muted">この月に要確認の経費はありません。</p>

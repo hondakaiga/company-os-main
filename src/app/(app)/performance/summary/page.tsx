@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation'
 import { requireMember } from '@/modules/auth/context'
 import { can, canViewAll } from '@/modules/auth/domain/roles'
 import { formatDate } from '@/modules/invoices/domain/invoice'
+import { summarizeTransportByMember, transportPerWorkedDay } from '@/modules/expenses/domain/transport'
+import { listTransportAmounts } from '@/modules/expenses/repository'
 import { listMembers } from '@/modules/members/repository'
 import {
   comparisonRange,
@@ -42,6 +44,7 @@ import {
 } from '@/modules/performance/repository'
 import {
   formatYearMonth,
+  monthRange,
   parseYearMonth,
   previousYearMonth,
   recentYearMonths,
@@ -111,7 +114,7 @@ export default async function PerformanceSummaryPage({
     ここを 2 段に分けると、前half が終わるまで後half が始まらず、
     往復の時間がそのまま画面が出るまでの時間に足される。
   */
-  const [monthlyRows, members, currentRange, previousRange, dayRecords, settings, exceptions] =
+  const [monthlyRows, members, currentRange, previousRange, dayRecords, settings, exceptions, transportRows] =
     await Promise.all([
       listMonthlyByMonths(context.organizationId, neededMonths),
       listMembers(context.organizationId),
@@ -127,6 +130,8 @@ export default async function PerformanceSummaryPage({
       listDayRecordsInRange(context.organizationId, { from: yesterday, to: today }),
       listSubmissionSettings(context.organizationId),
       listSubmissionExceptionRange(context.organizationId, { from: yesterday, to: today }),
+      // 社員別の表に、その月の交通費を並べる（見るだけ。入力は経費 → 交通費）
+      listTransportAmounts(context.organizationId, monthRange(selected)),
     ])
 
   const activeMembers = members.filter((member) => member.isActive)
@@ -158,6 +163,10 @@ export default async function PerformanceSummaryPage({
   const canManage = can(context.role, 'performance.manage')
 
   const totals = sumTotals(monthly)
+  const transport = summarizeTransportByMember(transportRows)
+  const transportOf = (memberId: string): number => transport.get(memberId)?.total ?? 0
+  // 合計は表に並んでいる人の分だけ（実績の無い人の交通費を足すと、行の合計と合わなくなる）
+  const transportTotal = monthly.reduce((sum, row) => sum + transportOf(row.memberId), 0)
   const memberName = (memberId: string): string => {
     const member = members.find((item) => item.id === memberId)
     return member?.displayName ?? member?.invitedEmail ?? '（不明）'
@@ -287,6 +296,14 @@ export default async function PerformanceSummaryPage({
                               対象外の人は、外したのが誤りだったときに戻せる。
                             */}
                             {row.state === 'not_submitted' && (
+                              <Link
+                                href={`/performance/new?member=${row.memberId}&date=${today}`}
+                                className="button secondary"
+                              >
+                                代わりに登録
+                              </Link>
+                            )}
+                            {row.state === 'not_submitted' && (
                               <DayDecisionButton
                                 memberId={row.memberId}
                                 workDate={today}
@@ -324,6 +341,12 @@ export default async function PerformanceSummaryPage({
                       {yesterdaySubmission.notSubmitted.map((row) => (
                         <li key={row.memberId} className="row-actions">
                           <span>{row.displayName}</span>
+                          <Link
+                            href={`/performance/new?member=${row.memberId}&date=${yesterday}`}
+                            className="button secondary"
+                          >
+                            代わりに登録
+                          </Link>
                           <DayDecisionButton
                             memberId={row.memberId}
                             workDate={yesterday}
@@ -340,7 +363,7 @@ export default async function PerformanceSummaryPage({
                     </p>
                   )}
                   <p className="hint">
-                    本人は 3 日以内なら自分で登録できます。それより前の分は管理者が代理で登録してください。
+                    本人は 3 日以内なら自分で登録できます。それより前の分は「代わりに登録」から管理者が登録してください。
                     休みだった日は「この日は対象外」にすると未提出から外れます（実績の集計は変わりません）。
                   </p>
                 </div>
@@ -499,6 +522,8 @@ export default async function PerformanceSummaryPage({
                       {PERFORMANCE_ITEM_LABELS[item]}
                     </th>
                   ))}
+                  <th className="amount">交通費</th>
+                  <th className="amount">交通費 / 日</th>
                   <th>推移（6 か月）</th>
                 </tr>
               </thead>
@@ -527,6 +552,10 @@ export default async function PerformanceSummaryPage({
                           {row.counts[item]}
                         </td>
                       ))}
+                      <td className="amount">{YEN.format(transportOf(row.memberId))}</td>
+                      <td className="amount">
+                        {formatYen(transportPerWorkedDay(transportOf(row.memberId), row.workedDays))}
+                      </td>
                       <td>
                         <Sparkline
                           label={`${memberName(row.memberId)} の生産性の推移`}
@@ -564,14 +593,27 @@ export default async function PerformanceSummaryPage({
                       {totals.counts[item]}
                     </td>
                   ))}
+                  <td className="amount">{YEN.format(transportTotal)}</td>
+                  <td className="amount">{formatYen(transportPerWorkedDay(transportTotal, totals.workedDays))}</td>
                   {/* 合計のスパークラインは出さない（上のグラフが同じものを大きく出している） */}
                   <td />
                 </tr>
               </tfoot>
             </table>
+            <p className="hint">
+              交通費は、経費 →「交通費」で入れたもののうち申請済み・承認済み・精算済みの合計です
+              （下書き・差戻し・却下は数えません）。「交通費 / 日」は交通費の合計 ÷ 稼働日数です。
+            </p>
           </div>
         )}
       </section>
     </main>
   )
+}
+
+const YEN = new Intl.NumberFormat('ja-JP')
+
+/** 円の表示。出せない値（稼働 0 日など）は「—」。 */
+function formatYen(value: number | null): string {
+  return value === null ? '—' : YEN.format(value)
 }

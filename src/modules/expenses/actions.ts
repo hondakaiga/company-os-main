@@ -10,6 +10,7 @@
  */
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 
 import { recordAudit } from '@/modules/audit/record'
 import { notifyLine } from '@/modules/line/notify'
@@ -190,11 +191,31 @@ function todayInJst(): string {
   return formatter.format(new Date())
 }
 
-async function saveExpense(formData: FormData, submit: boolean): Promise<ActionResult> {
+/**
+ * 経費を保存する（新規・修正の両方）。
+ *
+ * @param existingId 修正するときは対象の経費 ID。下書きと差戻しの、本人の分だけ直せる
+ *                   （RLS の expenses_update と同じ線。画面でも先に確かめて分かる文言を返す）
+ */
+async function saveExpense(formData: FormData, submit: boolean, existingId: string | null = null): Promise<ActionResult> {
   const context = await requireMember()
   requireCapability(context, 'expense.create')
 
   const input = readExpenseForm(formData)
+
+  const existing = existingId === null ? null : await getExpense(context.organizationId, existingId)
+  if (existingId !== null) {
+    if (existing === null) return failure('対象の経費が見つかりません。')
+    if (existing.status !== 'draft' && existing.status !== 'returned') {
+      return failure('この経費はもう直せません（申請中・承認済み・精算済み・却下のいずれかです）。')
+    }
+    if (existing.payerMemberId !== context.memberId) {
+      return failure('自分が立て替えた経費だけ直せます。')
+    }
+    if (existing.isTransport) {
+      return failure('交通費の画面から入れた経費は、交通費の画面で直してください。')
+    }
+  }
 
   const categories = await listCategories(context.organizationId)
 
@@ -231,9 +252,7 @@ async function saveExpense(formData: FormData, submit: boolean): Promise<ActionR
   // 使用日が空欄なら申請日を使う（要件 5-3）
   const usedOn = input.usedOn ?? today
 
-  const expenseId = await insertExpense({
-    organizationId: context.organizationId,
-    createdBy: context.userId,
+  const fields = {
     payerMemberId: input.payerMemberId,
     payerNameOther: input.payerNameOther,
     usedOn,
@@ -247,9 +266,32 @@ async function saveExpense(formData: FormData, submit: boolean): Promise<ActionR
     partnerNameRaw: input.partnerNameRaw,
     hasReceipt: input.hasReceipt,
     note: input.note,
-    status: submit ? 'submitted' : 'draft',
-    submittedAt: submit ? new Date().toISOString() : null,
-  })
+  } as const
+
+  // 修正で「保存だけ」のときは、差戻しの状態を保つ（勝手に下書きへ戻さない）
+  const status = submit ? 'submitted' : (existing?.status ?? 'draft')
+  const submittedAt = submit ? new Date().toISOString() : (existing?.submittedAt ?? null)
+
+  let expenseId: string
+  if (existing !== null) {
+    expenseId = existing.id
+    await updateExpense(context.organizationId, expenseId, context.userId, { ...fields, status, submittedAt })
+    await recordAudit(context, {
+      action: 'expense.updated',
+      targetType: 'expense',
+      targetId: expenseId,
+      before: { amount: existing.amount, usedOn: existing.usedOn, categoryId: existing.categoryId, paymentMethod: existing.paymentMethod, status: existing.status },
+      after: { amount: fields.amount, usedOn, categoryId: category.id, paymentMethod: fields.paymentMethod, status },
+    })
+  } else {
+    expenseId = await insertExpense({
+      organizationId: context.organizationId,
+      createdBy: context.userId,
+      ...fields,
+      status,
+      submittedAt,
+    })
+  }
 
   await attachReceipts(
     context.organizationId,
@@ -295,9 +337,25 @@ async function saveExpense(formData: FormData, submit: boolean): Promise<ActionR
         usedOn,
       },
     })
+
+    // LINE へ知らせる（承認者へ）。以前は再申請のときだけ送っていて、
+    // 新しく申請したときに承認者へ届いていなかった（呼び出しの配線漏れ）
+    await notifyLine({
+      organizationId: context.organizationId,
+      event: 'expense_submitted',
+      context: {
+        actorName: context.displayName ?? '申請者',
+        amount: input.amount!,
+        path: '/approvals',
+      },
+    })
   }
 
   revalidatePath(EXPENSES_PATH)
+  revalidatePath(`${EXPENSES_PATH}/${expenseId}`)
+
+  // 修正のときは詳細画面へ戻す。新規はフォームに結果を出す（続けて申請できるように）
+  if (existing !== null) redirect(`${EXPENSES_PATH}/${expenseId}?saved=${submit ? 'submitted' : 'updated'}`)
 
   const base = submit
     ? `経費を申請しました（${input.amount!.toLocaleString()} 円）。承認をお待ちください。`
@@ -320,11 +378,26 @@ export async function saveExpenseDraft(
   return saveExpense(formData, false)
 }
 
+/** 下書き・差戻しの経費を直して、申請する。 */
+export async function resubmitEditedExpense(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  return saveExpense(formData, true, requiredText(formData, 'expense_id'))
+}
+
+/** 下書き・差戻しの経費を直して、保存だけする（申請はしない）。 */
+export async function saveEditedExpense(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  return saveExpense(formData, false, requiredText(formData, 'expense_id'))
+}
+
 /**
  * 下書き・差戻しの経費を申請する。
  *
- * 内容の編集は新規作成と同じフォームで行うため、
- * ここではステータス遷移だけを扱う。
+ * 内容はそのままで、ステータス遷移だけを扱う（内容を直すのは saveEditedExpense）。
  */
 export async function submitExistingExpense(
   _previous: ActionResult,

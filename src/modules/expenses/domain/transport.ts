@@ -11,6 +11,8 @@
  *   「往復なら 2 倍」にすると、片道だけ割引がある区間で合わなくなる。
  */
 
+import { divideAndRound } from '@/modules/shared/domain/integer-math'
+
 /** 1 日ぶんの交通費。 */
 export interface TransportRow {
   /** 'YYYY-MM-DD' */
@@ -155,4 +157,55 @@ export function describeTransport(row: {
   if (row.destination !== null && row.destination !== '') return row.destination
   if (row.route !== null && row.route !== '') return row.route
   return '—'
+}
+
+// ---------------------------------------------------------------------------
+// 月間の集計（実績の画面に出す）
+// ---------------------------------------------------------------------------
+
+/**
+ * 集計に数える状態。申請済み・承認済み・精算中・精算済み。
+ *
+ * 下書き・差戻し・却下は数えない。まだ確定していない金額を混ぜると、
+ * 「先月は交通費が多かった」のように見えて判断を誤らせるため。
+ */
+export const TRANSPORT_COUNTED_STATUSES = ['submitted', 'approved', 'awaiting_settlement', 'settled'] as const
+
+export interface TransportAmountRow {
+  payerMemberId: string | null
+  amount: number
+  status: string
+}
+
+export interface TransportMemberTotal {
+  /** その月の交通費の合計（円） */
+  total: number
+  /** 数えた日数（交通費の行の数。1 日 1 行） */
+  days: number
+}
+
+/** 人ごとに合計する。数えない状態の行と、立替者がメンバーでない行は除く。 */
+export function summarizeTransportByMember(
+  rows: readonly TransportAmountRow[],
+): Map<string, TransportMemberTotal> {
+  const counted = new Set<string>(TRANSPORT_COUNTED_STATUSES)
+  const result = new Map<string, TransportMemberTotal>()
+  for (const row of rows) {
+    if (row.payerMemberId === null || !counted.has(row.status) || row.amount <= 0) continue
+    const current = result.get(row.payerMemberId) ?? { total: 0, days: 0 }
+    result.set(row.payerMemberId, { total: current.total + row.amount, days: current.days + 1 })
+  }
+  return result
+}
+
+/**
+ * 稼働 1 日あたりの交通費（円、四捨五入）。
+ *
+ * 分母は実績の稼働日数（交通費を入れた日数ではない）。
+ * 「1 日働くのに交通費がいくらかかっているか」を見るための数字のため。
+ * 稼働日数が 0 なら出せないので null。
+ */
+export function transportPerWorkedDay(total: number, workedDays: number): number | null {
+  if (workedDays <= 0) return null
+  return divideAndRound(total, workedDays, 'round')
 }

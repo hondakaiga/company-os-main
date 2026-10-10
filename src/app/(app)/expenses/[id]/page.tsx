@@ -28,10 +28,13 @@ const YEN = new Intl.NumberFormat('ja-JP')
 
 export default async function ExpenseDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ saved?: string }>
 }) {
   const { id } = await params
+  const { saved } = await searchParams
   const context = await requireMember()
 
   const expense = await getExpense(context.organizationId, id)
@@ -91,6 +94,13 @@ export default async function ExpenseDetailPage({
       <p>
         <Link href="/expenses">← 経費一覧に戻る</Link>
       </p>
+
+      {saved === 'submitted' && (
+        <p className="notice success" role="status">直した内容で申請しました。承認をお待ちください。</p>
+      )}
+      {saved === 'updated' && (
+        <p className="notice success" role="status">直した内容を保存しました（まだ申請していません）。</p>
+      )}
 
       {isUnsettled(expense.status, expense.paymentMethod) && (
         <p className="notice">
@@ -238,7 +248,21 @@ export default async function ExpenseDetailPage({
       {canSubmit && (
         <section className="panel">
           <h2>{expense.status === 'returned' ? '差戻しへの対応' : '申請'}</h2>
-          <Form action={submitExistingExpense} submitLabel="申請する">
+          {!expense.isTransport && (
+            <p>
+              <Link href={`/expenses/${expense.id}/edit`} className="button">
+                内容を直す
+              </Link>
+            </p>
+          )}
+          {expense.isTransport && (
+            <p className="muted">
+              交通費の画面から入れた経費です。金額などを直すときは、経費 →「
+              <Link href="/expenses/transport">交通費</Link>」の画面で直してください。
+            </p>
+          )}
+          <p className="muted">内容がこのままでよければ、下のボタンでそのまま申請できます。</p>
+          <Form action={submitExistingExpense} submitLabel="このまま申請する">
             <input type="hidden" name="expense_id" value={expense.id} />
           </Form>
         </section>

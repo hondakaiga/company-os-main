@@ -1089,9 +1089,16 @@ begin
   perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'insufficient_role',
     'member は明細を作れない');
 
+  -- 027: 本人に見せるのは、一度でも送られた明細だけ
   perform pg_temp.assert(
-    (select count(*) from public.payslips where id = slip2) = 1,
-    '本人は自分の明細を見られる');
+    (select count(*) from public.payslips where id = slip) = 1,
+    '本人は送られた自分の明細を見られる（送ったあとで破棄したものも含む）');
+  perform pg_temp.assert(
+    (select count(*) from public.payslips where id = slip2) = 0,
+    '本人には、まだ送られていない明細（作りかけ）は見えない');
+  perform pg_temp.assert(
+    (select count(*) from public.payslip_items where payslip_id = slip2) = 0,
+    '本人には、まだ送られていない明細の行も見えない');
 
   -- RLS は例外ではなく「対象 0 行」で止める。値が変わっていないことで確かめる
   update public.payslips set net_total = 1 where id = slip2;

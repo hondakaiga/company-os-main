@@ -33,6 +33,7 @@ const expenseRowSchema = z.object({
   settlement_id: z.string().nullable(),
   created_at: z.string(),
   created_by: z.string().nullable(),
+  is_transport: z.boolean(),
 })
 
 export interface Expense {
@@ -55,12 +56,14 @@ export interface Expense {
   settlementId: string | null
   createdAt: string
   createdBy: string | null
+  /** 交通費の画面（024）から入れた行か。直すのは交通費の画面で行う。 */
+  isTransport: boolean
 }
 
 const SELECT =
   'id, payer_member_id, payer_name_other, used_on, category_id, amount, tax_rate_type,' +
   ' payment_method, description, partner_id, partner_name_raw, has_receipt, note, status,' +
-  ' submitted_at, approved_at, settlement_id, created_at, created_by'
+  ' submitted_at, approved_at, settlement_id, created_at, created_by, is_transport'
 
 function toExpense(row: z.infer<typeof expenseRowSchema>): Expense {
   return {
@@ -83,6 +86,7 @@ function toExpense(row: z.infer<typeof expenseRowSchema>): Expense {
     settlementId: row.settlement_id,
     createdAt: row.created_at,
     createdBy: row.created_by,
+    isTransport: row.is_transport,
   }
 }
 
@@ -415,4 +419,48 @@ export async function saveTransportExpenses(input: {
   const parsed = transportRpcSchema.safeParse(data)
   if (!parsed.success) throw new Error('交通費の保存の結果を解釈できませんでした')
   return parsed.data
+}
+
+// ---------------------------------------------------------------------------
+// 交通費の月間集計（実績の画面に出す）
+// ---------------------------------------------------------------------------
+
+const transportAmountRowSchema = z.object({
+  payer_member_id: z.string().nullable(),
+  amount: z.number(),
+  status: z.string(),
+})
+
+/**
+ * 期間内の交通費の行（金額と状態だけ）。
+ *
+ * 集計は domain/transport.ts の summarizeTransportByMember で行う。
+ * RLS が効くので、全員分を見られる人には全員分、本人には自分の分だけが返る。
+ */
+export async function listTransportAmounts(
+  organizationId: string,
+  range: { from: string; to: string },
+  filter: { memberId?: string } = {},
+): Promise<Array<{ payerMemberId: string | null; amount: number; status: string }>> {
+  const supabase = await createClient()
+
+  let query = supabase
+    .from('expenses')
+    .select('payer_member_id, amount, status')
+    .eq('organization_id', organizationId)
+    .eq('is_transport', true)
+    .is('deleted_at', null)
+    .gte('used_on', range.from)
+    .lte('used_on', range.to)
+    .limit(5000)
+
+  if (filter.memberId !== undefined) query = query.eq('payer_member_id', filter.memberId)
+
+  const { data, error } = await query
+  if (error) throw new Error(`交通費の取得に失敗しました: ${error.message}`)
+
+  return z
+    .array(transportAmountRowSchema)
+    .parse(data ?? [])
+    .map((row) => ({ payerMemberId: row.payer_member_id, amount: row.amount, status: row.status }))
 }
