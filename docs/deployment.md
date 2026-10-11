@@ -177,8 +177,15 @@ Supabase でキーを再発行してください。
 
 1. Google Cloud Console で**顧客名義**のプロジェクトを作成
 2. APIs & Services → OAuth consent screen
-   - User Type: 社内利用のみなら `Internal`、社外も使うなら `External`
+   - User Type: 社員が全員その会社の Google Workspace アカウントなら `Internal`。
+     **Gmail の社員が 1 人でもいるなら `External`**（`Internal` のままだと Gmail は `403: org_internal` で止まる。ADR 0015）
    - スコープは `openid` / `email` / `profile` **のみ**（これ以外を追加すると審査対象になります）
+   - `External` の場合はブランディングに次を入れ、「対象」の画面で **「アプリを公開」（本番環境）** まで進める。
+     「テスト中」のままだと、テストユーザーに登録した人しかログインできない
+     - アプリのホームページ: `https://<アプリのドメイン>/about`
+     - プライバシーポリシー: `https://<アプリのドメイン>/privacy`
+     - 承認済みドメイン: `<アプリのドメイン>`（`vercel.app` は公開サフィックスなので、`xxx.vercel.app` をそのまま登録）
+     - ロゴは載せない（載せると Google の審査が必要になる）
 3. Credentials → Create Credentials → OAuth client ID
    - Application type: Web application
    - Authorized redirect URI: `https://<Supabase の Project URL>/auth/v1/callback`

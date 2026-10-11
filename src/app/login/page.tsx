@@ -39,6 +39,10 @@ export default async function LoginPage({
           ログインできるのは、管理者があらかじめ登録したメンバーのみです。
           登録されていない場合は管理者にご依頼ください。
         </p>
+
+        <p className="muted" style={{ marginTop: 16 }}>
+          <a href="/about">Company OS について</a> ・ <a href="/privacy">プライバシーポリシー</a>
+        </p>
       </div>
     </main>
   )

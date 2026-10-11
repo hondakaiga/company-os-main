@@ -29,6 +29,10 @@ import { publishableKeyOrNull, supabaseUrlOrNull } from '@/lib/supabase/env'
  */
 const PUBLIC_PATHS = [
   '/login',
+  // アプリの紹介とプライバシーポリシー。Google のログイン設定（外部・本番環境）に URL を登録するため、
+  // ログインしていない人や Google からも開けるようにする。業務データは何も出さない。
+  '/about',
+  '/privacy',
   '/no-access',
   '/auth/callback',
   '/auth/error',
