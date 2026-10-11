@@ -48,11 +48,14 @@ export default async function NewPerformancePage({
     すでに登録済みだったときはマスタを捨てることになるが、
     それは稀な場合なので、毎日の入力を速くするほうを取る。
   */
+  // クライアント（発注元）を記録する会社か。記録しない会社では取引先を読まない
+  const useClients = context.settings.performance_client_enabled
+
   const [existing, carriers, sites, clients, members, recentDays, transport] = await Promise.all([
     findDayByMemberAndDate(context.organizationId, memberId, workDate),
     listCarriers(context.organizationId, { activeOnly: true }),
     listSites(context.organizationId, { activeOnly: true }),
-    listClients(context.organizationId),
+    useClients ? listClients(context.organizationId) : Promise.resolve([]),
     isAdmin ? listMembers(context.organizationId) : Promise.resolve([]),
     // 直近に使った組み合わせを初期値にするため、自分の最近の実績を 1 件読む
     listDays(context.organizationId, { memberId, limit: 5 }),
@@ -76,9 +79,13 @@ export default async function NewPerformancePage({
       if (entry === undefined) continue
       const carrierOk = carriers.some((carrier) => carrier.id === entry.carrierId)
       const siteOk = sites.some((site) => site.id === entry.siteId)
-      const clientOk = clients.some((client) => client.id === entry.clientId)
+      const clientOk = !useClients || clients.some((client) => client.id === entry.clientId)
       if (carrierOk && siteOk && clientOk) {
-        return { carrierId: entry.carrierId, siteId: entry.siteId, clientId: entry.clientId }
+        return {
+          carrierId: entry.carrierId,
+          siteId: entry.siteId,
+          clientId: useClients ? entry.clientId : '',
+        }
       }
     }
     return null
@@ -89,7 +96,7 @@ export default async function NewPerformancePage({
       <h1>実績を登録</h1>
 
       <p className="muted">
-        稼働した日はキャリア・現場・クライアントごとに件数を入力します。
+        稼働した日はキャリア・現場{useClients ? '・クライアント' : ''}ごとに件数を入力します。
         休みの日は「稼働なし」を選んで登録してください。
       </p>
 
@@ -101,6 +108,7 @@ export default async function NewPerformancePage({
         }))}
         sites={sites.map((site) => ({ id: site.id, carrierId: site.carrierId, name: site.name }))}
         clients={clients.map((client) => ({ id: client.id, name: client.name }))}
+        useClients={useClients}
         defaultDate={workDate}
         maxDate={today}
         recent={recent}

@@ -175,6 +175,8 @@ export function performanceReasonMessage(reason: string): string {
       return '選んだ現場とキャリアが一致していません。現場を選び直してください。'
     case 'client_not_found':
       return 'クライアントが見つかりません。一覧に無い場合は管理者に追加を依頼してください。'
+    case 'client_required':
+      return 'クライアントを選んでください。'
     case 'count_invalid':
       return '件数は数字で入力してください。'
     case 'count_out_of_range':

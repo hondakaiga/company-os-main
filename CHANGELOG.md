@@ -27,6 +27,10 @@ Company OS の変更履歴。
   - 前回の金額・区間が初めから入る。その日が申請済み以降なら金額と状態を見せるだけ（`performanceTransportField`）
   - 金額が空欄なら何もしない（その日の交通費を消さない）。交通費の保存に失敗しても実績は保存済みのまま、結果を文で返す
   - 監査ログ `expense.transport_saved`（`from: performance`）
+- **実績の「クライアント」（発注元）を会社設定で使う／使わないを選べるようにした**（`performance_client_enabled`、既定 off）。
+  実績の標準は「どの現場で・だれが・何件」。off の会社では登録画面にクライアントの欄が出ず、取引先が無くても登録できる。
+  on の会社ではこれまでどおり必須で、キャリア別の画面にクライアント別の表が出る。
+  マイグレーション `028_performance_client_optional.sql`（`client_id` を空にできるようにし、`app.save_performance_day` が会社設定を見る）
 - **ホームページ `/about` とプライバシーポリシー `/privacy`**（ログイン前に開ける。ADR 0015）。
   Google のログイン設定を「外部・本番環境」にするのに必要。Gmail の社員が `403: org_internal` で止まっていたため
 - **メンバーの一覧を「メンバー」「停止中」のタブに分けた**（設定 → メンバー、`?tab=stopped`）。

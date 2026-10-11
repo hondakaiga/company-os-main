@@ -289,6 +289,16 @@ export default async function SettingsPage() {
             実績の登録画面の一番上に交通費の欄が出ます。入れた金額は、その日の交通費として申請されます
             （承認・精算は経費の交通費と同じです）。前回の金額が初めから入るので、同じ金額なら触らずに登録できます。
           </p>
+          <Checkbox
+            name="performance_client_enabled"
+            label="実績にクライアント（発注元）も記録する"
+            defaultChecked={settings.performance_client_enabled}
+          />
+          <p className="hint">
+            実績の標準は「どの現場で・だれが・何件」です。仕事の発注元（委託元）ごとにも集計したい会社だけ on にします。
+            on にすると、実績の明細ごとにクライアントの選択が必須になり、キャリア別の画面にクライアント別の表が出ます。
+            クライアントは「取引先」に登録した会社から選びます。獲得したお客様のことではありません。
+          </p>
         </Form>
 
         {settings.performance_enabled && (

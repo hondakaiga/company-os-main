@@ -21,6 +21,7 @@ import {
 export interface EntryInput {
   carrierId: string
   siteId: string
+  /** 発注元（取引先）。記録しない会社・選んでいないときは ''。 */
   clientId: string
   counts: PerformanceCounts
 }
@@ -46,6 +47,11 @@ export interface ValidationContext {
   siteCarrier: ReadonlyMap<string, string>
   /** キャリア id → そのキャリアで使う項目。 */
   carrierUsage: ReadonlyMap<string, CarrierItemUsage>
+  /**
+   * クライアント（発注元）を記録する会社か（会社設定 performance_client_enabled）。
+   * true なら明細ごとに必須。false なら入力されていても捨てる（DB も保存しない）。
+   */
+  clientRequired: boolean
 }
 
 export interface ValidationError {
@@ -119,7 +125,7 @@ export function checkEditableDate(
 function checkEntry(
   entry: EntryInput,
   index: number,
-  context: Pick<ValidationContext, 'siteCarrier' | 'carrierUsage'>,
+  context: Pick<ValidationContext, 'siteCarrier' | 'carrierUsage' | 'clientRequired'>,
 ): ValidationError[] {
   const errors: ValidationError[] = []
   const position = index + 1
@@ -130,7 +136,7 @@ function checkEntry(
   if (entry.siteId === '') {
     errors.push({ field: `entries.${index}.site_id`, message: `実績 ${position}: 現場を選んでください。` })
   }
-  if (entry.clientId === '') {
+  if (context.clientRequired && entry.clientId === '') {
     errors.push({ field: `entries.${index}.client_id`, message: `実績 ${position}: クライアントを選んでください。` })
   }
 
@@ -216,8 +222,13 @@ export function validateDayInput(input: DayInput, context: ValidationContext): V
     ok: true,
     input: {
       ...input,
-      // 稼働なしなら明細は捨てる（画面に残っていても保存しない）
-      entries: input.worked ? input.entries : [],
+      // 稼働なしなら明細は捨てる（画面に残っていても保存しない）。
+      // クライアントを記録しない会社では、クライアントの値も捨てる
+      entries: input.worked
+        ? input.entries.map((entry) =>
+            context.clientRequired ? entry : { ...entry, clientId: '' },
+          )
+        : [],
       note: input.note === null || input.note.trim() === '' ? null : input.note.trim(),
     },
   }
@@ -236,12 +247,13 @@ export function toFieldErrors(errors: readonly ValidationError[]): Record<string
 /** 明細を DB 関数に渡す形（jsonb）へ変換する。 */
 export function toEntriesJson(
   entries: readonly EntryInput[],
-): Array<Record<string, string | number>> {
+): Array<Record<string, string | number | null>> {
   return entries.map((entry) => {
-    const row: Record<string, string | number> = {
+    const row: Record<string, string | number | null> = {
       carrier_id: entry.carrierId,
       site_id: entry.siteId,
-      client_id: entry.clientId,
+      // 記録しない会社・未選択は null（DB は会社設定を見て、必須なら client_required を返す）
+      client_id: entry.clientId === '' ? null : entry.clientId,
     }
     for (const item of PERFORMANCE_ITEMS) {
       row[item] = entry.counts[item]

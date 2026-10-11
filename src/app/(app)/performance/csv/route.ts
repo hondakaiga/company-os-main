@@ -62,8 +62,9 @@ export async function GET(request: NextRequest): Promise<Response> {
   const carrierName = (id: string): string =>
     carriers.find((carrier) => carrier.id === id)?.name ?? '（不明）'
   const siteName = (id: string): string => sites.find((site) => site.id === id)?.name ?? '（不明）'
+  // クライアントを記録しない会社の明細は空欄（列は残す。会社によって CSV の形が変わらないように）
   const clientName = (id: string): string =>
-    clients.find((client) => client.id === id)?.name ?? '（不明）'
+    id === '' ? '' : (clients.find((client) => client.id === id)?.name ?? '（不明）')
 
   // 日付の昇順に並べる（listDays は新しい順に返す）
   const sorted = [...days].sort((a, b) => a.workDate.localeCompare(b.workDate))

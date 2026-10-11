@@ -26,10 +26,7 @@ import { useFormStatus } from 'react-dom'
 
 import { ChoiceGroup } from '@/components/choice-group'
 import { ConfirmSubmit } from '@/components/confirm-submit'
-import {
-  deletePerformanceDayAction,
-  savePerformanceDayAction,
-} from '@/modules/performance/actions'
+import { deletePerformanceDayAction, savePerformanceDayAction } from '@/modules/performance/actions'
 import {
   PERFORMANCE_ITEMS,
   PERFORMANCE_ITEM_LABELS,
@@ -120,6 +117,11 @@ export interface PerformanceFormProps {
   carriers: readonly CarrierChoice[]
   sites: readonly SiteChoice[]
   clients: readonly ClientChoice[]
+  /**
+   * クライアント（発注元）を記録する会社か（会社設定 performance_client_enabled）。
+   * false なら欄を出さず、取引先が未登録でも登録できる。
+   */
+  useClients: boolean
   /** 既定の使用日（当日、または編集中の日）。 */
   defaultDate: string
   /** 選べる最大の日付（JST の今日）。未来日を選ばせない。 */
@@ -130,7 +132,12 @@ export interface PerformanceFormProps {
     dayId: string
     worked: boolean
     note: string | null
-    entries: Array<{ carrierId: string; siteId: string; clientId: string; counts: PerformanceCounts }>
+    entries: Array<{
+      carrierId: string
+      siteId: string
+      clientId: string
+      counts: PerformanceCounts
+    }>
   }
   /** 誰の実績として登録するか。 */
   memberId: string
@@ -171,7 +178,8 @@ function TransportField({ transport }: { transport: TransportFieldProps }) {
       <section className="panel">
         <h2 style={{ fontSize: '1rem', marginTop: 0 }}>交通費</h2>
         <p className="muted" style={{ margin: 0 }}>
-          この日の交通費は <strong>{YEN.format(transport.locked.amount)} 円</strong>（{transport.locked.statusLabel}）です。
+          この日の交通費は <strong>{YEN.format(transport.locked.amount)} 円</strong>（
+          {transport.locked.statusLabel}）です。
           申請済みのため、ここでは変えられません。直すときは管理者に差し戻しを依頼してください。
         </p>
       </section>
@@ -239,6 +247,7 @@ function PerformanceFormBody({
   carriers,
   sites,
   clients,
+  useClients,
   defaultDate,
   maxDate,
   recent,
@@ -316,7 +325,10 @@ function PerformanceFormBody({
     setRows((current) => (current.length <= 1 ? current : current.filter((row) => row.key !== key)))
   }
 
-  const carrierOptions = carriers.map((carrier) => ({ value: carrier.id, label: carrier.name }))
+  const carrierOptions = carriers.map((carrier) => ({
+    value: carrier.id,
+    label: carrier.name,
+  }))
 
   const isEditing = existing !== undefined
 
@@ -424,12 +436,12 @@ function PerformanceFormBody({
         {/* 稼働なしのときは明細の欄をすべて消す（2 タップで終わらせるため） */}
         {worked === 'true' && (
           <>
-            {carriers.length === 0 || sites.length === 0 || clients.length === 0 ? (
+            {carriers.length === 0 || sites.length === 0 || (useClients && clients.length === 0) ? (
               <p className="notice error" role="alert">
                 実績を登録するための準備ができていません。
                 {carriers.length === 0 && ' キャリアが未登録です。'}
                 {sites.length === 0 && ' 現場が未登録です。'}
-                {clients.length === 0 && ' クライアント（取引先）が未登録です。'}
+                {useClients && clients.length === 0 && ' クライアント（取引先）が未登録です。'}
                 管理者に登録を依頼してください。
               </p>
             ) : (
@@ -481,7 +493,9 @@ function PerformanceFormBody({
                           disabled={row.carrierId === ''}
                         >
                           <option value="">
-                            {row.carrierId === '' ? '先にキャリアを選んでください' : '選択してください'}
+                            {row.carrierId === ''
+                              ? '先にキャリアを選んでください'
+                              : '選択してください'}
                           </option>
                           {availableSites.map((site) => (
                             <option key={site.id} value={site.id}>
@@ -496,27 +510,32 @@ function PerformanceFormBody({
                         )}
                       </div>
 
-                      <div className="field">
-                        <label htmlFor={`entries.${index}.client_id`}>
-                          クライアント<span className="required"> ※必須</span>
-                        </label>
-                        <select
-                          id={`entries.${index}.client_id`}
-                          name={`entries.${index}.client_id`}
-                          value={row.clientId}
-                          onChange={(event) => updateRow(row.key, { clientId: event.target.value })}
-                        >
-                          <option value="">選択してください</option>
-                          {clients.map((client) => (
-                            <option key={client.id} value={client.id}>
-                              {client.name}
-                            </option>
-                          ))}
-                        </select>
-                        <p className="hint">
-                          一覧に無い場合は管理者に追加を依頼してください。
-                        </p>
-                      </div>
+                      {/* クライアント（発注元）は記録する会社だけ（会社設定） */}
+                      {useClients && (
+                        <div className="field">
+                          <label htmlFor={`entries.${index}.client_id`}>
+                            クライアント<span className="required"> ※必須</span>
+                          </label>
+                          <select
+                            id={`entries.${index}.client_id`}
+                            name={`entries.${index}.client_id`}
+                            value={row.clientId}
+                            onChange={(event) =>
+                              updateRow(row.key, {
+                                clientId: event.target.value,
+                              })
+                            }
+                          >
+                            <option value="">選択してください</option>
+                            {clients.map((client) => (
+                              <option key={client.id} value={client.id}>
+                                {client.name}
+                              </option>
+                            ))}
+                          </select>
+                          <p className="hint">一覧に無い場合は管理者に追加を依頼してください。</p>
+                        </div>
+                      )}
 
                       <div className="field">
                         <span className="muted">件数</span>
@@ -525,7 +544,10 @@ function PerformanceFormBody({
                             <span key={item} style={{ display: 'inline-block', width: 96 }}>
                               <label
                                 htmlFor={`entries.${index}.${item}`}
-                                style={{ display: 'block', fontSize: '0.82rem' }}
+                                style={{
+                                  display: 'block',
+                                  fontSize: '0.82rem',
+                                }}
                               >
                                 {PERFORMANCE_ITEM_LABELS[item]}
                               </label>
@@ -538,18 +560,14 @@ function PerformanceFormBody({
                                 max={999}
                                 placeholder="0"
                                 value={row.counts[item]}
-                                onChange={(event) =>
-                                  updateCount(row.key, item, event.target.value)
-                                }
+                                onChange={(event) => updateCount(row.key, item, event.target.value)}
                               />
                             </span>
                           ))}
                         </div>
                         <p className="hint">空欄の項目は 0 件として登録します。</p>
                         {carrier !== undefined && items.length < PERFORMANCE_ITEMS.length && (
-                          <p className="hint">
-                            {carrier.name} で扱わない項目は表示していません。
-                          </p>
+                          <p className="hint">{carrier.name} で扱わない項目は表示していません。</p>
                         )}
                       </div>
                     </section>
@@ -562,8 +580,8 @@ function PerformanceFormBody({
                   </button>
                 </div>
                 <p className="muted">
-                  同じ日に別の現場で稼働した場合は「実績を追加」で行を増やしてください。
-                  稼働日数は 1 日のまま、現場ごとの内訳が残ります。
+                  同じ日に別の現場で稼働した場合は「実績を追加」で行を増やしてください。 稼働日数は
+                  1 日のまま、現場ごとの内訳が残ります。
                 </p>
               </>
             )}

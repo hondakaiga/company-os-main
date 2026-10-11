@@ -247,7 +247,10 @@ export default async function PerformancePage({
                             {day.entries
                               .map(
                                 (entry) =>
-                                  `${carrierName(entry.carrierId)} / ${siteName(entry.siteId)} / ${clientName(entry.clientId)}`,
+                                  // クライアントは記録した明細だけ出す（記録しない会社では空）
+                                  [carrierName(entry.carrierId), siteName(entry.siteId)]
+                                    .concat(entry.clientId === '' ? [] : [clientName(entry.clientId)])
+                                    .join(' / '),
                               )
                               .join('、')}
                           </span>

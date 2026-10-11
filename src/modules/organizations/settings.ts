@@ -222,6 +222,15 @@ export const organizationSettingsSchema = z.object({
    * 交通費を払わない会社もあるため、既定は無効。
    */
   performance_transport_input: z.boolean().default(false),
+  /**
+   * 実績の明細で「クライアント」（その仕事の発注元・委託元）を記録するか。
+   *
+   * 実績の標準は「どの現場で・だれが・何件」を見えるようにすること。
+   * 発注元ごとに集計したい会社だけが有効にする（使わない会社の方が多いため、既定は無効）。
+   * 有効にすると、明細ごとにクライアントが必須になる（DB の app.save_performance_day も同じ判定をする）。
+   * クライアントは取引先（partners）から選ぶ。
+   */
+  performance_client_enabled: z.boolean().default(false),
 
   // ── 認証 ──────────────────────────────────────────────────
   /** 許可するメールドメイン。空配列なら制限しない（メンバー登録は別途必要）。 */

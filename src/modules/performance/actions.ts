@@ -175,6 +175,7 @@ export async function savePerformanceDayAction(
       isEditing: dayId !== null,
       siteCarrier: new Map(sites.map((site) => [site.id, site.carrierId])),
       carrierUsage: new Map(carriers.map((carrier) => [carrier.id, carrier.usage])),
+      clientRequired: context.settings.performance_client_enabled,
     },
   )
 

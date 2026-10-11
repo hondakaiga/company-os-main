@@ -79,10 +79,13 @@ export default async function CarrierPerformancePage({
 
   const months = recentYearMonths(thisMonth, 6)
 
+  // クライアント（発注元）を記録する会社か（会社設定）。記録しない会社ではクライアント別の表を出さない
+  const useClients = context.settings.performance_client_enabled
+
   const [carriers, sites, clients, breakdown] = await Promise.all([
     listCarriers(context.organizationId),
     listSites(context.organizationId),
-    listClients(context.organizationId),
+    useClients ? listClients(context.organizationId) : Promise.resolve([]),
     // 推移と当月・前月を 1 回でまとめて取る。
     // 月ごとに問い合わせを分けると、6 か月ぶんで往復が 6 倍になる。
     listMonthlyBreakdown(context.organizationId, [...months, previous]),
@@ -98,7 +101,9 @@ export default async function CarrierPerformancePage({
     carriers.find((item) => item.id === id)?.name ?? '（不明）'
   const siteName = (id: string): string => sites.find((item) => item.id === id)?.name ?? '（不明）'
   const clientName = (id: string): string =>
-    clients.find((item) => item.id === id)?.name ?? '（不明）'
+    id === ''
+      ? '（クライアントなし）'
+      : (clients.find((item) => item.id === id)?.name ?? '（不明）')
 
   const href = (target: { year: number; month: number }, carrierId: string): string =>
     `/performance/carriers?month=${formatYearMonth(target)}&carrier=${carrierId}`
@@ -108,8 +113,8 @@ export default async function CarrierPerformancePage({
       <main>
         <h1>キャリア別の実績</h1>
         <p className="notice" role="status">
-          キャリアがまだ登録されていません。{' '}
-          <Link href="/settings/performance">実績のマスタ</Link> で登録してください。
+          キャリアがまだ登録されていません。 <Link href="/settings/performance">実績のマスタ</Link>{' '}
+          で登録してください。
         </p>
       </main>
     )
@@ -252,10 +257,10 @@ export default async function CarrierPerformancePage({
         </div>
 
         <p className="muted">
-          この画面は件数だけを出します。生産性（件数 ÷ 稼働人日）は、
-          1 日に複数のキャリアで稼働した人をキャリアごとに数えると
-          人日の合計が実際の稼働日数を超えるため、分母が決まるまで出しません。
-          全体の生産性は <Link href="/performance/summary">実績の全体</Link> で見られます。
+          この画面は件数だけを出します。生産性（件数 ÷ 稼働人日）は、 1
+          日に複数のキャリアで稼働した人をキャリアごとに数えると
+          人日の合計が実際の稼働日数を超えるため、分母が決まるまで出しません。 全体の生産性は{' '}
+          <Link href="/performance/summary">実績の全体</Link> で見られます。
         </p>
       </section>
 
@@ -316,59 +321,61 @@ export default async function CarrierPerformancePage({
         </div>
       </section>
 
-      {/* ── クライアント別 ───────────────────────────────── */}
-      <section className="panel">
-        <h2>クライアント別（{byClient.length} 社）</h2>
+      {/* ── クライアント別（記録する会社だけ。会社設定） ───────────────────────────────── */}
+      {useClients && (
+        <section className="panel">
+          <h2>クライアント別（{byClient.length} 社）</h2>
 
-        {byClient.length === 0 ? (
-          <p className="muted">この月の実績はまだありません。</p>
-        ) : (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>クライアント</th>
-                  <th className="amount">案件数</th>
-                  {items.map((item) => (
-                    <th key={item} className="amount">
-                      {PERFORMANCE_ITEM_LABELS[item]}
-                    </th>
+          {byClient.length === 0 ? (
+            <p className="muted">この月の実績はまだありません。</p>
+          ) : (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>クライアント</th>
+                    <th className="amount">案件数</th>
+                    {items.map((item) => (
+                      <th key={item} className="amount">
+                        {PERFORMANCE_ITEM_LABELS[item]}
+                      </th>
+                    ))}
+                    <th className="amount">明細</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {byClient.map((row) => (
+                    <tr key={row.key}>
+                      <td>{clientName(row.key)}</td>
+                      <td className="amount">{caseCount(row.counts)}</td>
+                      {items.map((item) => (
+                        <td key={item} className="amount">
+                          {row.counts[item]}
+                        </td>
+                      ))}
+                      <td className="amount">{row.entryCount}</td>
+                    </tr>
                   ))}
-                  <th className="amount">明細</th>
-                </tr>
-              </thead>
-              <tbody>
-                {byClient.map((row) => (
-                  <tr key={row.key}>
-                    <td>{clientName(row.key)}</td>
-                    <td className="amount">{caseCount(row.counts)}</td>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td>合計</td>
+                    <td className="amount">{caseCount(totals)}</td>
                     {items.map((item) => (
                       <td key={item} className="amount">
-                        {row.counts[item]}
+                        {totals[item]}
                       </td>
                     ))}
-                    <td className="amount">{row.entryCount}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td>合計</td>
-                  <td className="amount">{caseCount(totals)}</td>
-                  {items.map((item) => (
-                    <td key={item} className="amount">
-                      {totals[item]}
+                    <td className="amount">
+                      {currentRows.reduce((sum, row) => sum + row.entryCount, 0)}
                     </td>
-                  ))}
-                  <td className="amount">
-                    {currentRows.reduce((sum, row) => sum + row.entryCount, 0)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
-      </section>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* ── 現場別 ───────────────────────────────────────── */}
       <section className="panel">
@@ -410,8 +417,8 @@ export default async function CarrierPerformancePage({
         )}
 
         <p className="hint">
-          同じ名前の現場でもキャリアが違えば別の現場として数えます（{carrierName(current.id)}{' '}
-          の現場だけが並びます）。
+          同じ名前の現場でもキャリアが違えば別の現場として数えます（
+          {carrierName(current.id)} の現場だけが並びます）。
         </p>
       </section>
     </main>

@@ -57,6 +57,7 @@ const context = (overrides: Partial<ValidationContext> = {}): ValidationContext 
     [DOCOMO, docomoUsage],
     [KDDI, kddiUsage],
   ]),
+  clientRequired: true,
   ...overrides,
 })
 
@@ -282,6 +283,21 @@ describe('稼働ありの入力', () => {
     }
   })
 
+  it('クライアントを記録しない会社では、クライアント無しで通り、入力されていても捨てる', () => {
+    const none = validateDayInput(
+      input({ entries: [entry({ clientId: '' })] }),
+      context({ clientRequired: false }),
+    )
+    expect(none.ok).toBe(true)
+
+    const given = validateDayInput(
+      input({ entries: [entry({ clientId: CLIENT })] }),
+      context({ clientRequired: false }),
+    )
+    expect(given.ok).toBe(true)
+    if (given.ok) expect(given.input.entries[0]?.clientId).toBe('')
+  })
+
   it('明細が 50 件を超えたら拒否する', () => {
     const many = Array.from({ length: 51 }, () => entry())
     const result = validateDayInput(input({ entries: many }), context())
@@ -336,6 +352,11 @@ describe('DB へ渡す形', () => {
         hikari: 1,
       },
     ])
+  })
+
+  it('クライアントが無い明細は client_id を null で渡す', () => {
+    const json = toEntriesJson([entry({ clientId: '' })])
+    expect(json[0]?.client_id).toBeNull()
   })
 
   it('明細が無ければ空配列（稼働なしのとき）', () => {

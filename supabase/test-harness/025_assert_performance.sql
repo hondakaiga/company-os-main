@@ -64,6 +64,12 @@ insert into public.performance_sites (id, organization_id, carrier_id, name) val
   ('b5000000-0000-4000-8000-000000000001', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
    'b4000000-0000-4000-8000-000000000001', 'B社の現場');
 
+-- A社はクライアント（発注元）を記録する会社、B社は記録しない会社（既定）とする（028）。
+-- 同じコードで両方の運用ができることも「設定だけで 2 社目」の実演になる。
+insert into public.organization_settings (organization_id, key, value)
+values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'performance_client_enabled', 'true'::jsonb)
+on conflict (organization_id, key) do update set value = excluded.value;
+
 
 -- =============================================================================
 -- 1. マスタの制約
@@ -282,6 +288,16 @@ begin
       'mnp', 1)));
   perform pg_temp.assert(r ->> 'reason' = 'client_not_found',
     '他組織のクライアントは選べない');
+
+  -- クライアントを記録する会社では、クライアントの無い明細は拒否される（028）
+  r := public.save_performance_day(
+    null, 'a0000000-0000-4000-8000-000000000003', today - 1, true, null,
+    jsonb_build_array(jsonb_build_object(
+      'carrier_id', 'a4000000-0000-4000-8000-000000000002',
+      'site_id',    'a5000000-0000-4000-8000-000000000002',
+      'mnp', 1)));
+  perform pg_temp.assert(r ->> 'reason' = 'client_required',
+    'クライアントを記録する会社では、クライアントの無い明細は拒否される');
 
   -- 未来日は登録できない
   r := public.save_performance_day(
@@ -716,6 +732,27 @@ begin
       'client_id',  'b2000000-0000-4000-8000-000000000001',
       'mnp', 9)));
   perform pg_temp.assert((r ->> 'ok')::boolean, 'B社も同じ関数で実績を登録できる');
+
+  -- B社はクライアントを記録しない会社。送られてきても保存しない（028）
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert(
+    (select count(*) from public.performance_entries e
+       join public.performance_days d on d.id = e.performance_day_id
+      where d.organization_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+        and e.client_id is not null) = 0,
+    'クライアントを記録しない会社では、送られたクライアントを保存しない');
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user('22222222-2222-4222-8222-222222222222');
+
+  -- クライアントを記録しない会社では、クライアント無しで登録できる（取引先の登録が要らない）
+  r := public.save_performance_day(
+    null, 'b0000000-0000-4000-8000-000000000002', app.today_jst() - 1, true, null,
+    jsonb_build_array(jsonb_build_object(
+      'carrier_id', 'b4000000-0000-4000-8000-000000000001',
+      'site_id',    'b5000000-0000-4000-8000-000000000001',
+      'mnp', 2)));
+  perform pg_temp.assert((r ->> 'ok')::boolean,
+    'クライアントを記録しない会社では、クライアント無しで実績を登録できる');
 
   -- A社の最強権限（owner）に B社のデータは 1 行も見えない
   perform auth.set_test_user('11111111-1111-4111-8111-111111111111');

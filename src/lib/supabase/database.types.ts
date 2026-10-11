@@ -1362,7 +1362,7 @@ export interface Database {
           performance_day_id: string
           carrier_id: string
           site_id: string
-          client_id: string
+          client_id: string | null
           mnp_count: number
           new_count: number
           up_count: number
@@ -1380,7 +1380,7 @@ export interface Database {
           performance_day_id: string
           carrier_id: string
           site_id: string
-          client_id: string
+          client_id?: string | null
           mnp_count?: number
           new_count?: number
           up_count?: number
@@ -1398,7 +1398,7 @@ export interface Database {
           performance_day_id?: string
           carrier_id?: string
           site_id?: string
-          client_id?: string
+          client_id?: string | null
           mnp_count?: number
           new_count?: number
           up_count?: number

@@ -52,6 +52,9 @@ SQL の正本は migration ファイルです。矛盾があれば migration が
 | `023_performance_schedule.sql` | 出勤予定（シフト制）。提出対象を曜日ではなく月ごとの出勤日で決める。自分の予定は本人も入れられる |
 | `024_transport_expenses.sql` | 交通費。経費の行に交通費の欄を足し、1 か月ぶんをまとめて保存する |
 | `025_payslips.sql` | 給与明細／支払明細書。雇用と業務委託を 1 つの形で扱い、本人へメールで送る |
+| `026_line.sql` | LINE 通知（連携・送信記録） |
+| `027_payslip_visibility.sql` | 給与明細は送信済みのものだけ本人に見せる |
+| `028_performance_client_optional.sql` | 実績のクライアント（発注元）を会社設定 `performance_client_enabled` で使う会社だけ必須にする。`performance_entries.client_id` を空にできるようにする |
 
 **既存の migration ファイルは書き換えません。** 変更は必ず新しい番号のファイルで行います。
 

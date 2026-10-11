@@ -190,7 +190,7 @@ const entryRowSchema = z.object({
   id: z.string(),
   carrier_id: z.string(),
   site_id: z.string(),
-  client_id: z.string(),
+  client_id: z.string().nullable(),
   mnp_count: z.number(),
   new_count: z.number(),
   up_count: z.number(),
@@ -215,6 +215,7 @@ export interface PerformanceEntry {
   id: string
   carrierId: string
   siteId: string
+  /** 発注元（取引先）。記録しない会社の明細は ''。 */
   clientId: string
   counts: PerformanceCounts
 }
@@ -254,7 +255,8 @@ function toDay(row: z.infer<typeof dayRowSchema>): PerformanceDay {
       id: entry.id,
       carrierId: entry.carrier_id,
       siteId: entry.site_id,
-      clientId: entry.client_id,
+      // クライアントを記録しない会社の明細は null（028）。画面では '' を「なし」として扱う
+      clientId: entry.client_id ?? '',
       counts: {
         mnp: entry.mnp_count,
         new: entry.new_count,
@@ -494,7 +496,8 @@ export async function listMonthlyBreakdown(
     .parse(data ?? [])
     .flatMap((row) => {
       // ビューの列はすべて null になりうる型で生成されるため、ここで落とす
-      if (row.carrier_id === null || row.site_id === null || row.client_id === null) return []
+      // client_id はクライアントを記録しない会社では null（028）。'' を「なし」として残す
+      if (row.carrier_id === null || row.site_id === null) return []
       if (row.year === null || row.month === null) return []
 
       return [
@@ -503,7 +506,7 @@ export async function listMonthlyBreakdown(
           month: row.month,
           carrierId: row.carrier_id,
           siteId: row.site_id,
-          clientId: row.client_id,
+          clientId: row.client_id ?? '',
           counts: {
             mnp: row.mnp_total ?? 0,
             new: row.new_total ?? 0,
@@ -795,7 +798,7 @@ export interface SaveDayInput {
   workDate: string
   worked: boolean
   note: string | null
-  entries: Array<Record<string, string | number>>
+  entries: Array<Record<string, string | number | null>>
 }
 
 export async function savePerformanceDay(input: SaveDayInput): Promise<PerformanceRpcResult> {

@@ -49,11 +49,14 @@ export default async function PerformanceDayPage({
     以前は有効なものと全部とで 2 回ずつ問い合わせていたが、
     全部を 1 回取って、入力欄に出すぶんだけ手元で絞れば足りる。
   */
+  // クライアント（発注元）を記録する会社か（会社設定）。記録しない会社では列も入力欄も出さない
+  const useClients = context.settings.performance_client_enabled
+
   const [day, allCarriers, allSites, clients, members] = await Promise.all([
     getDay(context.organizationId, id),
     listCarriers(context.organizationId),
     listSites(context.organizationId),
-    listClients(context.organizationId),
+    useClients ? listClients(context.organizationId) : Promise.resolve([]),
     canViewAll(context.role) ? listMembers(context.organizationId) : Promise.resolve([]),
   ])
 
@@ -82,7 +85,7 @@ export default async function PerformanceDayPage({
   const siteName = (siteId: string): string =>
     allSites.find((site) => site.id === siteId)?.name ?? '（不明）'
   const clientName = (clientId: string): string =>
-    clients.find((client) => client.id === clientId)?.name ?? '（不明）'
+    clientId === '' ? '—' : (clients.find((client) => client.id === clientId)?.name ?? '（不明）')
 
   const target = members.find((member) => member.id === day.memberId)
   const memberName = isOwnRecord
@@ -165,7 +168,7 @@ export default async function PerformanceDayPage({
                 <tr>
                   <th>キャリア</th>
                   <th>現場</th>
-                  <th>クライアント</th>
+                  {useClients && <th>クライアント</th>}
                   {PERFORMANCE_ITEMS.map((item) => (
                     <th key={item} className="amount">
                       {PERFORMANCE_ITEM_LABELS[item]}
@@ -178,7 +181,7 @@ export default async function PerformanceDayPage({
                   <tr key={entry.id}>
                     <td>{carrierName(entry.carrierId)}</td>
                     <td>{siteName(entry.siteId)}</td>
-                    <td>{clientName(entry.clientId)}</td>
+                    {useClients && <td>{clientName(entry.clientId)}</td>}
                     {PERFORMANCE_ITEMS.map((item) => (
                       <td key={item} className="amount">
                         {entry.counts[item]}
@@ -189,7 +192,7 @@ export default async function PerformanceDayPage({
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={3}>合計</td>
+                  <td colSpan={useClients ? 3 : 2}>合計</td>
                   {PERFORMANCE_ITEMS.map((item) => (
                     <td key={item} className="amount">
                       {totalCounts[item]}
@@ -222,6 +225,7 @@ export default async function PerformanceDayPage({
               name: site.name,
             }))}
             clients={clients.map((client) => ({ id: client.id, name: client.name }))}
+            useClients={useClients}
             defaultDate={day.workDate}
             maxDate={today}
             recent={null}
