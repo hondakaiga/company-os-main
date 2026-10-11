@@ -150,3 +150,28 @@ describe('validateDeactivation', () => {
     if (!result.ok) expect(result.message).toContain('既に停止')
   })
 })
+
+describe('validateInvite（停止中の人を招待し直す）', () => {
+  it('停止中の人は招待せず、「停止中」タブからの再開を案内する', () => {
+    const result = validateInvite(
+      { email: 'Taro@example.co.jp', displayName: null, role: 'member' },
+      ['taro@example.co.jp'],
+      ['taro@example.co.jp'],
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.field).toBe('email')
+      expect(result.message).toContain('停止中')
+      expect(result.message).toContain('再開する')
+    }
+  })
+
+  it('利用中の人は従来どおり「既に登録されています」', () => {
+    const result = validateInvite(
+      { email: 'taro@example.co.jp', displayName: null, role: 'member' },
+      ['taro@example.co.jp'],
+      [],
+    )
+    expect(!result.ok && result.message).toContain('既に登録されています')
+  })
+})

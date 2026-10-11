@@ -27,9 +27,14 @@ export type InviteValidation =
   | { ok: true; invite: Invite }
   | { ok: false; field: 'email' | 'role'; message: string }
 
+/**
+ * @param existingEmails 登録済みのメンバー（停止中を含む）のメールアドレス
+ * @param stoppedEmails そのうち停止中のもの。同じ人を招待し直そうとしたときに、再開の場所を案内する
+ */
 export function validateInvite(
   input: InviteInput,
   existingEmails: readonly string[],
+  stoppedEmails: readonly string[] = [],
 ): InviteValidation {
   const email = input.email.trim().toLowerCase()
 
@@ -41,7 +46,20 @@ export function validateInvite(
     return { ok: false, field: 'email', message: 'メールアドレスの形式が正しくありません。' }
   }
 
-  if (existingEmails.some((existing) => existing.trim().toLowerCase() === email)) {
+  const sameEmail = (existing: string): boolean => existing.trim().toLowerCase() === email
+
+  // 停止中の人は新しく招待できない（過去の記録とつながった同じメンバーを使い続けるため）
+  if (stoppedEmails.some(sameEmail)) {
+    return {
+      ok: false,
+      field: 'email',
+      message:
+        'このメールアドレスは停止中のメンバーとして登録されています。' +
+        '「停止中」のタブから「再開する」を押すと、また使えるようになります。',
+    }
+  }
+
+  if (existingEmails.some(sameEmail)) {
     return {
       ok: false,
       field: 'email',

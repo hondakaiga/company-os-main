@@ -38,6 +38,7 @@ export async function inviteMember(
       role: requiredText(formData, 'role'),
     },
     members.map((member) => member.invitedEmail),
+    members.filter((member) => !member.isActive).map((member) => member.invitedEmail),
   )
 
   if (!validation.ok) {

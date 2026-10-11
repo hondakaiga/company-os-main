@@ -1,33 +1,57 @@
-import { redirect } from 'next/navigation'
+import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { Field, Form, Select, TextInput } from '@/components/form'
-import { requireMember } from '@/modules/auth/context'
-import { can } from '@/modules/auth/domain/roles'
-import { changeMemberRole, inviteMember, setMemberActive } from '@/modules/members/actions'
-import { listMembers } from '@/modules/members/repository'
+import { Field, Form, Select, TextInput } from "@/components/form";
+import { requireMember } from "@/modules/auth/context";
+import { can } from "@/modules/auth/domain/roles";
+import {
+  changeMemberRole,
+  inviteMember,
+  setMemberActive,
+} from "@/modules/members/actions";
+import { listMembers } from "@/modules/members/repository";
 
-export const metadata = { title: 'メンバー | Company OS' }
+export const metadata = { title: "メンバー | Company OS" };
 
 const ROLE_OPTIONS = [
-  { value: 'member', label: 'member（経費申請・請求書作成）' },
-  { value: 'admin', label: 'admin（承認・精算・請求書送信・マスタ管理）' },
-  { value: 'viewer', label: 'viewer（閲覧のみ）' },
-  { value: 'owner', label: 'owner（全権限・組織設定の変更）' },
-]
+  { value: "member", label: "member（経費申請・請求書作成）" },
+  { value: "admin", label: "admin（承認・精算・請求書送信・マスタ管理）" },
+  { value: "viewer", label: "viewer（閲覧のみ）" },
+  { value: "owner", label: "owner（全権限・組織設定の変更）" },
+];
 
-export default async function MembersPage() {
-  const context = await requireMember()
-  if (!can(context.role, 'organization.manage')) redirect('/settings/no-permission')
+/**
+ * 一覧は「メンバー」（利用中・招待済み）と「停止中」のタブに分ける。
+ * 停止した人は記録を残すため消さないので、混ぜておくと年々一覧が読みにくくなる。
+ */
+type MembersTab = "active" | "stopped";
 
-  const members = await listMembers(context.organizationId)
+export default async function MembersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const context = await requireMember();
+  if (!can(context.role, "organization.manage"))
+    redirect("/settings/no-permission");
+
+  const { tab: tabParam } = await searchParams;
+  const tab: MembersTab = tabParam === "stopped" ? "stopped" : "active";
+
+  const allMembers = await listMembers(context.organizationId);
+  const activeMembers = allMembers.filter((member) => member.isActive);
+  const stoppedMembers = allMembers.filter((member) => !member.isActive);
+  const members = tab === "stopped" ? stoppedMembers : activeMembers;
 
   return (
     <main>
       <h1>メンバー</h1>
 
       <p className="muted">
-        先にメールアドレスを登録し、本人がその Google アカウントでログインすると利用できるようになります。
-        登録されていないアカウントは、Google 認証に成功してもアクセスできません。
+        先にメールアドレスを登録し、本人がその Google
+        アカウントでログインすると利用できるようになります。
+        登録されていないアカウントは、Google
+        認証に成功してもアクセスできません。
       </p>
 
       <section className="panel">
@@ -42,7 +66,11 @@ export default async function MembersPage() {
             <TextInput name="email" type="email" required hint />
           </Field>
 
-          <Field label="表示名" name="display_name" hint="未入力の場合、初回ログイン時に Google の氏名が入ります。">
+          <Field
+            label="表示名"
+            name="display_name"
+            hint="未入力の場合、初回ログイン時に Google の氏名が入ります。"
+          >
             <TextInput name="display_name" hint />
           </Field>
 
@@ -53,66 +81,115 @@ export default async function MembersPage() {
       </section>
 
       <section className="panel">
-        <h2>登録済みのメンバー（{members.length} 名）</h2>
+        <nav className="page-tabs" aria-label="メンバーの一覧の切り替え">
+          <Link
+            href="/settings/members"
+            aria-current={tab === "active" ? "page" : undefined}
+            prefetch={false}
+          >
+            メンバー（{activeMembers.length} 名）
+          </Link>
+          <Link
+            href="/settings/members?tab=stopped"
+            aria-current={tab === "stopped" ? "page" : undefined}
+            prefetch={false}
+          >
+            停止中（{stoppedMembers.length} 名）
+          </Link>
+        </nav>
 
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>メールアドレス</th>
-                <th>表示名</th>
-                <th>ロール</th>
-                <th>状態</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((member) => (
-                <tr key={member.id} className={member.isActive ? undefined : 'inactive'}>
-                  <td>{member.invitedEmail}</td>
-                  <td>{member.displayName ?? '—'}</td>
-                  <td>{member.role}</td>
-                  <td>
-                    {!member.isActive ? (
-                      <span className="badge">停止中</span>
-                    ) : member.hasSignedIn ? (
-                      <span className="badge">利用中</span>
-                    ) : (
-                      <span className="badge">招待済み・未ログイン</span>
-                    )}
-                  </td>
-                  <td>
-                    <div className="row-actions">
-                      <Form action={changeMemberRole} submitLabel="ロール変更">
-                        <input type="hidden" name="member_id" value={member.id} />
-                        <select name="role" defaultValue={member.role} aria-label={`${member.invitedEmail} のロール`}>
-                          {ROLE_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </Form>
-
-                      <Form
-                        action={setMemberActive}
-                        submitLabel={member.isActive ? '停止する' : '再開する'}
-                      >
-                        <input type="hidden" name="member_id" value={member.id} />
-                        <input type="hidden" name="activate" value={member.isActive ? 'false' : 'true'} />
-                      </Form>
-                    </div>
-                  </td>
+        {members.length === 0 ? (
+          <p className="muted">
+            {tab === "stopped"
+              ? "停止中のメンバーはいません。"
+              : "利用中のメンバーはいません。"}
+          </p>
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>メールアドレス</th>
+                  <th>表示名</th>
+                  <th>ロール</th>
+                  <th>状態</th>
+                  <th>操作</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {members.map((member) => (
+                  <tr
+                    key={member.id}
+                    className={member.isActive ? undefined : "inactive"}
+                  >
+                    <td>{member.invitedEmail}</td>
+                    <td>{member.displayName ?? "—"}</td>
+                    <td>{member.role}</td>
+                    <td>
+                      {!member.isActive ? (
+                        <span className="badge">停止中</span>
+                      ) : member.hasSignedIn ? (
+                        <span className="badge">利用中</span>
+                      ) : (
+                        <span className="badge">招待済み・未ログイン</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="row-actions">
+                        <Form
+                          action={changeMemberRole}
+                          submitLabel="ロール変更"
+                        >
+                          <input
+                            type="hidden"
+                            name="member_id"
+                            value={member.id}
+                          />
+                          <select
+                            name="role"
+                            defaultValue={member.role}
+                            aria-label={`${member.invitedEmail} のロール`}
+                          >
+                            {ROLE_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </Form>
+
+                        <Form
+                          action={setMemberActive}
+                          submitLabel={
+                            member.isActive ? "停止する" : "再開する"
+                          }
+                        >
+                          <input
+                            type="hidden"
+                            name="member_id"
+                            value={member.id}
+                          />
+                          <input
+                            type="hidden"
+                            name="activate"
+                            value={member.isActive ? "false" : "true"}
+                          />
+                        </Form>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         <p className="muted">
-          メンバーは削除せず「停止」します。過去の経費・承認・精算の記録を残す必要があるためです。
+          {tab === "stopped"
+            ? "「再開する」を押すと「メンバー」のタブに戻り、また使えるようになります。停止中の人はログインできません。"
+            : "メンバーは削除せず「停止」します。過去の経費・承認・精算の記録を残す必要があるためです。停止した人は「停止中」のタブに移ります。"}
         </p>
       </section>
     </main>
-  )
+  );
 }

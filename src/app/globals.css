@@ -238,6 +238,31 @@ dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   border-bottom-color: var(--accent);
 }
 
+/* 画面の中の一覧を切り替えるタブ（例: メンバー / 停止中） */
+.page-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.page-tabs a {
+  padding: 6px 0;
+  margin-bottom: -1px;
+  text-decoration: none;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+}
+
+.page-tabs a:hover { color: var(--text); border-bottom-color: var(--border-strong); }
+
+.page-tabs a[aria-current='page'] {
+  color: var(--text);
+  font-weight: 700;
+  border-bottom-color: var(--accent);
+}
+
 /* ---------------------------------------------------------------------------
    設定画面
 --------------------------------------------------------------------------- */
