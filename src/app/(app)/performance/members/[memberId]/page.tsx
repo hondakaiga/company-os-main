@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
 import { can, canViewAll } from '@/modules/auth/domain/roles'
-import { summarizeTransportByMember, transportPerWorkedDay } from '@/modules/expenses/domain/transport'
+import { summarizeTransportByMember } from '@/modules/expenses/domain/transport'
 import { listTransportAmounts } from '@/modules/expenses/repository'
 import { formatDate } from '@/modules/invoices/domain/invoice'
 import { listMembers } from '@/modules/members/repository'
@@ -317,19 +317,9 @@ export default async function PerformanceMemberPage({
 
           {/* 交通費（見るだけ）。申請済み以降のものだけを数える */}
           <div className="stat">
-            <div className="stat-label">交通費</div>
+            <div className="stat-label">交通費（月の累計）</div>
             <div className="stat-value">{YEN.format(transport.total)}</div>
             <div className="stat-hint">{transport.days} 日分</div>
-          </div>
-          <div className="stat">
-            <div className="stat-label">交通費 / 稼働日</div>
-            <div className="stat-value">
-              {(() => {
-                const perDay = transportPerWorkedDay(transport.total, currentRange.workedDays)
-                return perDay === null ? '—' : YEN.format(perDay)
-              })()}
-            </div>
-            <div className="stat-hint">円</div>
           </div>
         </div>
       </section>

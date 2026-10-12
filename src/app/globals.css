@@ -894,6 +894,44 @@ table.calendar.schedule .cal-cell { height: 56px; padding: 0; }
 .sched-cell.is-past { background: var(--surface-sunken); }
 .sched-cell.is-past.is-on { background: color-mix(in srgb, var(--accent) 10%, var(--surface-sunken)); }
 
+/* 交通費も入れるカレンダー: マスの高さを中身に合わせる（2026-10-12） */
+table.calendar.schedule.with-transport .cal-cell { height: auto; min-height: 56px; }
+table.calendar.schedule.with-transport .sched-label { height: auto; }
+
+/* 過ぎた日の実績の状態（押すとその日の実績へ） */
+.sched-actual {
+  display: block;
+  font-size: 0.7rem;
+  text-align: center;
+  padding: 1px 2px;
+  text-decoration: none;
+  color: var(--text-muted);
+}
+.sched-actual.state-worked { color: var(--success); }
+.sched-actual.state-not_submitted { color: var(--warning); font-weight: 700; }
+
+/* 今日までの日（押すとその日の欄が開く） */
+.sched-open {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 100%;
+  min-height: 56px;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sched-open:hover { background: var(--accent-tint); }
+.sched-open.is-active { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sched-yen { font-size: 0.72rem; font-weight: 600; color: var(--text); }
+
+/* 日付を押したときの欄 */
+.day-panel { margin: 0; }
+
 /* 画面には出さず、読み上げにだけ渡す */
 .visually-hidden {
   position: absolute;

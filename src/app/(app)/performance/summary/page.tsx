@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { requireMember } from '@/modules/auth/context'
 import { can, canViewAll } from '@/modules/auth/domain/roles'
 import { formatDate } from '@/modules/invoices/domain/invoice'
-import { summarizeTransportByMember, transportPerWorkedDay } from '@/modules/expenses/domain/transport'
+import { summarizeTransportByMember } from '@/modules/expenses/domain/transport'
 import { listTransportAmounts } from '@/modules/expenses/repository'
 import { listMembers } from '@/modules/members/repository'
 import {
@@ -522,8 +522,7 @@ export default async function PerformanceSummaryPage({
                       {PERFORMANCE_ITEM_LABELS[item]}
                     </th>
                   ))}
-                  <th className="amount">交通費</th>
-                  <th className="amount">交通費 / 日</th>
+                  <th className="amount">交通費（月の累計）</th>
                   <th>推移（6 か月）</th>
                 </tr>
               </thead>
@@ -553,9 +552,6 @@ export default async function PerformanceSummaryPage({
                         </td>
                       ))}
                       <td className="amount">{YEN.format(transportOf(row.memberId))}</td>
-                      <td className="amount">
-                        {formatYen(transportPerWorkedDay(transportOf(row.memberId), row.workedDays))}
-                      </td>
                       <td>
                         <Sparkline
                           label={`${memberName(row.memberId)} の生産性の推移`}
@@ -594,15 +590,14 @@ export default async function PerformanceSummaryPage({
                     </td>
                   ))}
                   <td className="amount">{YEN.format(transportTotal)}</td>
-                  <td className="amount">{formatYen(transportPerWorkedDay(transportTotal, totals.workedDays))}</td>
                   {/* 合計のスパークラインは出さない（上のグラフが同じものを大きく出している） */}
                   <td />
                 </tr>
               </tfoot>
             </table>
             <p className="hint">
-              交通費は、経費 →「交通費」で入れたもののうち申請済み・承認済み・精算済みの合計です
-              （下書き・差戻し・却下は数えません）。「交通費 / 日」は交通費の合計 ÷ 稼働日数です。
+              交通費は、その月に申請済み・承認済み・精算済みの合計です（下書き・差戻し・却下は数えません）。
+              日ごとの交通費は各自の「カレンダー」で入れて確かめます。
             </p>
           </div>
         )}
@@ -613,7 +608,3 @@ export default async function PerformanceSummaryPage({
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
-/** 円の表示。出せない値（稼働 0 日など）は「—」。 */
-function formatYen(value: number | null): string {
-  return value === null ? '—' : YEN.format(value)
-}

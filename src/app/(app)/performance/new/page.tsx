@@ -11,8 +11,6 @@ import {
   listSites,
 } from '@/modules/performance/repository'
 
-import { transportFieldFor } from '../transport-field'
-
 import { PerformanceForm, type RecentCombination } from './performance-form'
 
 export const metadata = { title: '実績を登録 | Company OS' }
@@ -51,7 +49,7 @@ export default async function NewPerformancePage({
   // クライアント（発注元）を記録する会社か。記録しない会社では取引先を読まない
   const useClients = context.settings.performance_client_enabled
 
-  const [existing, carriers, sites, clients, members, recentDays, transport] = await Promise.all([
+  const [existing, carriers, sites, clients, members, recentDays] = await Promise.all([
     findDayByMemberAndDate(context.organizationId, memberId, workDate),
     listCarriers(context.organizationId, { activeOnly: true }),
     listSites(context.organizationId, { activeOnly: true }),
@@ -59,8 +57,6 @@ export default async function NewPerformancePage({
     isAdmin ? listMembers(context.organizationId) : Promise.resolve([]),
     // 直近に使った組み合わせを初期値にするため、自分の最近の実績を 1 件読む
     listDays(context.organizationId, { memberId, limit: 5 }),
-    // 交通費の欄（会社設定で有効なときだけ）。前日の金額を初期値にする
-    transportFieldFor(context, memberId, workDate),
   ])
 
   // すでに登録済みの日なら、新規ではなく編集へ回す（黙って上書きしない）
@@ -115,7 +111,6 @@ export default async function NewPerformancePage({
         memberId={memberId}
         memberName={memberName}
         onBehalf={onBehalf}
-        transport={transport}
       />
     </main>
   )

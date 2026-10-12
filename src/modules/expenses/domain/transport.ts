@@ -13,7 +13,6 @@
 
 import { divideAndRound } from '@/modules/shared/domain/integer-math'
 
-import type { ExpenseStatus } from './expense'
 
 /** 1 日ぶんの交通費。 */
 export interface TransportRow {
@@ -213,38 +212,6 @@ export function transportPerWorkedDay(total: number, workedDays: number): number
 }
 
 /**
- * 実績の登録画面に出す「交通費」の欄の中身を決める。
- *
- * - その日の交通費がまだ無い、または下書き・差し戻しなら、入力できる
- *   （初期値はその日の分、無ければ直近の日の分。毎日ほぼ同じ金額のため）
- * - 申請済み・承認済みなどなら、金額と状態を見せるだけにする（ここから書き換えさせない）
- */
-export interface TransportDayInput {
-  amount: number
-  status: ExpenseStatus
-  route: string | null
-}
-
-export type PerformanceTransportField =
-  | { kind: 'editable'; defaultAmount: string; defaultRoute: string }
-  | { kind: 'locked'; amount: number; status: ExpenseStatus }
-
-export function performanceTransportField(
-  today: TransportDayInput | null,
-  previous: TransportDayInput | null,
-): PerformanceTransportField {
-  if (today !== null && today.status !== 'draft' && today.status !== 'returned') {
-    return { kind: 'locked', amount: today.amount, status: today.status }
-  }
-  const source = today ?? previous
-  return {
-    kind: 'editable',
-    defaultAmount: source === null ? '' : String(source.amount),
-    defaultRoute: source?.route ?? '',
-  }
-}
-
-/**
  * 「領収書なし」を要確認として扱うか。
  *
  * 交通費（電車・バスの運賃）は領収書が無いのが普通なので、要確認にしない
@@ -259,4 +226,74 @@ export function isReceiptMissing(expense: {
   if (expense.hasReceipt) return false
   if (expense.isTransport) return expense.amount > RECEIPT_REQUIRED_OVER
   return true
+}
+
+/** カレンダーの 1 日ぶんの交通費の欄。 */
+export interface CalendarTransportCell {
+  date: string
+  /** 入力された値（全角数字・カンマを含みうる）。 */
+  amount: string
+  /** 画面を開いたときの値。変わっていない日は保存しない。 */
+  initial: string
+  /** 区間（日ごと）。 */
+  route: string
+  /** 画面を開いたときの区間。 */
+  initialRoute: string
+  /** 申請済み以降で書き換えられない日。 */
+  locked: boolean
+}
+
+export interface CalendarTransportPick {
+  rows: Array<{ date: string; amount: number; route: string | null }>
+  errors: string[]
+}
+
+/**
+ * カレンダーで入れた交通費のうち、申請するものを選ぶ。
+ *
+ * - 申請できるのは今日までの日だけ（使っていない交通費を先に申請させない）
+ * - 空欄・金額も区間も変わっていない日・申請済み以降の日は何もしない
+ *   （空欄にしても消さない。消すときは交通費の画面で行う。誤って消える事故を防ぐため）
+ * - 金額は 1 〜 100,000 円の整数
+ */
+export function pickCalendarTransport(
+  cells: readonly CalendarTransportCell[],
+  today: string,
+): CalendarTransportPick {
+  const rows: Array<{ date: string; amount: number; route: string | null }> = []
+  const errors: string[] = []
+
+  for (const cell of cells) {
+    if (cell.locked) continue
+    const raw = normalizeAmount(cell.amount)
+    const route = cell.route.trim()
+    const unchanged =
+      raw === normalizeAmount(cell.initial) && route === cell.initialRoute.trim()
+    if (raw === '' || unchanged) continue
+
+    const label = `${Number(cell.date.slice(5, 7))}月${Number(cell.date.slice(8, 10))}日`
+    if (cell.date > today) {
+      errors.push(`${label}: まだ来ていない日の交通費は入れられません。`)
+      continue
+    }
+    if (!/^\d+$/.test(raw)) {
+      errors.push(`${label}: 交通費は数字で入れてください。`)
+      continue
+    }
+    const amount = Number(raw)
+    if (amount <= 0 || amount > MAX_TRANSPORT_AMOUNT) {
+      errors.push(`${label}: 交通費は 1 〜 ${MAX_TRANSPORT_AMOUNT.toLocaleString('ja-JP')} 円で入れてください。`)
+      continue
+    }
+    rows.push({ date: cell.date, amount, route: route === '' ? null : route })
+  }
+
+  return { rows, errors }
+}
+
+/** 全角数字を半角にし、カンマ・空白・「円」を取り除く。 */
+function normalizeAmount(value: string): string {
+  return value
+    .replace(/[０-９]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0))
+    .replace(/[,，\s円]/g, '')
 }

@@ -282,12 +282,13 @@ export default async function SettingsPage() {
           </p>
           <Checkbox
             name="performance_transport_input"
-            label="実績の登録画面で交通費も入れられるようにする"
+            label="カレンダーで交通費も入れられるようにする"
             defaultChecked={settings.performance_transport_input}
           />
           <p className="hint">
-            実績の登録画面の一番上に交通費の欄が出ます。入れた金額は、その日の交通費として申請されます
-            （承認・精算は経費の交通費と同じです）。前回の金額が初めから入るので、同じ金額なら触らずに登録できます。
+            実績 →「カレンダー」で、今日までの日付を押すと交通費（金額と区間）を入れられます。
+            保存した時点で、その日の交通費として申請されます（承認・精算は経費の交通費と同じです）。
+            実績の画面には、交通費は人ごとの月の累計だけが出ます。
           </p>
           <Checkbox
             name="performance_client_enabled"

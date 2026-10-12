@@ -23,7 +23,10 @@ import { redirect } from 'next/navigation'
 import { requireMember } from '@/modules/auth/context'
 import { can, canViewAll } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
+import { EXPENSE_STATUS_LABELS } from '@/modules/expenses/domain/expense'
+import { getTransportForPerformance, listTransportExpenses } from '@/modules/expenses/repository'
 import {
+  listDays,
   listSubmissionExceptionRange,
   listSubmissionSettings,
 } from '@/modules/performance/repository'
@@ -37,9 +40,9 @@ import {
   type YearMonth,
 } from '@/modules/shared/domain/month'
 
-import { ScheduleEditor } from './schedule-editor'
+import { ScheduleEditor, type CalendarActual, type CalendarTransport } from './schedule-editor'
 
-export const metadata = { title: '出勤予定 | Company OS' }
+export const metadata = { title: 'カレンダー | Company OS' }
 
 function todayInJst(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
@@ -92,9 +95,27 @@ export default async function SchedulePage({
     to: monthRange(target).to,
   }
 
-  const [exceptions, settings] = await Promise.all([
+  // 交通費もカレンダーで入れる（会社設定で有効、かつ交通費を申請できるロールのとき）
+  const withTransport =
+    context.settings.performance_transport_input && can(context.role, 'expense.create')
+  const targetRangeForData = monthRange(target)
+
+  const [exceptions, settings, days, transportRows, latestTransport] = await Promise.all([
     listSubmissionExceptionRange(context.organizationId, range),
     listSubmissionSettings(context.organizationId),
+    // 過ぎた日の実績の状態をマスに出すため
+    listDays(context.organizationId, {
+      memberId: targetMemberId,
+      from: targetRangeForData.from,
+      to: targetRangeForData.to,
+    }),
+    withTransport
+      ? listTransportExpenses(context.organizationId, targetMemberId, targetRangeForData)
+      : Promise.resolve([]),
+    // 新しく入れる日の初期値（前回の金額・区間）。毎日ほぼ同じため
+    withTransport
+      ? getTransportForPerformance(context.organizationId, targetMemberId, today)
+      : Promise.resolve({ today: null, previous: null }),
   ])
 
   const mine = exceptions.filter((item) => item.memberId === targetMemberId)
@@ -116,12 +137,52 @@ export default async function SchedulePage({
     .map((item) => item.workDate)
 
   const note = mine.find((item) => item.isRequired && item.note !== null)?.note ?? null
+
+  // 過ぎた日（今日を含む）の実績の状態。出した日は詳細へ、予定があって出していない日は登録へ
+  const memberQuery = targetMemberId === context.memberId ? '' : `&member=${targetMemberId}`
+  const actual: Record<string, CalendarActual> = {}
+  for (const day of days) {
+    if (day.workDate > today) continue
+    actual[day.workDate] = day.worked
+      ? { label: '稼働あり', href: `/performance/${day.id}`, state: 'worked' }
+      : { label: '休み', href: `/performance/${day.id}`, state: 'not_worked' }
+  }
+  for (const date of initialDates) {
+    if (date > today || actual[date] !== undefined) continue
+    actual[date] = {
+      label: '未提出',
+      href: `/performance/new?date=${date}${memberQuery}`,
+      state: 'not_submitted',
+    }
+  }
+
+  // 過ぎた日の交通費（1 日 1 行）。申請済み以降は書き換えさせない
+  const transport: CalendarTransport | undefined = withTransport
+    ? {
+        cells: Object.fromEntries(
+          transportRows.map((row) => [
+            row.usedOn,
+            {
+              amount: String(row.amount),
+              route: row.route ?? '',
+              statusLabel: EXPENSE_STATUS_LABELS[row.status],
+              locked: row.status !== 'draft' && row.status !== 'returned',
+            },
+          ]),
+        ),
+        defaultRoute: (latestTransport.today ?? latestTransport.previous)?.route ?? '',
+        defaultAmount: (() => {
+          const latest = latestTransport.today ?? latestTransport.previous
+          return latest === null ? '' : String(latest.amount)
+        })(),
+      }
+    : undefined
   const setting = settings.find((item) => item.memberId === targetMemberId) ?? null
 
   return (
     <main>
       <div className="page-head">
-        <h1>出勤予定</h1>
+        <h1>カレンダー</h1>
         {canViewAll(context.role) && (
           <Link href="/performance/summary" className="button secondary">
             提出状況を見る
@@ -130,9 +191,10 @@ export default async function SchedulePage({
       </div>
 
       <p className="muted">
-        出勤する日を押して、最後に 1 回保存します。選んだ日だけが実績の提出対象になり、
-        選ばなかった日は休みとして扱われます（未提出になりません）。
-        あとから何度でも直せます。
+        出勤する日（予定）を押して、最後に 1 回保存します。選んだ日だけが実績の提出対象になり、
+        選ばなかった日は休みとして扱われます（未提出になりません）。あとから何度でも直せます。
+        過ぎた日のマスには、実績の状態（稼働あり・休み・未提出）が出ます。押すとその日の実績へ移ります。
+        {withTransport && ' 今日までの日のマスには交通費を入れられます。保存した時点で申請されます。'}
       </p>
 
       {setting === null ? (
@@ -216,6 +278,8 @@ export default async function SchedulePage({
           initialDates={initialDates}
           previousDates={previousDates}
           note={note}
+          actual={actual}
+          transport={transport}
         />
       </section>
 

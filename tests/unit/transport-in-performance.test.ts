@@ -7,42 +7,63 @@ import {
   summarizeByPayer,
   type BulkCandidate,
 } from '@/modules/approvals/domain/bulk'
-import { performanceTransportField } from '@/modules/expenses/domain/transport'
+import { pickCalendarTransport } from '@/modules/expenses/domain/transport'
 
-describe('performanceTransportField（実績の登録画面の交通費の欄）', () => {
-  it('その日も前の日も無ければ、空欄で入力できる', () => {
-    expect(performanceTransportField(null, null)).toEqual({
-      kind: 'editable',
-      defaultAmount: '',
-      defaultRoute: '',
-    })
+describe('pickCalendarTransport（カレンダーで入れた交通費）', () => {
+  const today = '2026-10-12'
+  const cell = (date: string, amount: string, initial = '', locked = false, route = '', initialRoute = '') => ({
+    date,
+    amount,
+    initial,
+    route,
+    initialRoute,
+    locked,
   })
 
-  it('その日が無ければ、直近の日の金額と区間を初期値にする', () => {
-    expect(
-      performanceTransportField(null, { amount: 640, status: 'approved', route: '新宿〜渋谷' }),
-    ).toEqual({ kind: 'editable', defaultAmount: '640', defaultRoute: '新宿〜渋谷' })
+  it('今日までの日で、入れた・変えた日だけを申請する', () => {
+    const result = pickCalendarTransport(
+      [
+        cell('2026-10-11', '640'),
+        cell('2026-10-12', '６４０'),
+        cell('2026-10-10', '640', '640'),
+        cell('2026-10-09', ''),
+        cell('2026-10-08', '1,200'),
+      ],
+      today,
+    )
+    expect(result.errors).toEqual([])
+    expect(result.rows).toEqual([
+      { date: '2026-10-11', amount: 640, route: null },
+      { date: '2026-10-12', amount: 640, route: null },
+      { date: '2026-10-08', amount: 1200, route: null },
+    ])
   })
 
-  it('その日が下書き・差戻しなら、その日の値で入力できる', () => {
-    for (const status of ['draft', 'returned'] as const) {
-      expect(
-        performanceTransportField(
-          { amount: 800, status, route: null },
-          { amount: 640, status: 'approved', route: 'x' },
-        ),
-      ).toEqual({ kind: 'editable', defaultAmount: '800', defaultRoute: '' })
-    }
+  it('金額が同じでも区間を変えた日は申請し直す', () => {
+    const result = pickCalendarTransport(
+      [cell('2026-10-11', '640', '640', false, ' 新宿〜渋谷 ', '')],
+      today,
+    )
+    expect(result.rows).toEqual([{ date: '2026-10-11', amount: 640, route: '新宿〜渋谷' }])
   })
 
-  it('その日が申請済み以降なら、見せるだけにする（ここから書き換えさせない）', () => {
-    for (const status of ['submitted', 'approved', 'awaiting_settlement', 'settled', 'rejected'] as const) {
-      expect(performanceTransportField({ amount: 800, status, route: null }, null)).toEqual({
-        kind: 'locked',
-        amount: 800,
-        status,
-      })
-    }
+  it('まだ来ていない日は入れられない', () => {
+    const result = pickCalendarTransport([cell('2026-10-13', '640')], today)
+    expect(result.rows).toEqual([])
+    expect(result.errors[0]).toContain('10月13日')
+  })
+
+  it('申請済みの日（locked）は送られてきても触らない', () => {
+    expect(pickCalendarTransport([cell('2026-10-11', '999', '640', true)], today).rows).toEqual([])
+  })
+
+  it('数字でない・0 円・上限超えは誤りとして返す', () => {
+    const result = pickCalendarTransport(
+      [cell('2026-10-01', 'abc'), cell('2026-10-02', '0'), cell('2026-10-03', '100001')],
+      today,
+    )
+    expect(result.rows).toEqual([])
+    expect(result.errors).toHaveLength(3)
   })
 })
 
