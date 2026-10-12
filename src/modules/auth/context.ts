@@ -47,6 +47,7 @@ const membershipRowSchema = z.object({
   role: z.string().refine(isMemberRole, 'unknown role'),
   is_active: z.boolean(),
   deleted_at: z.string().nullable(),
+  display_name: z.string().nullable().optional(),
   organizations: z
     .object({
       name: z.string(),
@@ -90,7 +91,7 @@ export const resolveAuth = cache(async (): Promise<AuthResult> => {
     // 会社設定は organizations 経由でまとめて取る。
     // 別々に問い合わせると往復が 1 回増え、画面表示が目に見えて遅くなる。
     .select(
-      'id, organization_id, role, is_active, deleted_at, organizations(name, is_active, organization_settings(key, value))',
+      'id, organization_id, role, is_active, deleted_at, display_name, organizations(name, is_active, organization_settings(key, value))',
     )
     .eq('user_id', userId)
 
@@ -144,7 +145,9 @@ export const resolveAuth = cache(async (): Promise<AuthResult> => {
     context: {
       userId,
       email,
+      // 会社で付けた表示名（メンバー画面で変えられる）を優先し、無ければ Google の氏名
       displayName:
+        usable.find((row) => row.id === decision.membership.memberId)?.display_name ??
         (metadata['full_name'] as string | undefined) ??
         (metadata['name'] as string | undefined) ??
         null,

@@ -99,6 +99,49 @@ export async function changeMemberRole(
   return success(`${target?.invitedEmail ?? 'メンバー'} のロールを ${role} に変更しました。`)
 }
 
+/** 表示名を変える（オーナーのみ。空欄にするとメールアドレスで表示される）。 */
+export async function changeMemberDisplayName(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'organization.manage')
+
+  const memberId = requiredText(formData, 'member_id')
+  const raw = text(formData, 'display_name')
+  const displayName = raw === null ? null : raw.trim()
+
+  if (displayName !== null && displayName.length > 50) {
+    return failure('表示名は 50 文字までです。', { display_name: '50 文字までにしてください。' })
+  }
+
+  const members = await listMembers(context.organizationId)
+  const target = members.find((member) => member.id === memberId)
+  if (target === undefined) return failure('対象のメンバーが見つかりません。')
+
+  const next = displayName === '' ? null : displayName
+  if ((target.displayName ?? null) === next) return success('表示名は変わっていません。')
+
+  await updateMember(context.organizationId, memberId, context.userId, { display_name: next })
+
+  await recordAudit(context, {
+    action: 'member.display_name_changed',
+    targetType: 'organization_member',
+    targetId: memberId,
+    before: { display_name: target.displayName },
+    after: { display_name: next },
+  })
+
+  // 表示名は多くの画面に出るため、レイアウトごと読み直させる
+  revalidatePath('/', 'layout')
+
+  return success(
+    next === null
+      ? `${target.invitedEmail} の表示名を消しました（メールアドレスで表示されます）。`
+      : `${target.invitedEmail} の表示名を「${next}」にしました。`,
+  )
+}
+
 export async function setMemberActive(
   _previous: ActionResult,
   formData: FormData,

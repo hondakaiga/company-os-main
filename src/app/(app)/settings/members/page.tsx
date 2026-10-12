@@ -4,7 +4,12 @@ import { redirect } from 'next/navigation'
 import { Field, Form, Select, TextInput } from '@/components/form'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
-import { changeMemberRole, inviteMember, setMemberActive } from '@/modules/members/actions'
+import {
+  changeMemberDisplayName,
+  changeMemberRole,
+  inviteMember,
+  setMemberActive,
+} from '@/modules/members/actions'
 import { listMembers } from '@/modules/members/repository'
 
 export const metadata = { title: 'メンバー | Company OS' }
@@ -63,7 +68,7 @@ export default async function MembersPage({
           <Field
             label="表示名"
             name="display_name"
-            hint="未入力の場合、初回ログイン時に Google の氏名が入ります。"
+            hint="未入力の場合はメールアドレスで表示されます。あとから一覧でいつでも変えられます。"
           >
             <TextInput name="display_name" hint />
           </Field>
@@ -112,7 +117,19 @@ export default async function MembersPage({
                 {members.map((member) => (
                   <tr key={member.id} className={member.isActive ? undefined : 'inactive'}>
                     <td>{member.invitedEmail}</td>
-                    <td>{member.displayName ?? '—'}</td>
+                    <td>
+                      {/* 表示名はいつでも変えられる。経費・実績・給与明細などの画面に出る名前 */}
+                      <Form action={changeMemberDisplayName} submitLabel="変更">
+                        <input type="hidden" name="member_id" value={member.id} />
+                        <input
+                          name="display_name"
+                          defaultValue={member.displayName ?? ''}
+                          placeholder="例: 山田 太郎"
+                          maxLength={50}
+                          aria-label={`${member.invitedEmail} の表示名`}
+                        />
+                      </Form>
+                    </td>
                     <td>{member.role}</td>
                     <td>
                       {!member.isActive ? (

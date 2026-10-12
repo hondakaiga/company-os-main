@@ -79,6 +79,8 @@ export const AUDIT_ACTIONS = [
   'member.added',
   'member.removed',
   'member.role_changed',
+  // 表示名は経費・実績・給与明細の画面や CSV に出る名前なので、変えた記録を残す
+  'member.display_name_changed',
   // 外部連携の ON/OFF は保存先そのものを変える。
   // 「いつから Drive に入り始めたか」を後から追えるようにする。
   'integration.updated',
