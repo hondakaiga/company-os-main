@@ -401,10 +401,14 @@ td .badge { margin-right: 4px; }
   align-items: center;
   gap: 6px;
 }
+/* 入力欄とボタンが折り返さない幅を確保する（狭い画面では表ごと横に滑らせる） */
+.member-actions { min-width: 330px; }
+.member-inline { min-width: 230px; }
+.member-email { word-break: break-all; min-width: 140px; }
 .member-actions form.stack > .notice,
 .member-inline form.stack > .notice { flex-basis: 100%; margin: 0; }
-.member-actions select { width: auto; max-width: 180px; }
-.member-inline input { width: 10em; }
+.member-actions select { width: 7.5em; flex: none; }
+.member-inline input { width: 9em; flex: none; }
 .member-actions .button,
 .member-inline .button { padding: 6px 12px; font-size: 0.85rem; min-width: 0; white-space: nowrap; }
 

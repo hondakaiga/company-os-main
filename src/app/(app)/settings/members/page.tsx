@@ -108,15 +108,14 @@ export default async function MembersPage({
                 <tr>
                   <th>メールアドレス</th>
                   <th>表示名</th>
-                  <th>ロール</th>
                   <th>状態</th>
-                  <th>操作</th>
+                  <th>ロールと操作</th>
                 </tr>
               </thead>
               <tbody>
                 {members.map((member) => (
                   <tr key={member.id} className={member.isActive ? undefined : 'inactive'}>
-                    <td>{member.invitedEmail}</td>
+                    <td className="member-email">{member.invitedEmail}</td>
                     <td className="member-inline">
                       {/* 表示名はいつでも変えられる。経費・実績・給与明細などの画面に出る名前 */}
                       <Form action={changeMemberDisplayName} submitLabel="変更">
@@ -130,7 +129,6 @@ export default async function MembersPage({
                         />
                       </Form>
                     </td>
-                    <td>{member.role}</td>
                     <td>
                       {!member.isActive ? (
                         <span className="badge">停止中</span>
@@ -149,9 +147,10 @@ export default async function MembersPage({
                             defaultValue={member.role}
                             aria-label={`${member.invitedEmail} のロール`}
                           >
+                            {/* 表の中では短い名前にする（説明は招待欄の選択肢と 0 章にある） */}
                             {ROLE_OPTIONS.map((option) => (
                               <option key={option.value} value={option.value}>
-                                {option.label}
+                                {option.value}
                               </option>
                             ))}
                           </select>
