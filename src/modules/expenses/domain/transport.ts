@@ -243,3 +243,20 @@ export function performanceTransportField(
     defaultRoute: source?.route ?? '',
   }
 }
+
+/**
+ * 「領収書なし」を要確認として扱うか。
+ *
+ * 交通費（電車・バスの運賃）は領収書が無いのが普通なので、要確認にしない
+ * （毎日届く交通費が全部「要確認」になると、本当に見るべきものが埋もれる）。
+ * ただし 1 日 30,000 円を超える交通費は領収書が要るので、無ければ要確認にする。
+ */
+export function isReceiptMissing(expense: {
+  hasReceipt: boolean
+  isTransport: boolean
+  amount: number
+}): boolean {
+  if (expense.hasReceipt) return false
+  if (expense.isTransport) return expense.amount > RECEIPT_REQUIRED_OVER
+  return true
+}

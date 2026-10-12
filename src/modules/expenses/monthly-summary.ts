@@ -33,13 +33,14 @@ const rowSchema = z.object({
   payment_method: z.enum(PAYMENT_METHODS),
   tax_rate_type: z.enum(TAX_RATE_TYPES),
   has_receipt: z.boolean(),
+  is_transport: z.boolean(),
   payer_member_id: z.string().nullable(),
   payer_name_other: z.string().nullable(),
   expense_categories: z.object({ name: z.string(), is_unknown: z.boolean() }).nullable(),
 })
 
 const SELECT =
-  'amount, payment_method, tax_rate_type, has_receipt, payer_member_id, payer_name_other,' +
+  'amount, payment_method, tax_rate_type, has_receipt, is_transport, payer_member_id, payer_name_other,' +
   ' expense_categories(name, is_unknown)'
 
 export interface MonthlySummaryResult {
@@ -97,6 +98,7 @@ export async function loadMonthlySummary(
       paymentMethod: row.payment_method,
       taxRateType: row.tax_rate_type,
       hasReceipt: row.has_receipt,
+      isTransport: row.is_transport,
       // 科目が引けない状況は通常起きない（category_id は not null）。
       // 起きたときに行を落とすと合計が静かに減るので、名前だけ落として金額は残す。
       categoryName: row.expense_categories?.name ?? '（科目不明）',

@@ -20,6 +20,7 @@ function expense(overrides: Partial<SummaryExpense> = {}): SummaryExpense {
     paymentMethod: 'personal_advance',
     taxRateType: 'rate_10',
     hasReceipt: true,
+    isTransport: false,
     categoryName: '消耗品費',
     categoryIsUnknown: false,
     payerName: '本田',
@@ -166,5 +167,16 @@ describe('toCsv', () => {
     const csv = toCsv(summariseMonth([expense({ hasReceipt: false })]), '2026-08')
 
     expect(csv).toContain('"要確認","領収書「なし」","0","1"')
+  })
+})
+
+describe('領収書なしの要確認（交通費）', () => {
+  it('交通費の領収書なしは要確認に数えない。30,000 円を超える日は数える', () => {
+    const summary = summariseMonth([
+      expense({ hasReceipt: false, isTransport: true, amount: 640 }),
+      expense({ hasReceipt: false, isTransport: true, amount: 30_001 }),
+      expense({ hasReceipt: false, isTransport: false }),
+    ])
+    expect(summary.review.noReceipt).toBe(2)
   })
 })

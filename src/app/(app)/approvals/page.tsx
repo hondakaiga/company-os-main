@@ -5,7 +5,9 @@ import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { listCategories } from '@/modules/expenses/categories/repository'
 import { PAYMENT_METHOD_LABELS, TAX_RATE_LABELS } from '@/modules/expenses/domain/expense'
+import { isReceiptMissing } from '@/modules/expenses/domain/transport'
 import { listExpenses } from '@/modules/expenses/repository'
+import { formatJstDateTime } from '@/modules/invoices/domain/invoice'
 import { listMembers } from '@/modules/members/repository'
 
 import { pickBulkTransportApprovals, summarizeByPayer } from '@/modules/approvals/domain/bulk'
@@ -91,7 +93,8 @@ export default async function ApprovalsPage() {
           const flags: string[] = []
           if (expense.taxRateType === 'unknown') flags.push('税率が「不明」')
           if (category?.isUnknown === true) flags.push('勘定科目が「わからない」')
-          if (!expense.hasReceipt) flags.push('領収書「なし」')
+          // 交通費は領収書なしが普通なので要確認にしない（30,000 円を超える日を除く）
+          if (isReceiptMissing(expense)) flags.push('領収書「なし」')
 
           const isSelf = expense.payerMemberId === context.memberId
 
@@ -124,7 +127,7 @@ export default async function ApprovalsPage() {
                 </dd>
 
                 <dt>申請日時</dt>
-                <dd>{expense.submittedAt ?? '—'}</dd>
+                <dd>{formatJstDateTime(expense.submittedAt)}</dd>
               </dl>
 
               {flags.length > 0 && (

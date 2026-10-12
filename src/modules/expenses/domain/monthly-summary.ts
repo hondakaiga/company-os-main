@@ -27,6 +27,7 @@ import {
   type PaymentMethod,
   type TaxRateType,
 } from './expense'
+import { isReceiptMissing } from './transport'
 
 /** 集計に必要な 1 件分の情報。ID は集計に使わないので受け取らない。 */
 export interface SummaryExpense {
@@ -35,6 +36,8 @@ export interface SummaryExpense {
   paymentMethod: PaymentMethod
   taxRateType: TaxRateType
   hasReceipt: boolean
+  /** 交通費の行か（交通費は領収書なしを要確認にしない）。 */
+  isTransport: boolean
   /** 勘定科目の表示名。 */
   categoryName: string
   /** その科目が「わからない」科目か。 */
@@ -155,7 +158,7 @@ export function summariseMonth(rows: readonly SummaryExpense[]): MonthlySummary 
     review: {
       unknownCategory: rows.filter((row) => row.categoryIsUnknown).length,
       unknownTaxRate: rows.filter((row) => row.taxRateType === 'unknown').length,
-      noReceipt: rows.filter((row) => !row.hasReceipt).length,
+      noReceipt: rows.filter((row) => isReceiptMissing(row)).length,
     },
   }
 }

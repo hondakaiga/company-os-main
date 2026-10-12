@@ -43,6 +43,7 @@ const expenseRowSchema = z.object({
   payment_method: z.enum(PAYMENT_METHODS),
   tax_rate_type: z.enum(TAX_RATE_TYPES),
   has_receipt: z.boolean(),
+  is_transport: z.boolean(),
   payer_member_id: z.string().nullable(),
   payer_name_other: z.string().nullable(),
   category_id: z.string(),
@@ -61,7 +62,7 @@ type ExpenseRow = z.infer<typeof expenseRowSchema>
 const COUNTED_STATUSES = ['submitted', 'approved', 'awaiting_settlement', 'settled'] as const
 
 const EXPENSE_SELECT =
-  'amount, payment_method, tax_rate_type, has_receipt, payer_member_id, payer_name_other, category_id'
+  'amount, payment_method, tax_rate_type, has_receipt, is_transport, payer_member_id, payer_name_other, category_id'
 
 export interface MonthlyReportOutcome {
   organizationId: string
@@ -175,6 +176,7 @@ async function sendForOrganization(
         paymentMethod: row.payment_method,
         taxRateType: row.tax_rate_type,
         hasReceipt: row.has_receipt,
+        isTransport: row.is_transport,
         categoryName: categoryById.get(row.category_id)?.name ?? '（科目不明）',
         categoryIsUnknown: categoryById.get(row.category_id)?.is_unknown ?? false,
         payerName:

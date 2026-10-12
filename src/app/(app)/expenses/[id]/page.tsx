@@ -9,6 +9,7 @@ import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { submitExistingExpense } from '@/modules/expenses/actions'
 import { listCategories } from '@/modules/expenses/categories/repository'
+import { isReceiptMissing } from '@/modules/expenses/domain/transport'
 import {
   EXPENSE_STATUS_LABELS,
   isEditableByPayer,
@@ -82,7 +83,8 @@ export default async function ExpenseDetailPage({
   const warnings: string[] = []
   if (expense.taxRateType === 'unknown') warnings.push('税率が「不明」です。')
   if (category?.isUnknown === true) warnings.push('勘定科目が「わからない」です。')
-  if (!expense.hasReceipt) warnings.push('領収書「なし」で申請されています。')
+  // 交通費は領収書なしが普通なので警告しない（30,000 円を超える日を除く）
+  if (isReceiptMissing(expense)) warnings.push('領収書「なし」で申請されています。')
 
   return (
     <main>
