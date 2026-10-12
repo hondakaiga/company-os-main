@@ -4,21 +4,18 @@ import { redirect } from 'next/navigation'
 import { Field, Form, Select, TextInput } from '@/components/form'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
-import {
-  changeMemberDisplayName,
-  changeMemberRole,
-  inviteMember,
-  setMemberActive,
-} from '@/modules/members/actions'
+import { inviteMember } from '@/modules/members/actions'
 import { listMembers } from '@/modules/members/repository'
+
+import { MemberCard } from './member-card'
 
 export const metadata = { title: 'メンバー | Company OS' }
 
 const ROLE_OPTIONS = [
-  { value: 'member', label: 'member（経費申請・請求書作成）' },
-  { value: 'admin', label: 'admin（承認・精算・請求書送信・マスタ管理）' },
-  { value: 'viewer', label: 'viewer（閲覧のみ）' },
-  { value: 'owner', label: 'owner（全権限・組織設定の変更）' },
+  { value: 'member', label: 'メンバー（経費の申請・請求書の作成）' },
+  { value: 'admin', label: '管理者（承認・精算・請求書の送信・マスタ）' },
+  { value: 'viewer', label: '閲覧のみ' },
+  { value: 'owner', label: 'オーナー（すべての操作・会社設定）' },
 ]
 
 /**
@@ -102,77 +99,20 @@ export default async function MembersPage({
             {tab === 'stopped' ? '停止中のメンバーはいません。' : '利用中のメンバーはいません。'}
           </p>
         ) : (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>メールアドレス</th>
-                  <th>表示名</th>
-                  <th>状態</th>
-                  <th>ロールと操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((member) => (
-                  <tr key={member.id} className={member.isActive ? undefined : 'inactive'}>
-                    <td className="member-email">{member.invitedEmail}</td>
-                    <td className="member-inline">
-                      {/* 表示名はいつでも変えられる。経費・実績・給与明細などの画面に出る名前 */}
-                      <Form action={changeMemberDisplayName} submitLabel="変更">
-                        <input type="hidden" name="member_id" value={member.id} />
-                        <input
-                          name="display_name"
-                          defaultValue={member.displayName ?? ''}
-                          placeholder="例: 山田 太郎"
-                          maxLength={50}
-                          aria-label={`${member.invitedEmail} の表示名`}
-                        />
-                      </Form>
-                    </td>
-                    <td>
-                      {!member.isActive ? (
-                        <span className="badge">停止中</span>
-                      ) : member.hasSignedIn ? (
-                        <span className="badge">利用中</span>
-                      ) : (
-                        <span className="badge">招待済み・未ログイン</span>
-                      )}
-                    </td>
-                    <td>
-                      <div className="member-actions">
-                        <Form action={changeMemberRole} submitLabel="ロール変更">
-                          <input type="hidden" name="member_id" value={member.id} />
-                          <select
-                            name="role"
-                            defaultValue={member.role}
-                            aria-label={`${member.invitedEmail} のロール`}
-                          >
-                            {/* 表の中では短い名前にする（説明は招待欄の選択肢と 0 章にある） */}
-                            {ROLE_OPTIONS.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.value}
-                              </option>
-                            ))}
-                          </select>
-                        </Form>
-
-                        <Form
-                          action={setMemberActive}
-                          submitLabel={member.isActive ? '停止する' : '再開する'}
-                        >
-                          <input type="hidden" name="member_id" value={member.id} />
-                          <input
-                            type="hidden"
-                            name="activate"
-                            value={member.isActive ? 'false' : 'true'}
-                          />
-                        </Form>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="member-grid">
+            {members.map((member) => (
+              <MemberCard
+                key={member.id}
+                id={member.id}
+                email={member.invitedEmail}
+                displayName={member.displayName}
+                role={member.role}
+                isActive={member.isActive}
+                hasSignedIn={member.hasSignedIn}
+                isSelf={member.id === context.memberId}
+                roleOptions={ROLE_OPTIONS}
+              />
+            ))}
           </div>
         )}
 

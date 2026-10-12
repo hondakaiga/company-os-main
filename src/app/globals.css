@@ -387,30 +387,63 @@ td .badge { margin-right: 4px; }
 .row-actions form { gap: 6px; min-width: 180px; }
 .row-actions .button { padding: 6px 12px; font-size: 0.85rem; min-width: 0; }
 
-/* メンバー一覧の操作。ロール変更と停止を横に並べ、入力欄とボタンも横に並べる（2026-10-12 の要望） */
-.member-actions {
+/* =============================================================================
+   メンバーのカード（設定 → メンバー）
+
+   【1 人 1 枚】
+     表だと 1 行に入力欄・選択欄・ボタンが 4 つ並び、PC でも折り返す。
+     カードにして上から「誰か → 表示名 → ロール → 操作」の順に並べる。
+     PC では横に並べ（1 枚 320px 以上）、スマホでは 1 列にする。
+   ========================================================================== */
+.member-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+}
+
+.member-card {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 12px;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.member-card.is-stopped { background: var(--surface-sunken); }
+.member-card .notice { margin: 0; }
+
+.member-card-head {
+  display: flex;
+  justify-content: space-between;
   align-items: flex-start;
+  gap: 12px;
 }
-.member-actions form.stack,
-.member-inline form.stack {
-  flex-direction: row;
+.member-card-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.member-card-name { font-size: 1.02rem; overflow-wrap: anywhere; }
+.member-card-self { font-size: 0.8rem; font-weight: 400; color: var(--text-muted); }
+.member-card-email { font-size: 0.8rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.member-card-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.member-status-ok { border-color: var(--success); color: var(--success); }
+.member-status-wait { border-color: var(--warning); color: var(--warning); }
+
+.member-card-row { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.member-card-label { font-size: 0.8rem; font-weight: 700; color: var(--text-muted); }
+.member-card-inline { display: flex; gap: 8px; align-items: stretch; }
+.member-card-inline input { flex: 1 1 auto; width: auto; min-width: 0; }
+.member-card-inline .button { flex: 0 0 auto; width: auto; min-width: 0; padding-inline: 18px; }
+
+/* 最下段のボタン。ロール変更と停止を横に並べる（確認パネルが開いたときは全幅に広がる） */
+.member-card-actions {
+  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
 }
-/* 入力欄とボタンが折り返さない幅を確保する（狭い画面では表ごと横に滑らせる） */
-.member-actions { min-width: 330px; }
-.member-inline { min-width: 230px; }
-.member-email { word-break: break-all; min-width: 140px; }
-.member-actions form.stack > .notice,
-.member-inline form.stack > .notice { flex-basis: 100%; margin: 0; }
-.member-actions select { width: 7.5em; flex: none; }
-.member-inline input { width: 9em; flex: none; }
-.member-actions .button,
-.member-inline .button { padding: 6px 12px; font-size: 0.85rem; min-width: 0; white-space: nowrap; }
+.member-card-actions form { display: contents; }
+.member-card-actions .button { flex: 1; min-width: 0; white-space: nowrap; padding-inline: 12px; }
+.member-card-actions .confirm-panel { flex-basis: 100%; }
 
 /* 氏名と操作ボタンを 1 行ずつ並べる（未提出の一覧など）。記号は出さない */
 .plain-list { list-style: none; margin: 0; padding: 0; }
