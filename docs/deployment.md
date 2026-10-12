@@ -427,12 +427,12 @@ LINE 公式アカウントは**送った通数で課金**されます。
 
 ### 7-5-3. 画面から仕上げる（オーナー）
 
-1. 設定 →「**LINE 連携**」→ 一番下の「**LINE でのログイン（準備）**」を開く
+1. アプリの `/settings/line/setup` を開く（オーナーのみ。普段の画面には出さないため、URL で直接開く）
 2. 「**LIFF アプリを作る**」を押す。LINE の API で LIFF アプリが作られ、ID が会社設定に保存される
    （LINE Developers の LIFF タブで手作業する必要はない）
 3. 「**接続を確認する**」を押し、すべて正しいと出ることを確かめる
 4. 設定 →「会社情報」→「LINE 通知」の欄 →「**LINE でログインできるようにする**」をオンにして保存
-5. 準備の画面に出ている URL を、[LINE Official Account Manager](https://manager.line.biz/) の
+5. 導入設定の画面に出ている URL を、[LINE Official Account Manager](https://manager.line.biz/) の
    リッチメニューのリンクに設定する（ホーム → リッチメニュー → 対象のメニュー → アクション「リンク」）
 
    | ボタンの例 | URL |

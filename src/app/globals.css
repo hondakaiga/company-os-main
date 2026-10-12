@@ -547,6 +547,62 @@ td .badge { margin-right: 4px; }
   .decision-detail { text-align: center; padding: 4px 0; }
 }
 
+/* =============================================================================
+   LINE 連携（設定 → LINE 連携）
+
+   【左に入口、右に手順】
+     PC では左に QR コードと「友だち追加する」、右に連携の手順とコード。
+     スマホでは QR を出さず（自分の画面は読み取れない）、ボタンから友だち追加する。
+   ========================================================================== */
+.line-join {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.line-join-friend { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.line-qr { width: 168px; height: 168px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #ffffff; }
+.line-qr svg { display: block; width: 100%; height: 100%; }
+.line-friend-button { width: 100%; }
+.line-join-friend .hint { margin: 0; }
+.line-join-steps h2 { margin-top: 0; }
+.line-steps { margin: 0 0 16px; padding-left: 1.4em; display: grid; gap: 6px; }
+.line-join-steps .stack > .button { width: auto; }
+.line-join-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.line-join-actions form { flex: none; }
+.line-join-actions .button { width: auto; min-width: 0; }
+.line-join-actions .hint { max-width: 32em; }
+
+.line-admin-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; }
+.line-admin-head h2 { margin: 0; }
+.line-quota { margin: 0; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.line-quota strong { color: var(--text); font-size: 1.1rem; }
+.line-quota.is-low strong { color: var(--warning); }
+
+.line-members { list-style: none; margin: 16px 0 0; padding: 0; }
+.line-members li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11em 4.5em;
+  align-items: center;
+  justify-items: start;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.line-members li:last-child { border-bottom: 1px solid var(--border); }
+.line-member-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.line-member-who .muted { font-size: 0.8rem; overflow-wrap: anywhere; }
+.line-members form { margin: 0; }
+.line-members .button { width: auto; min-width: 0; min-height: 36px; padding: 6px 14px; font-size: 0.85rem; }
+.line-status-linked { border-color: var(--success); color: var(--success); }
+.line-status-blocked { border-color: var(--danger); color: var(--danger); }
+.line-status-pending { border-color: var(--warning); color: var(--warning); }
+
+@media (max-width: 640px) {
+  .line-join { grid-template-columns: 1fr; gap: 20px; }
+  .line-qr, .line-join-friend .hint { display: none; }
+}
+
 /* 氏名と操作ボタンを 1 行ずつ並べる（未提出の一覧など）。記号は出さない */
 .plain-list { list-style: none; margin: 0; padding: 0; }
 .plain-list > li { padding: 6px 0; align-items: center; }
