@@ -7,7 +7,7 @@ import { listCategories } from '@/modules/expenses/categories/repository'
 import { PAYMENT_METHOD_LABELS, TAX_RATE_LABELS } from '@/modules/expenses/domain/expense'
 import { isReceiptMissing } from '@/modules/expenses/domain/transport'
 import { listExpenses } from '@/modules/expenses/repository'
-import { formatJstDateTime } from '@/modules/invoices/domain/invoice'
+import { formatDate, formatJstDateTime } from '@/modules/invoices/domain/invoice'
 import { listMembers } from '@/modules/members/repository'
 
 import { pickBulkTransportApprovals, summarizeByPayer } from '@/modules/approvals/domain/bulk'
@@ -51,13 +51,16 @@ export default async function ApprovalsPage() {
 
   return (
     <main>
-      <h1>承認待ち</h1>
-
-      <section className="panel">
-        <h2>承認待ちの合計</h2>
-        <p className="figure">{YEN.format(total)} 円</p>
-        <p className="muted">{pending.length} 件</p>
-      </section>
+      <div className="page-head">
+        <h1>承認待ち</h1>
+        {/* 件数と合計は見出しの横に 1 行で出す（専用の枠を作ると、数字だけの大きな空白ができる） */}
+        <p className="approval-summary">
+          <span>{pending.length} 件</span>
+          <span>
+            合計 <strong>{YEN.format(total)}</strong> 円
+          </span>
+        </p>
+      </div>
 
       {bulkTransport.length > 0 && (
         <section className="panel">
@@ -99,41 +102,52 @@ export default async function ApprovalsPage() {
           const isSelf = expense.payerMemberId === context.memberId
 
           return (
-            <section className="panel" key={expense.id}>
-              <div className="page-head">
-                <h2>
-                  <Link href={`/expenses/${expense.id}`}>{expense.description}</Link>
-                </h2>
-                <strong className="figure-inline">{YEN.format(expense.amount)} 円</strong>
-              </div>
+            <article className="approval" key={expense.id}>
+              {/* 誰の・何の・いくら。金額は名前と同じ行の右端に置き、行の見出しとして読ませる */}
+              <header className="approval-head">
+                <div className="approval-who">
+                  <span className="approval-payer">
+                    {payerName}
+                    {isSelf && <span className="badge">自分</span>}
+                    {expense.isTransport && <span className="badge">交通費</span>}
+                  </span>
+                  <Link className="approval-title" href={`/expenses/${expense.id}`}>
+                    {expense.description}
+                  </Link>
+                </div>
+                <p className="approval-amount">
+                  {YEN.format(expense.amount)}
+                  <span className="approval-yen">円</span>
+                </p>
+              </header>
 
-              <dl className="kv">
-                <dt>立替者</dt>
-                <dd>
-                  {payerName}
-                  {isSelf && <span className="badge">自分</span>}
-                </dd>
-
-                <dt>使用日</dt>
-                <dd>{expense.usedOn ?? '—'}</dd>
-
-                <dt>勘定科目</dt>
-                <dd>{category?.name ?? '—'}</dd>
-
-                <dt>支払方法</dt>
-                <dd>
-                  {PAYMENT_METHOD_LABELS[expense.paymentMethod]} /{' '}
-                  {TAX_RATE_LABELS[expense.taxRateType]}
-                </dd>
-
-                <dt>申請日時</dt>
-                <dd>{formatJstDateTime(expense.submittedAt)}</dd>
+              <dl className="approval-facts">
+                <div>
+                  <dt>使用日</dt>
+                  <dd>{formatDate(expense.usedOn)}</dd>
+                </div>
+                <div>
+                  <dt>勘定科目</dt>
+                  <dd>{category?.name ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt>支払方法</dt>
+                  <dd>
+                    {PAYMENT_METHOD_LABELS[expense.paymentMethod]}（{TAX_RATE_LABELS[expense.taxRateType]}）
+                  </dd>
+                </div>
+                <div>
+                  <dt>申請</dt>
+                  <dd>{formatJstDateTime(expense.submittedAt)}</dd>
+                </div>
               </dl>
 
               {flags.length > 0 && (
-                <p className="notice">
-                  <strong>要確認:</strong> {flags.join(' / ')}
-                </p>
+                <ul className="approval-flags" aria-label="要確認">
+                  {flags.map((flag) => (
+                    <li key={flag}>要確認: {flag}</li>
+                  ))}
+                </ul>
               )}
 
               {isSelf && !context.settings.allow_self_approval ? (
@@ -145,14 +159,10 @@ export default async function ApprovalsPage() {
                   expenseId={expense.id}
                   payerName={payerName}
                   amount={expense.amount}
-                  compact
+                  detailHref={`/expenses/${expense.id}`}
                 />
               )}
-
-              <p className="muted">
-                <Link href={`/expenses/${expense.id}`}>詳細と領収書を確認する</Link>
-              </p>
-            </section>
+            </article>
           )
         })
       )}

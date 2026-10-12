@@ -445,6 +445,108 @@ td .badge { margin-right: 4px; }
 .member-card-actions .button { flex: 1; min-width: 0; white-space: nowrap; padding-inline: 12px; }
 .member-card-actions .confirm-panel { flex-basis: 100%; }
 
+/* =============================================================================
+   承認待ちの 1 件（経費 → 承認待ち）
+
+   【読む順に上から】
+     ① 誰の・何の・いくら（金額は名前と同じ高さの右端。行の見出しとして読ませる）
+     ② 判断の材料（使用日・科目・支払方法・申請日時）を横に並べる。縦に積むと 1 件が長くなる
+     ③ 要確認があれば、その下に
+     ④ 操作は 1 本の帯にまとめる。左に「詳細と領収書」、右に判断。いちばん右が承認
+   ========================================================================== */
+.approval-summary { display: flex; gap: 16px; margin: 0; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.approval-summary strong { font-size: 1.25rem; color: var(--text); }
+
+.approval {
+  margin: 16px 0;
+  padding: 20px 22px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.approval-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.approval-who { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.approval-payer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.approval-payer .badge { font-size: 0.72rem; padding: 1px 9px; }
+.approval-title { color: var(--text-muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.approval-amount {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+.approval-yen { margin-left: 3px; font-size: 0.9rem; font-weight: 600; color: var(--text-muted); }
+
+.approval-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin: 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.approval-facts dt { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 2px; }
+.approval-facts dd { margin: 0; font-size: 0.92rem; overflow-wrap: anywhere; }
+
+.approval-flags { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.approval-flags li {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--warning);
+  color: var(--warning);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* 判断の帯（承認待ちと経費の詳細で共通） */
+.decision { display: flex; flex-direction: column; gap: 12px; }
+.decision .notice { margin: 0; }
+.decision-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.decision-detail { font-size: 0.9rem; }
+.decision-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.decision-buttons .button { width: auto; min-width: 104px; }
+.decision-buttons .confirm-panel { flex-basis: 100%; grid-column: 1 / -1; }
+.decision-return { display: flex; flex-direction: column; gap: 8px; }
+.decision-return label { font-size: 0.85rem; font-weight: 700; }
+
+@media (max-width: 640px) {
+  .approval { padding: 16px; }
+  .approval-amount { font-size: 1.45rem; }
+  .approval-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* スマホでは帯を縦にする。承認を全幅でいちばん上に、差し戻しと却下はその下に半分ずつ */
+  .decision-bar { flex-direction: column-reverse; align-items: stretch; }
+  .decision-buttons { display: grid; grid-template-columns: 1fr 1fr; }
+  .decision-buttons .button { width: 100%; min-width: 0; }
+  .decision-buttons .decision-approve { grid-column: 1 / -1; order: -1; }
+  .decision-detail { text-align: center; padding: 4px 0; }
+}
+
 /* 氏名と操作ボタンを 1 行ずつ並べる（未提出の一覧など）。記号は出さない */
 .plain-list { list-style: none; margin: 0; padding: 0; }
 .plain-list > li { padding: 6px 0; align-items: center; }
