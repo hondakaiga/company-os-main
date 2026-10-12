@@ -117,7 +117,7 @@ export default async function MembersPage({
                 {members.map((member) => (
                   <tr key={member.id} className={member.isActive ? undefined : 'inactive'}>
                     <td>{member.invitedEmail}</td>
-                    <td>
+                    <td className="member-inline">
                       {/* 表示名はいつでも変えられる。経費・実績・給与明細などの画面に出る名前 */}
                       <Form action={changeMemberDisplayName} submitLabel="変更">
                         <input type="hidden" name="member_id" value={member.id} />
@@ -141,7 +141,7 @@ export default async function MembersPage({
                       )}
                     </td>
                     <td>
-                      <div className="row-actions">
+                      <div className="member-actions">
                         <Form action={changeMemberRole} submitLabel="ロール変更">
                           <input type="hidden" name="member_id" value={member.id} />
                           <select
