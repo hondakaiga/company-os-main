@@ -138,22 +138,14 @@ export default async function SchedulePage({
 
   const note = mine.find((item) => item.isRequired && item.note !== null)?.note ?? null
 
-  // 過ぎた日（今日を含む）の実績の状態。出した日は詳細へ、予定があって出していない日は登録へ
-  const memberQuery = targetMemberId === context.memberId ? '' : `&member=${targetMemberId}`
+  // 過ぎた日（今日を含む）の実績の記録。未提出（予定があって出していない日）は、
+  // 画面で予定を付け外しするたびに変わるため、画面側（schedule-editor の statusOf）で決める
   const actual: Record<string, CalendarActual> = {}
   for (const day of days) {
     if (day.workDate > today) continue
     actual[day.workDate] = day.worked
       ? { label: '稼働あり', href: `/performance/${day.id}`, state: 'worked' }
       : { label: '休み', href: `/performance/${day.id}`, state: 'not_worked' }
-  }
-  for (const date of initialDates) {
-    if (date > today || actual[date] !== undefined) continue
-    actual[date] = {
-      label: '未提出',
-      href: `/performance/new?date=${date}${memberQuery}`,
-      state: 'not_submitted',
-    }
   }
 
   // 過ぎた日の交通費（1 日 1 行）。申請済み以降は書き換えさせない

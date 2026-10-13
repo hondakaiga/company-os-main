@@ -146,6 +146,30 @@ export function ScheduleEditor({
   }
   const opensPanel = (date: string): boolean => transport !== undefined && date <= today
 
+  /**
+   * マスに出す実績の状態（今日までの日だけ）。
+   *
+   * 【出勤予定の無い日には何も出さない】（2026-10-13 利用者の指示）
+   *   出勤しない日は「何もない日」。休みの登録や未提出を書くと、カレンダーが文字で埋まって
+   *   本当に見るべき日（出勤予定があるのに出していない日）が埋もれる。
+   *   - 稼働あり … 予定の有無にかかわらず出す（働いた事実）
+   *   - 休み     … 予定のある日だけ出す（予定どおり休んだのか、予定を外し忘れたのか分かるように）
+   *   - 未提出   … 予定のある日で、実績が無いときだけ
+   *   予定は画面上で付け外しできるので、保存前でもいまの選択に合わせて変わる。
+   */
+  const statusOf = (date: string): CalendarActual | undefined => {
+    if (actual === undefined || date > today) return undefined
+    const record = actual[date]
+    if (record?.state === 'worked') return record
+    if (!selected.has(date)) return undefined
+    if (record !== undefined) return record
+    return {
+      label: '未提出',
+      href: `/performance/new?date=${date}&member=${memberId}`,
+      state: 'not_submitted',
+    }
+  }
+
   const addAll = (dates: readonly string[]): void =>
     setSelected((current) => new Set([...current, ...dates]))
 
@@ -242,11 +266,7 @@ export function ScheduleEditor({
                         >
                           <span className="cal-day">{cell.day}</span>
                           <span className="sched-mark">{cell.selected ? '出勤' : ''}</span>
-                          {actual?.[cell.date] !== undefined && (
-                            <span className={`sched-actual state-${actual[cell.date]?.state ?? ''}`}>
-                              {actual[cell.date]?.label}
-                            </span>
-                          )}
+                          <Status status={statusOf(cell.date)} />
                           {valueOf(cell.date).amount !== '' && (
                             <span className="sched-yen">¥{valueOf(cell.date).amount}</span>
                           )}
@@ -260,11 +280,7 @@ export function ScheduleEditor({
                           />
                           <span className="cal-day">{cell.day}</span>
                           <span className="sched-mark">{cell.selected ? '出勤' : ''}</span>
-                          {cell.date <= today && actual?.[cell.date] !== undefined && (
-                            <span className={`sched-actual state-${actual[cell.date]?.state ?? ''}`}>
-                              {actual[cell.date]?.label}
-                            </span>
-                          )}
+                          <Status status={statusOf(cell.date)} />
                         </label>
                       )}
                     </td>
@@ -335,6 +351,11 @@ export function ScheduleEditor({
       <SaveButton count={calendar.selectedCount} withTransport={transport !== undefined} />
     </form>
   )
+}
+
+function Status({ status }: { status: CalendarActual | undefined }) {
+  if (status === undefined) return null
+  return <span className={`sched-actual state-${status.state}`}>{status.label}</span>
 }
 
 /** 今日までの日を押したときに開く欄。実績の状態・出勤予定・交通費（金額と区間）。 */
