@@ -344,9 +344,18 @@ dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 }
 
 .panel h2 {
-  margin: 0 0 6px;
+  margin: 0 0 10px;
   font-size: 1.12rem;
 }
+
+/* パネルの中で入力欄を縦に並べたときの間隔（.stack を使っていない画面もそろえる） */
+.panel > :is(.field, fieldset.field) + :is(.field, fieldset.field, .button-row, .stack) { margin-top: 20px; }
+
+/* パネル（白）の中に置く囲みは薄い地にし、その中の入力欄は白にする */
+.panel .member-card { background: var(--surface-sunken); }
+.panel .member-card :is(input, select) { background: var(--surface); }
+.panel .filter-row .button.secondary { background: var(--surface-sunken); }
+.panel .filter-row .button.secondary:hover { background: var(--surface-head); }
 
 .stack { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
 .stack > .button { align-self: flex-start; width: auto; min-width: 160px; }
@@ -729,9 +738,19 @@ td .badge { margin-right: 4px; }
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 12px;
-  margin: 8px 0 4px;
+  margin: 12px 0;
+  padding: 6px;
+  background: var(--surface);
+  border-radius: 999px;
 }
-.month-switch a { text-decoration: none; font-size: 0.9rem; }
+.month-switch a {
+  justify-self: start;
+  padding: 6px 14px;
+  border-radius: 999px;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+.month-switch a:hover { background: var(--accent-tint); }
 .month-switch a:last-child { justify-self: end; }
 .month-switch strong { font-family: var(--font-round); font-size: 1.15rem; }
 .month-note { text-align: center; margin: 0 0 8px; font-size: 0.82rem; }
@@ -1457,14 +1476,22 @@ table.calendar.schedule.with-transport .sched-label { height: auto; }
   .approval, .member-card { border-radius: 16px; }
   h1 { font-size: 1.4rem; margin: 18px 0 10px; }
   .card { padding: 24px 20px; }
-  .app-user-name { max-width: 7em; }
-  .nav { margin-top: 8px; }
-  .nav a { padding: 7px 13px; font-size: 0.88rem; }
+  /* 上部は会社名とログアウトだけにする（名前まで並べると両方が「…」で切れる） */
+  .app-user-name { display: none; }
+  /* メニューは 1 行に等分して収める（横に滑らせると端の項目が見切れる） */
+  .nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; margin-top: 8px; padding: 4px; }
+  .nav a { padding: 8px 0; text-align: center; font-size: 0.86rem; }
+  /* 2 段目は折り返す（横に滑らせると「提出設定」など右端の項目に気づけない） */
+  .subnav { flex-wrap: wrap; }
+  .filter-row { gap: 8px; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat { padding: 12px 14px; }
+  .member-card { padding: 16px; }
   /* 見出しの横のボタンは、見出しの下に回ったときに全幅にして、端をパネルとそろえる */
   .page-head { row-gap: 10px; }
   main > .page-head { margin: 18px 0 10px; }
   main > .page-head > .button { flex: 1 1 100%; }
-  .button-row .button { flex: 1 1 auto; }
+  .button-row:not(.filter-row) .button { flex: 1 1 auto; }
   .stack > .button { align-self: stretch; width: 100%; }
 
   /* 表は縮めずに横へ滑らせる。

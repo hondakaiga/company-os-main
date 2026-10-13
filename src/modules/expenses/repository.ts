@@ -113,6 +113,8 @@ export async function listExpenses(
     .select(SELECT)
     .eq('organization_id', organizationId)
     .is('deleted_at', null)
+    // 月の一覧は使用日の新しい順（同じ日は登録の新しい順）。月で絞らないときは登録の新しい順
+    .order(filter.usedFrom !== undefined ? 'used_on' : 'created_at', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(filter.limit ?? 100)
 
