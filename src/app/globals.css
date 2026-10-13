@@ -1061,6 +1061,9 @@ tfoot td { border-top: 2px solid var(--border); border-bottom: none; }
   margin-top: 12px;
 }
 
+/* 4 つ並べる指標は PC で 1 行に固定する（自動の折り返しだと 4 + 1 のように端が余る） */
+.stat-grid.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
 .stat {
   padding: 14px 16px;
   border-radius: var(--radius-md);
@@ -1591,7 +1594,7 @@ table.calendar.schedule.with-transport .sched-label { height: auto; }
   /* 2 段目は横に滑らせる（選んでいる項目は開いたときに見える位置へ送る） */
   .subnav { gap: 20px; margin-top: 10px; }
   .filter-row { gap: 8px; }
-  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat-grid, .stat-grid.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .stat { padding: 12px 14px; }
   .member-card { padding: 16px; }
   /* 見出しの横のボタンは、見出しの下に回ったときに全幅にして、端をパネルとそろえる */

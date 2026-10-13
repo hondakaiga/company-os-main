@@ -112,7 +112,8 @@ async function OrganizationSummary({
       <section className="panel">
         <h2>組織全体</h2>
 
-        <div className="stat-grid">
+        {/* 4 つを 1 行に（スマホは 2 列 × 2 段）。精算済みの累計は毎日見る数字ではないので出さない */}
+        <div className="stat-grid is-four">
           <Stat label="今月の個人立替" value={dashboard.personalAdvanceThisMonth} />
           <Stat label="承認待ち" value={dashboard.awaitingApprovalTotal} />
           <Stat
@@ -122,8 +123,14 @@ async function OrganizationSummary({
             emphasise
           />
           <Stat label="未精算の合計" value={dashboard.unsettledTotal} hint="承認待ち + 返金待ち" />
-          <Stat label="精算済み" value={dashboard.settledTotal} />
         </div>
+        <p className="hint" style={{ marginTop: 12 }}>
+          月ごとの立替者別・会社全体の金額は{' '}
+          <Link href="/expenses/monthly" prefetch={false}>
+            経費 → 月次集計
+          </Link>{' '}
+          で見られます。
+        </p>
       </section>
 
       {reviewTotal > 0 && (
