@@ -170,7 +170,7 @@ export function ExceptionPanel({
               {rows.map((row) => (
                 <tr key={`${row.memberId}:${row.workDate}`}>
                   <td>{row.workDate}</td>
-                  <td>{row.displayName}</td>
+                  <td className="person">{row.displayName}</td>
                   <td>
                     <span className={row.isRequired ? 'badge tone-green' : 'badge'}>
                       {row.isRequired ? '対象' : '対象外'}

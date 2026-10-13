@@ -96,7 +96,7 @@ export default async function SettlementsPage() {
                 {history.map((settlement) => (
                   <tr key={settlement.id}>
                     <td>{settlement.settledAt}</td>
-                    <td>{memberName.get(settlement.memberId) ?? '—'}</td>
+                    <td className="person">{memberName.get(settlement.memberId) ?? '—'}</td>
                     <td className="amount">
                       {YEN.format(settlement.amount)}
                       {settlement.reversalOfSettlementId !== null && (

@@ -10,14 +10,10 @@ import {
   PERFORMANCE_ITEM_LABELS,
 } from '@/modules/performance/domain/performance'
 import { caseCount } from '@/modules/performance/domain/productivity'
-import {
-  getDay,
-  listCarriers,
-  listClients,
-  listSites,
-} from '@/modules/performance/repository'
+import { getDay, listCarriers, listClients, listSites } from '@/modules/performance/repository'
 
 import { PerformanceForm } from '../new/performance-form'
+import { transportFieldFor } from '../transport-field'
 
 export const metadata = { title: '実績の詳細 | Company OS' }
 
@@ -77,6 +73,10 @@ export default async function PerformanceDayPage({
    * 直せないものを編集フォームとして出さない。
    */
   const canEdit = isAdmin || (isOwnRecord && day.workDate === today)
+  // 交通費の欄（修正できるときだけ。会社設定で無効なら undefined）
+  const transport = canEdit
+    ? await transportFieldFor(context, day.memberId, day.workDate)
+    : undefined
 
   const carrierName = (carrierId: string): string =>
     allCarriers.find((carrier) => carrier.id === carrierId)?.name ?? '（不明）'
@@ -241,7 +241,8 @@ export default async function PerformanceDayPage({
             memberId={day.memberId}
             memberName={memberName}
             onBehalf={!isOwnRecord}
-              />
+            transport={transport}
+          />
         </section>
       ) : (
         <section className="panel">

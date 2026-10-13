@@ -21,6 +21,7 @@ import { recordAudit } from '@/modules/audit/record'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import {
+  MAX_TRANSPORT_AMOUNT,
   pickCalendarTransport,
   type CalendarTransportCell,
 } from '@/modules/expenses/domain/transport'
@@ -187,6 +188,15 @@ export async function savePerformanceDayAction(
     return failure('入力内容を確認してください。', toFieldErrors(validation.errors))
   }
 
+  // 明細の下の交通費の欄（会社設定で有効なとき）。区間は金額とセットで必須。
+  // 誤りがあれば実績も保存しない（直してから 1 回で登録できるように）
+  const transportInput = readPerformanceTransport(context, formData, validation.input.worked)
+  if (transportInput.error !== null) {
+    return failure(transportInput.error.message, {
+      [transportInput.error.field]: transportInput.error.message,
+    })
+  }
+
   const result = await savePerformanceDay({
     dayId,
     memberId,
@@ -210,7 +220,8 @@ export async function savePerformanceDayAction(
   }
 
   const created = result['created'] === true
-  const savedDayId = typeof result['performance_day_id'] === 'string' ? result['performance_day_id'] : null
+  const savedDayId =
+    typeof result['performance_day_id'] === 'string' ? result['performance_day_id'] : null
 
   await recordAudit(context, {
     action: created ? 'performance.submitted' : 'performance.updated',
@@ -238,11 +249,126 @@ export async function savePerformanceDayAction(
     return success('稼働なしとして登録しました。')
   }
 
+  const transportNote =
+    transportInput.amount === null
+      ? ''
+      : await saveTransportFromPerformance(context, {
+          memberId,
+          workDate: validation.input.workDate,
+          siteId: validation.input.entries[0]?.siteId ?? null,
+          amount: transportInput.amount,
+          route: transportInput.route,
+        })
+
   return success(
-    created
+    (created
       ? `実績を登録しました（明細 ${validation.input.entries.length} 件）。`
-      : `実績を更新しました（明細 ${validation.input.entries.length} 件）。`,
+      : `実績を更新しました（明細 ${validation.input.entries.length} 件）。`) + transportNote,
   )
+}
+
+/**
+ * 実績の登録画面の交通費の欄を読む（入力は 1 画面で終わらせる。2026-10-13 利用者の指示）。
+ * 空欄なら何もしない。金額を入れたら区間も必須。
+ */
+function readPerformanceTransport(
+  context: Awaited<ReturnType<typeof requireMember>>,
+  formData: FormData,
+  worked: boolean,
+): { amount: number | null; route: string; error: { field: string; message: string } | null } {
+  const none = { amount: null, route: '', error: null }
+  if (!worked) return none
+  if (!context.settings.performance_transport_input) return none
+  if (!can(context.role, 'expense.create')) return none
+
+  const amount = integer(formData, 'transport_amount')
+  if (amount === null || amount <= 0) return none
+  if (amount > MAX_TRANSPORT_AMOUNT) {
+    return {
+      ...none,
+      error: {
+        field: 'transport_amount',
+        message: `交通費は ${MAX_TRANSPORT_AMOUNT.toLocaleString('ja-JP')} 円までです。金額を確かめてください。`,
+      },
+    }
+  }
+  const route = (text(formData, 'transport_route') ?? '').trim()
+  if (route === '') {
+    return {
+      ...none,
+      error: {
+        field: 'transport_route',
+        message: '交通費の区間を入れてください（例: 新宿〜町田）。',
+      },
+    }
+  }
+  return { amount, route, error: null }
+}
+
+/**
+ * 実績と一緒に入れた交通費を、その日の交通費（経費）として申請する。
+ *
+ * - 内容はその日の現場名（明細の最初の現場）。区間は記録として残す
+ * - 保存と権限・状態の判定は交通費の画面と同じ DB 関数。申請済み以降は書き換えない（skipped）
+ * - 交通費の保存に失敗しても実績の登録は取り消さない（実績は保存済み）。結果は文で返す
+ *
+ * @returns 登録結果の文の後ろに付ける一文（先頭に改行）
+ */
+async function saveTransportFromPerformance(
+  context: Awaited<ReturnType<typeof requireMember>>,
+  target: {
+    memberId: string
+    workDate: string
+    siteId: string | null
+    amount: number
+    route: string
+  },
+): Promise<string> {
+  try {
+    const result = await saveTransportExpenses({
+      memberId: target.memberId,
+      rows: [
+        {
+          used_on: target.workDate,
+          amount: target.amount,
+          site_id: target.siteId === '' ? null : target.siteId,
+          destination: target.siteId === null || target.siteId === '' ? '交通費' : null,
+          route: target.route,
+          round_trip: false,
+        },
+      ],
+      submit: true,
+    })
+
+    if (!result.ok) {
+      return result.reason === 'transport_category_missing'
+        ? '\n交通費は申請できませんでした（交通費を入れる勘定科目が見つかりません。管理者に伝えてください）。'
+        : '\n交通費は申請できませんでした。カレンダーから入れ直してください。'
+    }
+    if (typeof result['skipped'] === 'number' && result['skipped'] > 0) {
+      return '\nこの日の交通費はすでに申請済みのため、変えていません。'
+    }
+
+    await recordAudit(context, {
+      action: 'expense.transport_saved',
+      targetType: 'organization_member',
+      targetId: target.memberId,
+      after: {
+        from: 'performance',
+        used_on: target.workDate,
+        amount: target.amount,
+        submitted: true,
+      },
+    })
+    revalidatePath('/expenses')
+    revalidatePath('/expenses/transport')
+    revalidatePath('/approvals')
+
+    return `\n交通費 ${target.amount.toLocaleString('ja-JP')} 円を申請しました。`
+  } catch (cause) {
+    console.error('[performance] 交通費の保存に失敗しました', cause)
+    return '\n交通費は申請できませんでした。カレンダーから入れ直してください。'
+  }
 }
 
 export async function deletePerformanceDayAction(
@@ -572,7 +698,12 @@ export async function editCarrierAction(
     action: isActive ? 'performance_carrier.updated' : 'performance_carrier.deactivated',
     targetType: 'performance_carrier',
     targetId: carrierId,
-    before: { name: before.name, sort_order: before.sortOrder, is_active: before.isActive, usage: before.usage },
+    before: {
+      name: before.name,
+      sort_order: before.sortOrder,
+      is_active: before.isActive,
+      usage: before.usage,
+    },
     after: { name, sort_order: sortOrder, is_active: isActive, usage },
   })
 
@@ -765,7 +896,12 @@ export async function saveSubmissionScheduleAction(
     action: 'performance_submission.changed',
     targetType: 'performance_submission_setting',
     targetId: memberId,
-    after: { member_id: memberId, year, month, required_days: result['required_days'] ?? dates.length },
+    after: {
+      member_id: memberId,
+      year,
+      month,
+      required_days: result['required_days'] ?? dates.length,
+    },
   })
 
   revalidatePath(SCHEDULE_PATH)
@@ -790,7 +926,9 @@ export async function saveSubmissionScheduleAction(
 function readCalendarTransport(formData: FormData): CalendarTransportCell[] {
   return formData
     .getAll('transport_dates')
-    .filter((value): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value))
+    .filter(
+      (value): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value),
+    )
     .map((date) => ({
       date,
       amount: text(formData, `transport.${date}`) ?? '',

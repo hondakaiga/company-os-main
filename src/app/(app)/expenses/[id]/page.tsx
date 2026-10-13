@@ -213,7 +213,7 @@ export default async function ExpenseDetailPage({
                     <td>
                       <span className="badge">{APPROVAL_ACTION_LABELS[approval.action]}</span>
                     </td>
-                    <td>{memberName.get(approval.approverId) ?? '—'}</td>
+                    <td className="person">{memberName.get(approval.approverId) ?? '—'}</td>
                     <td style={{ whiteSpace: 'pre-wrap' }}>{approval.comment ?? '—'}</td>
                   </tr>
                 ))}

@@ -7,11 +7,21 @@ import {
   summarizeByPayer,
   type BulkCandidate,
 } from '@/modules/approvals/domain/bulk'
-import { pickCalendarTransport } from '@/modules/expenses/domain/transport'
+import {
+  performanceTransportField,
+  pickCalendarTransport,
+} from '@/modules/expenses/domain/transport'
 
 describe('pickCalendarTransport（カレンダーで入れた交通費）', () => {
   const today = '2026-10-12'
-  const cell = (date: string, amount: string, initial = '', locked = false, route = '新宿〜渋谷', initialRoute = '新宿〜渋谷') => ({
+  const cell = (
+    date: string,
+    amount: string,
+    initial = '',
+    locked = false,
+    route = '新宿〜渋谷',
+    initialRoute = '新宿〜渋谷',
+  ) => ({
     date,
     amount,
     initial,
@@ -95,7 +105,10 @@ describe('pickBulkTransportApprovals（まとめて承認の対象）', () => {
   })
 
   it('自己承認が許されていれば自分の分も含める', () => {
-    expect(pickBulkTransportApprovals(pending, null, 'me', true).map((e) => e.id)).toEqual(['t1', 't2'])
+    expect(pickBulkTransportApprovals(pending, null, 'me', true).map((e) => e.id)).toEqual([
+      't1',
+      't2',
+    ])
   })
 
   it('画面に出ていなかった ID は承認しない。交通費以外の ID を混ぜられても選ばない', () => {
@@ -117,10 +130,12 @@ describe('summarizeByPayer', () => {
         row({ payerMemberId: 'b', amount: 1200 }),
         row({ payerMemberId: 'a', amount: 640 }),
       ]),
-    ).toEqual([
-      { payerMemberId: 'b', count: 1, amount: 1200 },
-      { payerMemberId: 'a', count: 2, amount: 1280 },
-    ].sort((x, y) => y.amount - x.amount))
+    ).toEqual(
+      [
+        { payerMemberId: 'b', count: 1, amount: 1200 },
+        { payerMemberId: 'a', count: 2, amount: 1280 },
+      ].sort((x, y) => y.amount - x.amount),
+    )
   })
 })
 
@@ -131,9 +146,58 @@ describe('describeBulkResult', () => {
     )
   })
   it('一部失敗したら、残りを確認するよう伝える', () => {
-    expect(describeBulkResult({ approved: 2, approvedAmount: 1280, failed: 1 })).toContain('1 件は承認できませんでした')
+    expect(describeBulkResult({ approved: 2, approvedAmount: 1280, failed: 1 })).toContain(
+      '1 件は承認できませんでした',
+    )
   })
   it('何も承認しなかった', () => {
-    expect(describeBulkResult({ approved: 0, approvedAmount: 0, failed: 0 })).toContain('ありませんでした')
+    expect(describeBulkResult({ approved: 0, approvedAmount: 0, failed: 0 })).toContain(
+      'ありませんでした',
+    )
+  })
+})
+
+describe('performanceTransportField（実績の登録画面の交通費の欄）', () => {
+  const day = (
+    status: 'draft' | 'submitted' | 'approved' | 'returned' | 'rejected',
+    amount = 640,
+  ) => ({
+    amount,
+    status,
+    route: '新宿〜町田',
+    usedOn: '2026-10-12',
+  })
+
+  it('何もなければ空欄', () => {
+    expect(performanceTransportField(null, null)).toEqual({
+      kind: 'editable',
+      defaultAmount: '',
+      defaultRoute: '',
+    })
+  })
+
+  it('その日の分が無ければ前回の金額・区間を初期値にする', () => {
+    expect(performanceTransportField(null, day('approved', 500))).toEqual({
+      kind: 'editable',
+      defaultAmount: '500',
+      defaultRoute: '新宿〜町田',
+    })
+  })
+
+  it('申請済み以降のその日の分は書き換えさせない（区間も見せる）', () => {
+    expect(performanceTransportField(day('submitted'), null)).toEqual({
+      kind: 'locked',
+      amount: 640,
+      route: '新宿〜町田',
+      status: 'submitted',
+    })
+  })
+
+  it('差戻しのその日の分は直せる（その日の金額を初期値にする）', () => {
+    expect(performanceTransportField(day('returned', 700), day('approved', 500))).toEqual({
+      kind: 'editable',
+      defaultAmount: '700',
+      defaultRoute: '新宿〜町田',
+    })
   })
 })

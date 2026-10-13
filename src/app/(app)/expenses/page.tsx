@@ -84,7 +84,7 @@ export default async function ExpensesPage() {
                   return (
                     <tr key={expense.id}>
                       <td>{expense.usedOn ?? '—'}</td>
-                      <td>
+                      <td className="person">
                         {expense.payerMemberId !== null
                           ? (memberName.get(expense.payerMemberId) ?? '—')
                           : `${expense.payerNameOther ?? '—'}（その他）`}

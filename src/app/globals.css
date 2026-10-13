@@ -375,6 +375,19 @@ th {
 
 tr.inactive { opacity: 0.55; }
 
+/* 人の名前は折り返さない（どの画面幅でも）。
+   日本語はどこでも折り返せるため、列が詰まると「本田海我」が 1 文字ずつ縦に並ぶ。
+   一覧表の先頭列（氏名・日付・立替者など、行の見出しになる列）と、
+   先頭以外にある名前の列（class="person"）は 1 行のまま保ち、
+   幅が足りないときは表ごと横に滑らせる（.table-scroll）。
+   td の min-width はブラウザが無視することがあるので、折り返しそのものを止める。 */
+.table-scroll table:not(.calendar) :is(th, td):first-child,
+:is(th, td).person,
+.person-name {
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
 td .badge { margin-right: 4px; }
 
 .row-actions {
@@ -1281,6 +1294,27 @@ table.calendar.schedule.with-transport .sched-label { height: auto; }
 .sched-open:hover { background: var(--accent-tint); }
 .sched-open.is-active { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sched-yen { font-size: 0.72rem; font-weight: 600; color: var(--text); }
+
+/* 実績の登録画面の交通費（金額と区間を横に。スマホでは縦に積む） */
+.transport-field h2 { margin-top: 0; font-size: 1rem; }
+.transport-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 12em) minmax(0, 1fr);
+  gap: 12px 16px;
+}
+.transport-field-row .field { margin: 0; }
+.transport-field .hint { margin-bottom: 0; }
+.transport-field-locked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin: 0 0 8px;
+}
+.transport-field-locked strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .transport-field-row { grid-template-columns: 1fr; }
+}
 
 /* 日付を押したときの欄 */
 .day-panel { margin: 0; }

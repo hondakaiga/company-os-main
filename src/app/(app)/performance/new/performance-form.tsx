@@ -144,6 +144,86 @@ export interface PerformanceFormProps {
   memberName: string
   /** 管理者が他の人の代理で入力しているか。 */
   onBehalf: boolean
+  /**
+   * 実績の下に出す交通費の欄（会社設定 performance_transport_input が on のときだけ渡す）。
+   * 入れた金額は、登録した時点でその日の交通費（経費）として申請される。
+   */
+  transport?: TransportFieldProps
+}
+
+export interface TransportFieldProps {
+  /** 初期値（その日の分、無ければ前回の金額）。空なら空欄 */
+  defaultAmount: string
+  /** 初期値（その日の分、無ければ前回の区間） */
+  defaultRoute: string
+  /** その日の交通費がすでに申請済み以降なら、書き換えさせずに見せる */
+  locked: { amount: number; route: string; statusLabel: string } | null
+}
+
+const YEN = new Intl.NumberFormat('ja-JP')
+
+/**
+ * 交通費の欄。実績の明細の下、登録ボタンの手前に置く（入力は 1 画面で終わらせる）。
+ * 一覧・集計・承認は別の画面（カレンダー・月次集計・承認待ち）で行う。
+ *
+ * 【金額と区間を横に並べる】
+ *   区間は金額とセットで必須。前回の金額・区間が初めから入るので、同じなら触らずに下へ進める。
+ *
+ * 【稼働なしの日は出さない】
+ *   休みの日に交通費は発生しない。欄を出すと誤って登録される。
+ */
+function TransportField({ transport }: { transport: TransportFieldProps }) {
+  if (transport.locked !== null) {
+    return (
+      <section className="panel transport-field is-locked">
+        <h2>交通費</h2>
+        <p className="transport-field-locked">
+          <strong>{YEN.format(transport.locked.amount)} 円</strong>
+          {transport.locked.route !== '' && <span>{transport.locked.route}</span>}
+          <span className="badge">{transport.locked.statusLabel}</span>
+        </p>
+        <p className="hint">
+          申請済みのため、ここでは変えられません。直すときは管理者に差し戻しを依頼してください。
+        </p>
+      </section>
+    )
+  }
+
+  return (
+    <section className="panel transport-field">
+      <h2>交通費</h2>
+      <div className="transport-field-row">
+        <div className="field">
+          <label htmlFor="transport_amount">金額（円・往復の合計）</label>
+          <input
+            id="transport_amount"
+            name="transport_amount"
+            type="text"
+            inputMode="numeric"
+            placeholder="例: 640"
+            defaultValue={transport.defaultAmount}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="transport_route">
+            区間<span className="required"> ※金額を入れたら必須</span>
+          </label>
+          <input
+            id="transport_route"
+            name="transport_route"
+            type="text"
+            placeholder="例: 新宿〜町田"
+            defaultValue={transport.defaultRoute}
+          />
+        </div>
+      </div>
+      <p className="hint">
+        {transport.defaultAmount === ''
+          ? '入れると、登録した時点でこの日の交通費として申請されます。かからなかった日は空欄のままにしてください。'
+          : '前回と同じ金額・区間を入れてあります。違うときだけ直してください。かからなかった日は金額を消してください。'}
+      </p>
+    </section>
+  )
 }
 
 /**
@@ -180,6 +260,7 @@ function PerformanceFormBody({
   memberId,
   memberName,
   onBehalf,
+  transport,
   onStartAnother,
 }: PerformanceFormProps & {
   /** 登録後に「別の日を登録する」を押したとき。 */
@@ -312,7 +393,6 @@ function PerformanceFormBody({
       <form action={formAction} className="stack">
         <input type="hidden" name="member_id" value={memberId} />
         {isEditing && <input type="hidden" name="day_id" value={existing.dayId} />}
-
 
         <section className="panel">
           <div className="field">
@@ -508,6 +588,9 @@ function PerformanceFormBody({
                 </p>
               </>
             )}
+
+            {/* 交通費は稼働ありの日だけ（休みの日に交通費は発生しない） */}
+            {transport !== undefined && <TransportField transport={transport} />}
           </>
         )}
 
