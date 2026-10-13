@@ -90,10 +90,6 @@ export function SendTestForm() {
     <form action={formAction} className="stack">
       <Message state={state} />
       <Submit label="自分にテスト送信する" secondary />
-      <p className="hint">
-        自分の LINE へ 1 通だけ送って、経路が通っているかを確かめます。
-        無料枠を 1 通ぶん使います。
-      </p>
     </form>
   )
 }

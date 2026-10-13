@@ -86,7 +86,9 @@ export default async function LinePage() {
           {addFriendUrl === '' ? (
             <p className="muted">
               公式アカウントの友だち追加 URL がまだ設定されていません。
-              {isAdmin ? '会社設定の「LINE 通知」で設定してください。' : '管理者に設定を依頼してください。'}
+              {isAdmin
+                ? '会社設定の「LINE 通知」で設定してください。'
+                : '管理者に設定を依頼してください。'}
             </p>
           ) : (
             <>
@@ -98,7 +100,12 @@ export default async function LinePage() {
                   dangerouslySetInnerHTML={{ __html: qr }}
                 />
               )}
-              <a className="button line-friend-button" href={addFriendUrl} target="_blank" rel="noreferrer">
+              <a
+                className="button line-friend-button"
+                href={addFriendUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
                 友だち追加する
               </a>
               <p className="hint">PC ではスマホで QR コードを読み取ってください。</p>
@@ -120,6 +127,12 @@ export default async function LinePage() {
                 {isAdmin && <SendTestForm />}
                 <UnlinkForm memberId={context.memberId} label="連携を解除する" />
               </div>
+              {isAdmin && (
+                <p className="hint">
+                  テスト送信は、自分の LINE へ 1 通だけ送って届くかを確かめます（無料枠を 1
+                  通使います）。
+                </p>
+              )}
             </>
           ) : (
             <>
@@ -158,28 +171,31 @@ export default async function LinePage() {
           )}
 
           <ul className="line-members">
-            {members.map((member) => {
-              const account = accounts.find((row) => row.memberId === member.id)
-              const status = account?.status ?? 'unlinked'
-              return (
-                <li key={member.id}>
-                  <div className="line-member-who">
-                    <strong>{nameOf.get(member.id)}</strong>
-                    {account?.displayName !== null && account?.displayName !== undefined && (
-                      <span className="muted">LINE: {account.displayName}</span>
+            {/* 停止中の人は出さない（ログインできず、通知も受け取らないため） */}
+            {members
+              .filter((member) => member.isActive)
+              .map((member) => {
+                const account = accounts.find((row) => row.memberId === member.id)
+                const status = account?.status ?? 'unlinked'
+                return (
+                  <li key={member.id}>
+                    <div className="line-member-who">
+                      <strong>{nameOf.get(member.id)}</strong>
+                      {account?.displayName !== null && account?.displayName !== undefined && (
+                        <span className="muted">LINE: {account.displayName}</span>
+                      )}
+                    </div>
+                    <span className={`badge line-status-${status}`}>
+                      {STATUS_LABELS[status] ?? '未連携'}
+                    </span>
+                    {status === 'linked' || status === 'blocked' ? (
+                      <UnlinkForm memberId={member.id} label="解除" />
+                    ) : (
+                      <span />
                     )}
-                  </div>
-                  <span className={`badge line-status-${status}`}>
-                    {STATUS_LABELS[status] ?? '未連携'}
-                  </span>
-                  {status === 'linked' || status === 'blocked' ? (
-                    <UnlinkForm memberId={member.id} label="解除" />
-                  ) : (
-                    <span />
-                  )}
-                </li>
-              )
-            })}
+                  </li>
+                )
+              })}
           </ul>
           <p className="hint">
             連携は本人が行います（本人の LINE でしかコードを送れないため）。未連携の人には、上の QR

@@ -35,6 +35,7 @@ Company OS の変更履歴。
   マイグレーション `028_performance_client_optional.sql`（`client_id` を空にできるようにし、`app.save_performance_day` が会社設定を見る）
 - **ホームページ `/about` とプライバシーポリシー `/privacy`**（ログイン前に開ける。ADR 0015）。
   Google のログイン設定を「外部・本番環境」にするのに必要。Gmail の社員が `403: org_internal` で止まっていたため
+- **メンバーを停止すると LINE の連携も自動で外す**。LINE 連携の画面の連携状況には停止中の人を出さない
 - **LINE 連携の画面を作り直した**。公式アカウントの友だち追加（QR コードとボタン）と、連携の手順・コードだけを出す。
   管理者には全員の連携状況と今月の通知数を 1 枠で出す。LINE ログインの導入手順は `/settings/line/setup`（オーナーのみ・メニューに出さない）へ移した。
   QR コードはサーバーで作る（`qrcode`）

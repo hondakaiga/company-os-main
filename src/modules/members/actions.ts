@@ -14,6 +14,7 @@ import { revalidatePath } from 'next/cache'
 import { recordAudit } from '@/modules/audit/record'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { isMemberRole } from '@/modules/auth/domain/roles'
+import { unlinkLineAccount } from '@/modules/line/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { requiredText, text } from '@/modules/shared/form-data'
 
@@ -162,6 +163,14 @@ export async function setMemberActive(
       memberId,
     )
     if (!validation.ok) return failure(validation.message)
+
+    // 停止する人の LINE 連携も外す（通知が届き続けたり、LINE でログインを試みたりしないように）。
+    // 連携していない人では何も起きない。外せなくても停止は続ける（LINE ログインは停止中の人を通さない）
+    try {
+      await unlinkLineAccount(memberId)
+    } catch (cause) {
+      console.error('[members] 停止時の LINE 連携の解除に失敗しました', cause)
+    }
   }
 
   await updateMember(context.organizationId, memberId, context.userId, { is_active: activate })
@@ -179,6 +188,6 @@ export async function setMemberActive(
   return success(
     activate
       ? `${target.invitedEmail} の利用を再開しました。`
-      : `${target.invitedEmail} の利用を停止しました。過去の経費や承認の記録は残ります。`,
+      : `${target.invitedEmail} の利用を停止しました。LINE の連携も外しました。過去の経費や承認の記録は残ります。`,
   )
 }
