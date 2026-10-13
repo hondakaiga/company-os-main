@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 
 import { SignOutButton } from '@/app/no-access/sign-out-button'
-import { Nav } from '@/components/nav'
+import { MainNav, SubNav } from '@/components/nav'
 import { resolveAuth } from '@/modules/auth/context'
 
 /**
@@ -24,33 +24,65 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const { context } = result
 
+  /*
+    会社設定による機能の出し分け。
+    context.settings は resolveAuth() が認証と同じクエリで取っているため、
+    ここで渡しても DB への問い合わせは増えない。
+  */
+  const navProps = {
+    role: context.role,
+    features: {
+      performance: context.settings.performance_enabled,
+      payslip: context.settings.payslip_enabled,
+      line: context.settings.line_enabled,
+    },
+  }
+  const userName = context.displayName ?? context.email
+
   return (
     <div className="shell">
-      {/* 1 行に収める（スマホで 2 行になると、画面ごとに上の帯の高さが変わって見える） */}
-      <header>
+      {/*
+        上の帯（A 案）: 会社名 ／ メニュー ／ 名前・ログアウト を 1 本にまとめる。
+        スマホではメニューを画面の下へ移し、名前・ログアウトは右の人のマークの中にしまう。
+      */}
+      <header className="app-bar">
         <div className="app-brand">
           <strong>{context.organizationName || 'Company OS'}</strong>
-          <span className="badge">{roleLabel(context.role)}</span>
+          <span className="badge app-role">{roleLabel(context.role)}</span>
         </div>
+
+        <MainNav {...navProps} />
+
         <div className="app-user">
-          <span className="app-user-name">{context.displayName ?? context.email}</span>
+          <span className="app-user-name">{userName}</span>
           <SignOutButton />
         </div>
+
+        <details className="app-user-menu">
+          <summary aria-label="アカウント">
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 12a4 4 0 1 0 0-8a4 4 0 1 0 0 8" />
+              <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+            </svg>
+          </summary>
+          <div className="app-user-menu-body">
+            <strong>{userName}</strong>
+            <span className="badge">{roleLabel(context.role)}</span>
+            <SignOutButton />
+          </div>
+        </details>
       </header>
 
-      {/*
-        会社設定による機能の出し分け。
-        context.settings は resolveAuth() が認証と同じクエリで取っているため、
-        ここで渡しても DB への問い合わせは増えない。
-      */}
-      <Nav
-        role={context.role}
-        features={{
-          performance: context.settings.performance_enabled,
-          payslip: context.settings.payslip_enabled,
-          line: context.settings.line_enabled,
-        }}
-      />
+      <SubNav {...navProps} />
 
       {children}
     </div>
