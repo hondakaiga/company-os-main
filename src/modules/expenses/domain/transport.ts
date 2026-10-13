@@ -42,7 +42,7 @@ export const RECEIPT_REQUIRED_OVER = 30_000
 
 export interface TransportIssue {
   usedOn: string
-  field: 'amount' | 'destination'
+  field: 'amount' | 'destination' | 'route'
   message: string
 }
 
@@ -123,11 +123,12 @@ export function checkTransportRows(rows: readonly TransportRow[]): TransportChec
       continue
     }
 
-    if (!hasDetail) {
+    // 区間は必須（金額の根拠。月末の集計で「どこからどこまで」を確かめるため。2026-10-13 利用者の指示）
+    if (row.route === null || row.route.trim() === '') {
       issues.push({
         usedOn: row.usedOn,
-        field: 'destination',
-        message: '行き先か区間のどちらかを入れてください（金額の根拠として残します）。',
+        field: 'route',
+        message: '区間を入れてください（例: 新宿〜町田）。金額の根拠として残します。',
       })
       continue
     }
@@ -254,7 +255,7 @@ export interface CalendarTransportPick {
  * - 申請できるのは今日までの日だけ（使っていない交通費を先に申請させない）
  * - 空欄・金額も区間も変わっていない日・申請済み以降の日は何もしない
  *   （空欄にしても消さない。消すときは交通費の画面で行う。誤って消える事故を防ぐため）
- * - 金額は 1 〜 100,000 円の整数
+ * - 金額は 1 〜 100,000 円の整数。区間は必須
  */
 export function pickCalendarTransport(
   cells: readonly CalendarTransportCell[],
@@ -280,6 +281,11 @@ export function pickCalendarTransport(
       errors.push(`${label}: 交通費は数字で入れてください。`)
       continue
     }
+    // 区間は金額とセットで必須（金額の根拠。月末の集計で確かめるため）
+    if (route === '') {
+      errors.push(`${label}: 区間を入れてください（例: 新宿〜町田）。`)
+      continue
+    }
     const amount = Number(raw)
     if (amount <= 0 || amount > MAX_TRANSPORT_AMOUNT) {
       errors.push(`${label}: 交通費は 1 〜 ${MAX_TRANSPORT_AMOUNT.toLocaleString('ja-JP')} 円で入れてください。`)
@@ -296,4 +302,44 @@ function normalizeAmount(value: string): string {
   return value
     .replace(/[０-９]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0))
     .replace(/[,，\s円]/g, '')
+}
+
+/** 月次集計の「交通費（社員別）」の 1 人ぶん。 */
+export interface TransportPerson<T extends { amount: number; usedOn: string; route: string | null }> {
+  payerMemberId: string | null
+  total: number
+  days: number
+  /** 区間が入っていない日の数（根拠が欠けている行。月末に確かめる） */
+  missingRoute: number
+  rows: T[]
+}
+
+/**
+ * 交通費を社員ごとにまとめる。並びは合計の多い順、各人の行は日付順。
+ * 1 日 1 行の前提なので、日数は行の数と同じ。
+ */
+export function groupTransportByPerson<
+  T extends { payerMemberId: string | null; amount: number; usedOn: string; route: string | null },
+>(rows: readonly T[]): Array<TransportPerson<T>> {
+  const byPerson = new Map<string | null, TransportPerson<T>>()
+  for (const row of rows) {
+    const current = byPerson.get(row.payerMemberId) ?? {
+      payerMemberId: row.payerMemberId,
+      total: 0,
+      days: 0,
+      missingRoute: 0,
+      rows: [],
+    }
+    current.total += row.amount
+    current.days += 1
+    if (row.route === null || row.route.trim() === '') current.missingRoute += 1
+    current.rows.push(row)
+    byPerson.set(row.payerMemberId, current)
+  }
+  return [...byPerson.values()]
+    .map((person) => ({
+      ...person,
+      rows: [...person.rows].sort((a, b) => a.usedOn.localeCompare(b.usedOn)),
+    }))
+    .sort((a, b) => b.total - a.total)
 }

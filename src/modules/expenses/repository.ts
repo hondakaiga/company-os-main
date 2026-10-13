@@ -465,6 +465,71 @@ export async function listTransportAmounts(
     .map((row) => ({ payerMemberId: row.payer_member_id, amount: row.amount, status: row.status }))
 }
 
+const transportDetailRowSchema = z.object({
+  payer_member_id: z.string().nullable(),
+  used_on: z.string().nullable(),
+  amount: z.number(),
+  status: z.enum(EXPENSE_STATUSES),
+  description: z.string(),
+  transport_route: z.string().nullable(),
+})
+
+/** 月次集計で社員ごとに並べる交通費の 1 行。 */
+export interface TransportDetail {
+  payerMemberId: string | null
+  usedOn: string
+  amount: number
+  status: ExpenseStatus
+  /** 内容（現場名）。 */
+  place: string
+  route: string | null
+}
+
+/**
+ * 期間内の交通費を 1 行ずつ（日付・現場・区間・金額・状態）。
+ *
+ * 月末の集計で「誰が・どの日に・どこへ・いくら」を確かめるため。
+ * 下書き・差戻し・却下は会社の費用にならないので含めない（月次集計と同じ条件）。
+ */
+export async function listTransportDetails(
+  organizationId: string,
+  range: { from: string; to: string },
+): Promise<TransportDetail[]> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('expenses')
+    .select('payer_member_id, used_on, amount, status, description, transport_route')
+    .eq('organization_id', organizationId)
+    .eq('is_transport', true)
+    .is('deleted_at', null)
+    .in('status', ['submitted', 'approved', 'awaiting_settlement', 'settled'])
+    .gte('used_on', range.from)
+    .lte('used_on', range.to)
+    .order('used_on', { ascending: true })
+    .limit(5000)
+
+  if (error) throw new Error(`交通費の取得に失敗しました: ${error.message}`)
+
+  return z
+    .array(transportDetailRowSchema)
+    .parse(data ?? [])
+    .flatMap((row) =>
+      row.used_on === null
+        ? []
+        : [
+            {
+              payerMemberId: row.payer_member_id,
+              usedOn: row.used_on,
+              amount: row.amount,
+              status: row.status,
+              place: row.description,
+              route: row.transport_route,
+            },
+          ],
+    )
+}
+
 // ---------------------------------------------------------------------------
 // 実績の登録画面で使う交通費（その日の分と、前回の分）
 // ---------------------------------------------------------------------------

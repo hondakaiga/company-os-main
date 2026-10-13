@@ -160,7 +160,9 @@ export function TransportForm({
               <th>日付</th>
               <th className="amount">金額（円）</th>
               <th>行き先</th>
-              <th>区間</th>
+              <th>
+                区間<span className="required"> ※必須</span>
+              </th>
               <th>往復</th>
               <th>状態</th>
             </tr>

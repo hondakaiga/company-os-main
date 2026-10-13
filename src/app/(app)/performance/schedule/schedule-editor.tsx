@@ -427,7 +427,9 @@ function DayPanel({
             )}
           </div>
           <div className="field">
-            <label htmlFor="day_transport_route">区間</label>
+            <label htmlFor="day_transport_route">
+              区間<span className="required"> ※必須</span>
+            </label>
             <input
               id="day_transport_route"
               value={value.route}

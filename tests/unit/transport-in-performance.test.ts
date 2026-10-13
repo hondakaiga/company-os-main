@@ -11,7 +11,7 @@ import { pickCalendarTransport } from '@/modules/expenses/domain/transport'
 
 describe('pickCalendarTransport（カレンダーで入れた交通費）', () => {
   const today = '2026-10-12'
-  const cell = (date: string, amount: string, initial = '', locked = false, route = '', initialRoute = '') => ({
+  const cell = (date: string, amount: string, initial = '', locked = false, route = '新宿〜渋谷', initialRoute = '新宿〜渋谷') => ({
     date,
     amount,
     initial,
@@ -33,9 +33,9 @@ describe('pickCalendarTransport（カレンダーで入れた交通費）', () =
     )
     expect(result.errors).toEqual([])
     expect(result.rows).toEqual([
-      { date: '2026-10-11', amount: 640, route: null },
-      { date: '2026-10-12', amount: 640, route: null },
-      { date: '2026-10-08', amount: 1200, route: null },
+      { date: '2026-10-11', amount: 640, route: '新宿〜渋谷' },
+      { date: '2026-10-12', amount: 640, route: '新宿〜渋谷' },
+      { date: '2026-10-08', amount: 1200, route: '新宿〜渋谷' },
     ])
   })
 
@@ -45,6 +45,12 @@ describe('pickCalendarTransport（カレンダーで入れた交通費）', () =
       today,
     )
     expect(result.rows).toEqual([{ date: '2026-10-11', amount: 640, route: '新宿〜渋谷' }])
+  })
+
+  it('区間が空なら誤りにする（金額とセットで必須）', () => {
+    const result = pickCalendarTransport([cell('2026-10-11', '640', '', false, ' ')], today)
+    expect(result.rows).toEqual([])
+    expect(result.errors[0]).toContain('区間')
   })
 
   it('まだ来ていない日は入れられない', () => {

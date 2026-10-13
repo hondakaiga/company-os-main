@@ -23,7 +23,7 @@ function row(overrides: Partial<TransportRow> = {}): TransportRow {
     amount: 840,
     siteId: null,
     destination: '町田店',
-    route: null,
+    route: '新宿〜町田',
     roundTrip: true,
     ...overrides,
   }
@@ -54,21 +54,18 @@ describe('交通費の検証', () => {
     expect(checked.clearing).toHaveLength(0)
   })
 
-  it('金額だけ入れて行き先も区間も無い日は誤りにする（根拠が残らない）', () => {
-    const checked = checkTransportRows([row({ destination: null, route: null, siteId: null })])
+  it('金額を入れた日は区間が必須（根拠が残らない）', () => {
+    const checked = checkTransportRows([row({ route: null })])
     expect(checked.issues).toHaveLength(1)
-    expect(checked.issues[0]?.field).toBe('destination')
+    expect(checked.issues[0]?.field).toBe('route')
   })
 
-  it('現場を選んでいれば、行き先も区間も空でよい', () => {
-    const checked = checkTransportRows([
-      row({ destination: null, route: null, siteId: 'site-1' }),
-    ])
-    expect(checked.issues).toHaveLength(0)
-    expect(checked.rows).toHaveLength(1)
+  it('現場を選んでいても、区間が無ければ誤りにする（区間は金額とセットで必須）', () => {
+    const checked = checkTransportRows([row({ destination: null, route: '  ', siteId: 'site-1' })])
+    expect(checked.issues[0]?.field).toBe('route')
   })
 
-  it('区間だけでもよい', () => {
+  it('区間があれば行き先は空でよい', () => {
     const checked = checkTransportRows([row({ destination: null, route: '新宿〜町田' })])
     expect(checked.issues).toHaveLength(0)
     expect(checked.rows).toHaveLength(1)
