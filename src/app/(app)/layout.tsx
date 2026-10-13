@@ -26,16 +26,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="shell">
+      {/* 1 行に収める（スマホで 2 行になると、画面ごとに上の帯の高さが変わって見える） */}
       <header>
-        <div>
-          <strong>{context.organizationName || 'Company OS'}</strong>{' '}
+        <div className="app-brand">
+          <strong>{context.organizationName || 'Company OS'}</strong>
           <span className="badge">{roleLabel(context.role)}</span>
         </div>
-        <div className="muted" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span>{context.displayName ?? context.email}</span>
-          <span style={{ width: 120 }}>
-            <SignOutButton />
-          </span>
+        <div className="app-user">
+          <span className="app-user-name">{context.displayName ?? context.email}</span>
+          <SignOutButton />
         </div>
       </header>
 
