@@ -184,26 +184,60 @@ a.button.secondary:hover { color: var(--text); }
   align-items: center;
   gap: 20px;
   min-height: 60px;
-  padding: 8px 10px 8px 20px;
+  padding: 8px 10px 8px 12px;
   background: var(--surface);
   border-radius: 16px;
 }
 
+/* 左端: ロゴの枠 ＋ サービス名（上の行）／会社名とロール（下の行） */
 .app-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   flex: none;
 }
 
-/* 会社名は見出しと同じ丸ゴシック */
-.app-brand strong {
+/* ロゴの枠。画像が無いあいだはサービス名の頭文字を入れておく */
+.app-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--accent);
+  color: var(--accent-text);
   font-family: var(--font-round);
   font-weight: 700;
   font-size: 1.05rem;
+}
+.app-mark img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.app-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+
+.app-product {
+  font-family: var(--font-round);
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
+
+.app-org { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+/* 会社名はサービス名の下に小さく */
+.app-org strong {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-org .badge { font-size: 0.68rem; padding: 0 7px; line-height: 1.5; }
 
 .app-user {
   display: flex;
@@ -1493,10 +1527,11 @@ table.calendar.schedule.with-transport .sched-label { height: auto; }
   .shell { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 
   /* 上の帯は会社名と人のマークだけ。名前・ログアウトはマークの中 */
-  .app-bar { min-height: 52px; padding: 6px 6px 6px 16px; gap: 8px; border-radius: 14px; }
+  .app-bar { min-height: 56px; padding: 8px 6px 8px 12px; gap: 8px; border-radius: 14px; }
   .app-brand .app-role, .app-user { display: none; }
+  .app-mark { width: 32px; height: 32px; }
   .app-brand { flex: 1 1 auto; min-width: 0; }
-  .app-brand strong { overflow: hidden; text-overflow: ellipsis; }
+
   .app-user-menu { display: block; position: relative; flex: none; }
   .app-user-menu > summary {
     display: grid;
