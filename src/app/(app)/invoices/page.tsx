@@ -1,5 +1,6 @@
 import Link from 'next/link'
 
+import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import {
@@ -10,31 +11,51 @@ import {
   type InvoiceStatus,
 } from '@/modules/invoices/domain/invoice'
 import { listInvoices } from '@/modules/invoices/repository'
+import {
+  monthRange,
+  nextYearMonth,
+  parseYearMonth,
+  todayInJst,
+  yearMonthOfDate,
+} from '@/modules/shared/domain/month'
 
 export const metadata = { title: '請求書 | Company OS' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
-const TABS: Array<{ key: string; label: string; statuses: InvoiceStatus[] | undefined }> = [
+/**
+ * byMonth: 済んだものを並べるタブは請求日の月ごとに出す（使うほど長くなるため）。
+ * 要対応・予約済みは対応が要るので、月に関わらず全部出す。
+ */
+const TABS: Array<{
+  key: string
+  label: string
+  statuses: InvoiceStatus[] | undefined
+  byMonth?: boolean
+}> = [
   { key: 'todo', label: '要対応', statuses: ['pending_approval', 'approved', 'sending'] },
   { key: 'scheduled', label: '予約済み', statuses: ['scheduled'] },
-  { key: 'sent', label: '送信済み', statuses: ['sent'] },
-  { key: 'all', label: 'すべて', statuses: undefined },
+  { key: 'sent', label: '送信済み', statuses: ['sent'], byMonth: true },
+  { key: 'all', label: 'すべて', statuses: undefined, byMonth: true },
 ]
 
 export default async function InvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; month?: string }>
 }) {
-  const { tab } = await searchParams
+  const { tab, month } = await searchParams
   const context = await requireMember()
 
   const active = TABS.find((item) => item.key === tab) ?? TABS[0]!
-  const invoices = await listInvoices(
-    context.organizationId,
-    active.statuses !== undefined ? { statuses: active.statuses } : {},
-  )
+  const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
+  const selected = parseYearMonth(month) ?? thisMonth
+  const range = monthRange(selected)
+
+  const invoices = await listInvoices(context.organizationId, {
+    ...(active.statuses !== undefined ? { statuses: active.statuses } : {}),
+    ...(active.byMonth === true ? { issueFrom: range.from, issueTo: range.to, limit: 2000 } : {}),
+  })
 
   const canCreate = can(context.role, 'invoice.create')
   const isApprover = can(context.role, 'invoice.send')
@@ -68,10 +89,24 @@ export default async function InvoicesPage({
         ))}
       </nav>
 
+      {active.byMonth === true && (
+        <MonthSwitch
+          selected={selected}
+          // 請求日を来月にして先に作ることがあるので、来月までは進める
+          latest={nextYearMonth(thisMonth)}
+          hrefFor={(yearMonth) => `/invoices?tab=${active.key}&month=${yearMonth}`}
+        />
+      )}
+
       <section className="panel">
         <h2>
           {active.label}（{invoices.length} 件）
         </h2>
+        {active.byMonth === true && (
+          <p className="muted">
+            請求日が {selected.year}年{selected.month}月 の請求書です。
+          </p>
+        )}
 
         {invoices.length === 0 ? (
           <p className="muted">該当する請求書はありません。</p>

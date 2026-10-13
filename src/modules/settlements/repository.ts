@@ -44,7 +44,13 @@ function toSettlement(row: z.infer<typeof settlementRowSchema>): Settlement {
 
 export async function listSettlements(
   organizationId: string,
-  filter: { memberId?: string; limit?: number } = {},
+  filter: {
+    memberId?: string
+    /** 精算した日時で絞る（from 以上・before 未満）。履歴を月ごとに出すため */
+    settledFrom?: string
+    settledBefore?: string
+    limit?: number
+  } = {},
 ): Promise<Settlement[]> {
   const supabase = await createClient()
 
@@ -56,6 +62,8 @@ export async function listSettlements(
     .limit(filter.limit ?? 100)
 
   if (filter.memberId !== undefined) query = query.eq('member_id', filter.memberId)
+  if (filter.settledFrom !== undefined) query = query.gte('settled_at', filter.settledFrom)
+  if (filter.settledBefore !== undefined) query = query.lt('settled_at', filter.settledBefore)
 
   const { data, error } = await query
 

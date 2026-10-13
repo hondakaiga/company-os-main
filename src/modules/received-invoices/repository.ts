@@ -116,7 +116,12 @@ function toReceived(row: z.infer<typeof rowSchema>): ReceivedInvoice {
  */
 export async function listReceivedInvoices(
   organizationId: string,
-  filter: { status?: ReceivedInvoiceStatus | 'open' | 'dismissed' } = {},
+  filter: {
+    status?: ReceivedInvoiceStatus | 'open' | 'dismissed'
+    /** 受け取った日時で絞る（from 以上・before 未満）。済んだ請求書を月ごとに出すため */
+    receivedFrom?: string
+    receivedBefore?: string
+  } = {},
 ): Promise<ReceivedInvoice[]> {
   const supabase = await createClient()
 
@@ -125,7 +130,10 @@ export async function listReceivedInvoices(
     .select(SELECT)
     .eq('organization_id', organizationId)
     .order('received_at', { ascending: false })
-    .limit(300)
+    .limit(1000)
+
+  if (filter.receivedFrom !== undefined) query = query.gte('received_at', filter.receivedFrom)
+  if (filter.receivedBefore !== undefined) query = query.lt('received_at', filter.receivedBefore)
 
   if (filter.status === 'dismissed') {
     query = query.not('dismissed_at', 'is', null)

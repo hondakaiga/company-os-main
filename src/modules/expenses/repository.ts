@@ -94,6 +94,11 @@ export interface ListExpensesFilter {
   /** 自分が立て替えた分だけに絞る。 */
   payerMemberId?: string
   status?: ExpenseStatus
+  /** 使用日で絞る（両端を含む 'YYYY-MM-DD'）。一覧を月ごとに出すため */
+  usedFrom?: string
+  usedTo?: string
+  /** 状態のいずれかに絞る（status と同時には使わない） */
+  statuses?: readonly ExpenseStatus[]
   limit?: number
 }
 
@@ -113,6 +118,9 @@ export async function listExpenses(
 
   if (filter.payerMemberId !== undefined) query = query.eq('payer_member_id', filter.payerMemberId)
   if (filter.status !== undefined) query = query.eq('status', filter.status)
+  if (filter.statuses !== undefined) query = query.in('status', [...filter.statuses])
+  if (filter.usedFrom !== undefined) query = query.gte('used_on', filter.usedFrom)
+  if (filter.usedTo !== undefined) query = query.lte('used_on', filter.usedTo)
 
   const { data, error } = await query
 

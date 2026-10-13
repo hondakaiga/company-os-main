@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
 import { canViewAll } from '@/modules/auth/domain/roles'
 import { EXPENSE_STATUS_LABELS } from '@/modules/expenses/domain/expense'
@@ -12,9 +13,9 @@ import { listMembers } from '@/modules/members/repository'
 import {
   formatYearMonth,
   monthRange,
-  nextYearMonth,
   parseYearMonth,
   previousYearMonth,
+  todayInJst,
   yearMonthOfDate,
   type YearMonth,
 } from '@/modules/shared/domain/month'
@@ -22,16 +23,6 @@ import {
 export const metadata = { title: '月次集計 | Company OS' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
-
-/**
- * 業務日付の「今日」。
- *
- * サーバーの時刻は UTC なので、そのまま使うと日本時間の 9:00 までは前日になる。
- * 月初にアクセスしたときに 1 か月ずれた集計を出さないため、JST に直す。
- */
-function todayInJst(): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
-}
 
 const WEEKDAY = ['日', '月', '火', '水', '木', '金', '土']
 
@@ -85,9 +76,6 @@ export default async function MonthlySummaryPage({
   // 既定は前月。締まった月を見るのが目的なので、今月を初期表示にしない。
   const selected = parseYearMonth(month) ?? previousYearMonth(thisMonth)
   const selectedKey = formatYearMonth(selected)
-  const previous = previousYearMonth(selected)
-  const next = nextYearMonth(selected)
-  const canGoNext = formatYearMonth(next) <= formatYearMonth(thisMonth)
 
   const [{ from, to, summary }, transportRows, members] = await Promise.all([
     loadMonthlySummary(context.organizationId, selected),
@@ -121,21 +109,11 @@ export default async function MonthlySummaryPage({
         </a>
       </div>
 
-      <nav className="month-switch" aria-label="対象月">
-        <Link href={`/expenses/monthly?month=${formatYearMonth(previous)}`} prefetch={false}>
-          ‹ {previous.month}月
-        </Link>
-        <strong>
-          {selected.year}年{selected.month}月
-        </strong>
-        {canGoNext ? (
-          <Link href={`/expenses/monthly?month=${formatYearMonth(next)}`} prefetch={false}>
-            {next.month}月 ›
-          </Link>
-        ) : (
-          <span aria-hidden="true" />
-        )}
-      </nav>
+      <MonthSwitch
+        selected={selected}
+        latest={thisMonth}
+        hrefFor={(yearMonth) => `/expenses/monthly?month=${yearMonth}`}
+      />
       <p className="muted month-note">
         使用日が {from.replaceAll('-', '/')} 〜 {to.replaceAll('-', '/')}{' '}
         の経費です。下書き・差戻し・却下は含みません。

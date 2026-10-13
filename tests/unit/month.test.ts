@@ -12,10 +12,12 @@ import {
   daysInMonth,
   formatYearMonth,
   monthRange,
+  monthTimestampRange,
   nextYearMonth,
   parseYearMonth,
   previousYearMonth,
   recentYearMonths,
+  todayInJst,
   yearMonthOfDate,
 } from '@/modules/shared/domain/month'
 
@@ -101,5 +103,25 @@ describe('recentYearMonths', () => {
       '2025-12',
       '2025-11',
     ])
+  })
+})
+
+describe('monthTimestampRange（timestamptz の列を月で絞る）', () => {
+  it('日本時間の月初から翌月初の手前まで', () => {
+    expect(monthTimestampRange({ year: 2026, month: 10 })).toEqual({
+      from: '2026-10-01T00:00:00+09:00',
+      before: '2026-11-01T00:00:00+09:00',
+    })
+  })
+
+  it('12 月は翌年 1 月の手前まで', () => {
+    expect(monthTimestampRange({ year: 2026, month: 12 }).before).toBe('2027-01-01T00:00:00+09:00')
+  })
+})
+
+describe('todayInJst', () => {
+  it('UTC の 15:00 以降は日本時間の翌日', () => {
+    expect(todayInJst(new Date('2026-10-31T15:30:00Z'))).toBe('2026-11-01')
+    expect(todayInJst(new Date('2026-10-31T14:59:00Z'))).toBe('2026-10-31')
   })
 })

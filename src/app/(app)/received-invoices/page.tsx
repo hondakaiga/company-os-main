@@ -1,5 +1,6 @@
 import Link from 'next/link'
 
+import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { formatDate } from '@/modules/invoices/domain/invoice'
@@ -11,6 +12,12 @@ import {
   type ReceivedInvoiceStatus,
 } from '@/modules/received-invoices/domain/received-invoice'
 import { listReceivedInvoices } from '@/modules/received-invoices/repository'
+import {
+  monthTimestampRange,
+  parseYearMonth,
+  todayInJst,
+  yearMonthOfDate,
+} from '@/modules/shared/domain/month'
 
 export const metadata = { title: '受領請求書 | Company OS' }
 
@@ -22,39 +29,43 @@ interface Tab {
   status: ReceivedInvoiceStatus | 'open' | 'dismissed' | undefined
   /** 管理者だけに見せるタブ。 */
   adminOnly?: boolean
+  /** 済んだものを並べるタブは受け取った月ごとに出す（使うほど長くなるため） */
+  byMonth?: boolean
 }
 
 const TABS: Tab[] = [
   { key: 'open', label: '未払い（要対応）', status: 'open' },
   { key: 'unconfirmed', label: '未確認', status: 'unconfirmed' },
-  { key: 'paid', label: '支払済', status: 'paid' },
-  { key: 'all', label: 'すべて', status: undefined },
+  { key: 'paid', label: '支払済', status: 'paid', byMonth: true },
+  { key: 'all', label: 'すべて', status: undefined, byMonth: true },
   // 請求書ではなかったメール。
   // 普段の一覧（上の 4 つ）には一切出さない。間違えて外したときに戻せるよう、
   // 管理者の画面にだけ残す。
-  { key: 'dismissed', label: '対象外', status: 'dismissed', adminOnly: true },
+  { key: 'dismissed', label: '対象外', status: 'dismissed', adminOnly: true, byMonth: true },
 ]
-
-function todayInJst(): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
-}
 
 export default async function ReceivedInvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; month?: string }>
 }) {
-  const { tab } = await searchParams
+  const { tab, month } = await searchParams
   const context = await requireMember()
 
   const canManage = can(context.role, 'received_invoice.manage')
   const visibleTabs = TABS.filter((item) => item.adminOnly !== true || canManage)
 
   const active = visibleTabs.find((item) => item.key === tab) ?? visibleTabs[0]!
-  const rows = await listReceivedInvoices(
-    context.organizationId,
-    active.status !== undefined ? { status: active.status } : {},
-  )
+  const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
+  const selected = parseYearMonth(month) ?? thisMonth
+  const bounds = monthTimestampRange(selected)
+
+  const rows = await listReceivedInvoices(context.organizationId, {
+    ...(active.status !== undefined ? { status: active.status } : {}),
+    ...(active.byMonth === true
+      ? { receivedFrom: bounds.from, receivedBefore: bounds.before }
+      : {}),
+  })
 
   const today = todayInJst()
   const overdue = rows.filter((row) => dueState(row.status, row.dueDate, today) === 'overdue').length
@@ -114,10 +125,23 @@ export default async function ReceivedInvoicesPage({
         ))}
       </nav>
 
+      {active.byMonth === true && (
+        <MonthSwitch
+          selected={selected}
+          latest={thisMonth}
+          hrefFor={(yearMonth) => `/received-invoices?tab=${active.key}&month=${yearMonth}`}
+        />
+      )}
+
       <section className="panel">
         <h2>
           {active.label}（{rows.length} 件）
         </h2>
+        {active.byMonth === true && (
+          <p className="muted">
+            {selected.year}年{selected.month}月 に受け取った請求書です。
+          </p>
+        )}
 
         {rows.length === 0 ? (
           <p className="muted">該当する請求書はありません。</p>

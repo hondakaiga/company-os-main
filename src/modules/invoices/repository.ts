@@ -248,7 +248,13 @@ export function toItem(row: z.infer<typeof itemRowSchema>): InvoiceItem {
 
 export async function listInvoices(
   organizationId: string,
-  filter: { statuses?: InvoiceStatus[]; limit?: number } = {},
+  filter: {
+    statuses?: InvoiceStatus[]
+    /** 請求日で絞る（両端を含む 'YYYY-MM-DD'）。済んだ請求書を月ごとに出すため */
+    issueFrom?: string
+    issueTo?: string
+    limit?: number
+  } = {},
 ): Promise<Invoice[]> {
   const supabase = await createClient()
 
@@ -263,6 +269,8 @@ export async function listInvoices(
   if (filter.statuses !== undefined && filter.statuses.length > 0) {
     query = query.in('status', filter.statuses)
   }
+  if (filter.issueFrom !== undefined) query = query.gte('issue_date', filter.issueFrom)
+  if (filter.issueTo !== undefined) query = query.lte('issue_date', filter.issueTo)
 
   const { data, error } = await query
   if (error) throw new Error(`請求書の取得に失敗しました: ${error.message}`)

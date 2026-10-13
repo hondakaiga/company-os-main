@@ -110,3 +110,24 @@ export function recentYearMonths(latest: YearMonth, count: number): YearMonth[] 
 
   return result
 }
+
+/**
+ * 月の始まりと終わりを、日本時間の日時の境目で返す（timestamptz の列を月で絞るため）。
+ *
+ * 【なぜ日付ではなく日時か】
+ *   精算日時・受信日時のような timestamptz の列を '2026-10-31' までで絞ると、
+ *   31 日の 0:00 以降が落ちる。翌月 1 日 0:00（日本時間）より前、で絞る。
+ *
+ * @returns from 以上・before 未満
+ */
+export function monthTimestampRange(value: YearMonth): { from: string; before: string } {
+  const next = nextYearMonth(value)
+  const start = (ym: YearMonth): string =>
+    `${ym.year}-${String(ym.month).padStart(2, '0')}-01T00:00:00+09:00`
+  return { from: start(value), before: start(next) }
+}
+
+/** JST の今日（'YYYY-MM-DD'）。サーバーの時刻は UTC なので、日本時間の 9:00 まで前日にならないよう直す。 */
+export function todayInJst(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(now)
+}

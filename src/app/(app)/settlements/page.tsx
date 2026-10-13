@@ -1,23 +1,49 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import { listSettlements, listUnsettledByMember } from '@/modules/settlements/repository'
+import {
+  monthTimestampRange,
+  parseYearMonth,
+  todayInJst,
+  yearMonthOfDate,
+} from '@/modules/shared/domain/month'
 
 export const metadata = { title: '精算 | Company OS' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
-export default async function SettlementsPage() {
+/**
+ * 精算。上に未精算（対応が要るもの。月に関わらず全部）、下に精算の履歴（月ごと）。
+ *
+ * 履歴は新しい順に 30 件で区切っていたため、古い分が黙って見えなくなっていた
+ * （2026-10-13 利用者の指示「不要な表示は日付に関わらず出さない」）。精算した月ごとに全件を出す。
+ */
+export default async function SettlementsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string }>
+}) {
+  const { month } = await searchParams
   const context = await requireMember()
   if (!can(context.role, 'settlement.execute')) redirect('/settings/no-permission')
+
+  const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
+  const selected = parseYearMonth(month) ?? thisMonth
+  const bounds = monthTimestampRange(selected)
 
   const [unsettled, members, history] = await Promise.all([
     listUnsettledByMember(context.organizationId),
     listMembers(context.organizationId),
-    listSettlements(context.organizationId, { limit: 30 }),
+    listSettlements(context.organizationId, {
+      settledFrom: bounds.from,
+      settledBefore: bounds.before,
+      limit: 2000,
+    }),
   ])
 
   const memberName = new Map(
@@ -58,7 +84,7 @@ export default async function SettlementsPage() {
               <tbody>
                 {unsettled.map((row) => (
                   <tr key={row.memberId}>
-                    <td>{memberName.get(row.memberId) ?? '—'}</td>
+                    <td className="person">{memberName.get(row.memberId) ?? '—'}</td>
                     <td className="amount">
                       <strong>{YEN.format(row.unsettledAmount)}</strong>
                     </td>
@@ -75,11 +101,19 @@ export default async function SettlementsPage() {
         )}
       </section>
 
+      <MonthSwitch
+        selected={selected}
+        latest={thisMonth}
+        hrefFor={(yearMonth) => `/settlements?month=${yearMonth}`}
+      />
+
       <section className="panel">
-        <h2>精算履歴</h2>
+        <h2>
+          精算履歴（{selected.year}年{selected.month}月・{history.length} 件）
+        </h2>
 
         {history.length === 0 ? (
-          <p className="muted">まだ精算がありません。</p>
+          <p className="muted">この月の精算はありません。</p>
         ) : (
           <div className="table-scroll">
             <table>

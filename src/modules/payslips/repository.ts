@@ -140,7 +140,14 @@ function toPayslip(row: z.infer<typeof payslipRowSchema>): Payslip {
  */
 export async function listPayslips(
   organizationId: string,
-  filter: { memberId?: string; year?: number; limit?: number } = {},
+  filter: {
+    memberId?: string
+    year?: number
+    /** 対象月で絞る（year と一緒に使う） */
+    month?: number
+    statuses?: readonly PayslipStatus[]
+    limit?: number
+  } = {},
 ): Promise<Payslip[]> {
   const supabase = await createClient()
 
@@ -155,6 +162,8 @@ export async function listPayslips(
 
   if (filter.memberId !== undefined) query = query.eq('member_id', filter.memberId)
   if (filter.year !== undefined) query = query.eq('year', filter.year)
+  if (filter.month !== undefined) query = query.eq('month', filter.month)
+  if (filter.statuses !== undefined) query = query.in('status', [...filter.statuses])
 
   const { data, error } = await query
   if (error) throw new Error(`明細の取得に失敗しました: ${error.message}`)
