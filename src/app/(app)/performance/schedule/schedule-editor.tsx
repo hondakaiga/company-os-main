@@ -310,6 +310,7 @@ export function ScheduleEditor({
           defaultAmount={transport.defaultAmount}
           onChange={(patch) => edit(active, patch)}
           onClose={() => setActive(null)}
+          registerHref={`/performance/new?date=${active}&member=${memberId}`}
         />
       )}
 
@@ -347,7 +348,10 @@ function DayPanel({
   defaultAmount,
   onChange,
   onClose,
+  registerHref,
 }: {
+  /** その日の実績の登録画面 */
+  registerHref: string
   date: string
   planned: boolean
   onTogglePlan: () => void
@@ -384,7 +388,17 @@ function DayPanel({
         <input type="checkbox" checked={planned} onChange={onTogglePlan} /> この日は出勤（予定）
       </label>
 
-      {saved?.locked === true ? (
+      {saved === undefined && actual?.state !== 'worked' ? (
+        <p className="notice">
+          交通費は、その日の実績（稼働あり）を登録すると入れられます。
+          {actual?.state !== 'not_worked' && (
+            <>
+              {' '}
+              <a href={actual?.href ?? registerHref}>この日の実績を登録する</a>
+            </>
+          )}
+        </p>
+      ) : saved?.locked === true ? (
         <p className="muted">
           交通費は <strong>{YEN.format(Number(saved.amount))} 円</strong>（{saved.statusLabel}）
           {saved.route !== '' && `・${saved.route}`}
