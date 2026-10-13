@@ -798,14 +798,17 @@ async function submitCalendarTransport(
   rows: ReadonlyArray<{ date: string; amount: number; route: string | null }>,
 ): Promise<string> {
   try {
+    // 交通費の「内容」は現場名にする（利用者の指示 2026-10-13。区間は記録として残すが内容には使わない）。
+    // その日に実績があればその日の現場、無ければ直近に入った現場。一度も無ければ「交通費」
     const dates = rows.map((row) => row.date).sort()
     const days = await listDays(context.organizationId, {
       memberId,
-      from: dates[0],
       to: dates[dates.length - 1],
+      limit: 60,
     })
     const siteOf = (date: string): string | null =>
-      days.find((day) => day.workDate === date)?.entries[0]?.siteId ?? null
+      days.find((day) => day.workDate <= date && day.entries[0] !== undefined)?.entries[0]
+        ?.siteId ?? null
 
     const result = await saveTransportExpenses({
       memberId,
@@ -813,7 +816,8 @@ async function submitCalendarTransport(
         used_on: row.date,
         amount: row.amount,
         site_id: siteOf(row.date),
-        destination: null,
+        // 現場が分からない日は、区間が内容に入らないよう「交通費」を行き先にする
+        destination: siteOf(row.date) === null ? '交通費' : null,
         route: row.route,
         round_trip: false,
       })),

@@ -503,7 +503,8 @@ export async function saveTransportAction(
       used_on: row.usedOn,
       amount: row.amount,
       site_id: row.siteId,
-      destination: row.destination,
+      // 「内容」には区間を使わない（現場名か行き先。どちらも無ければ「交通費」）。2026-10-13 利用者の指示
+      destination: row.siteId === null && (row.destination ?? '') === '' ? '交通費' : row.destination,
       route: row.route,
       round_trip: row.roundTrip,
     })),
