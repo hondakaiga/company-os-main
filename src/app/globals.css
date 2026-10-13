@@ -622,7 +622,7 @@ td .badge { margin-right: 4px; }
 .month-switch strong { font-size: 1.15rem; }
 .month-note { text-align: center; margin: 0 0 8px; font-size: 0.82rem; }
 
-.summary-strip {
+.panel.summary-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 0;
@@ -700,7 +700,8 @@ td .badge { margin-right: 4px; }
   font-size: 0.9rem;
 }
 .transport-date { font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
-.transport-place { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; overflow-wrap: anywhere; }
+.transport-place { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.transport-route { font-size: 0.82rem; }
 .transport-route { color: var(--text-muted); }
 .transport-route.is-missing { color: var(--warning); font-weight: 600; }
 .transport-status { font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; }
@@ -724,7 +725,7 @@ td .badge { margin-right: 4px; }
 .breakdown-amount { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 @media (max-width: 640px) {
-  .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel.summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
   .summary-strip > div { padding: 14px 16px; }
   .summary-strip > div:nth-child(3) { border-left: 0; }
   .summary-strip > div:nth-child(n + 3) { border-top: 1px solid var(--border); }
