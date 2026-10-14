@@ -14,7 +14,6 @@ import {
   formatYearMonth,
   monthRange,
   parseYearMonth,
-  previousYearMonth,
   todayInJst,
   yearMonthOfDate,
   type YearMonth,
@@ -73,8 +72,8 @@ export default async function MonthlySummaryPage({
   const today = todayInJst()
   const thisMonth: YearMonth = yearMonthOfDate(today) ?? { year: 2000, month: 1 }
 
-  // 既定は前月。締まった月を見るのが目的なので、今月を初期表示にしない。
-  const selected = parseYearMonth(month) ?? previousYearMonth(thisMonth)
+  // 既定は今月（2026-10-14 利用者の指示）。締まった前月は「‹」で 1 回戻れば見られる。
+  const selected = parseYearMonth(month) ?? thisMonth
   const selectedKey = formatYearMonth(selected)
 
   const [{ from, to, summary }, transportRows, members] = await Promise.all([
