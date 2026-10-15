@@ -6024,6 +6024,2912 @@ create index if not exists performance_days_org_date_idx
 comment on index public.performance_days_org_date_idx is
   '期間で絞る集計（前月比・カレンダー・提出状況）のための索引。';
 
+-- ═══════════════════════════════════════════════════════════════════════
+-- 022_invoice_payments.sql
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- =============================================================================
+-- 022. 発行請求書の入金を記録し、未入金を見えるようにする
+--
+-- 【今まで何が無かったか】
+--   請求書は「送信済み」になったら、そこで終わりだった。
+--   入金があったかどうかを置く場所がどこにも無く、
+--   「いくら請求して、いくら回収できていないか」が分からない。
+--   通帳と請求書の突き合わせは人の記憶と目視に頼ることになる。
+--
+-- 【なぜ invoices に paid_at を足さないか】
+--   ① 送信済みの請求書は app.guard_invoice_update() が守っており、
+--      status を含む主要な列を一切変更できない。
+--      入金を status の遷移で表すと、この守りを緩めることになる。
+--   ② 入金は 1 回とは限らない。手数料を引かれた分だけ後から振り込まれる、
+--      月末にまとめて複数件ぶん入る、といったことが実際に起きる。
+--      1 行に 1 つの日付しか置けないと、そこで破綻する。
+--   ③ 入金の記録はお金の出入りの記録そのものなので、
+--      settlements や audit_logs と同じく「足すだけ」にしておきたい。
+--
+--   そこで、請求書とは別の表に 1 件ずつ足していく形にする。
+--
+-- 【間違えたときは消さずに「取り消し」にする】
+--   入力ミスは必ず起きる。しかし行を物理的に消すと、
+--   「いつ誰がいくらと記録し、いつ取り消したか」が追えなくなる。
+--   取り消しは voided_at を立てるだけにして、行は残す。
+--   集計は取り消し済みを除く。金額や日付そのものは後から変えられない。
+--
+-- 【割り算も端数処理もしない】
+--   入金額は円の整数。請求額との差額（未入金額）は引き算だけで出る。
+-- =============================================================================
+
+-- =============================================================================
+-- 【何度流しても同じ結果になるように書く】
+--   Supabase の SQL エディタは複数の文をまとめて 1 つの取引にしない。
+--   途中で止まると「前半だけ入った」状態が残り、同じものをもう一度流すと
+--   「すでにある」で止まって先へ進めなくなる。
+--   そこで、作る前に有無を確かめる書き方にそろえてある。
+-- =============================================================================
+
+-- 入金が別の会社の請求書に付かないようにするための複合外部キーの受け皿。
+-- （id だけの外部キーだと、組織をまたいだ行を作られても DB が気づけない）
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'invoices_org_id_key'
+       and conrelid = 'public.invoices'::regclass
+  ) then
+    alter table public.invoices
+      add constraint invoices_org_id_key unique (organization_id, id);
+  end if;
+end;
+$$;
+
+
+create table if not exists public.invoice_payments (
+  organization_id uuid not null references public.organizations (id) on delete restrict,
+  id              uuid primary key default gen_random_uuid(),
+
+  invoice_id      uuid not null references public.invoices (id) on delete restrict,
+
+  -- 通帳に入った日。請求日や記録した日ではない
+  paid_on         date not null,
+  -- 円の整数。1 円以上。過入金・返金はこの表では扱わない
+  amount          bigint not null,
+  -- 「振込」「現金」など。会社ごとに呼び方が違うので自由入力にする
+  method          text,
+  -- 「振込手数料 440 円が引かれている」など、差額の理由を残す場所
+  note            text,
+
+  -- 取り消し（行は消さない）
+  voided_at       timestamptz,
+  voided_by       uuid references public.organization_members (id),
+  void_reason     text,
+
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  created_by      uuid references public.users (id),
+  updated_by      uuid references public.users (id),
+
+  constraint invoice_payments_amount_positive check (amount > 0),
+  constraint invoice_payments_void_has_reason check (
+    voided_at is null or void_reason is not null
+  ),
+  -- 組織をまたいだ請求書には入金を付けられない
+  constraint invoice_payments_same_organization
+    foreign key (organization_id, invoice_id)
+    references public.invoices (organization_id, id)
+);
+
+comment on table public.invoice_payments is
+  '発行請求書への入金。1 件の請求書に複数回入る（分割入金・手数料差引）ため 1 行 1 入金で足していく。訂正は行を消さず voided_at を立てる。';
+
+comment on column public.invoice_payments.paid_on is
+  '通帳に入った日。請求日でも記録した日でもない。未入金の判定はこの日付ではなく請求書の支払期日で行う。';
+
+comment on column public.invoice_payments.voided_at is
+  '取り消した日時。立っている行は集計から外すが、行は残して誰がいつ記録し取り消したかを追えるようにする。';
+
+-- 未入金の画面は「請求書ごとの入金合計」を引く
+create index if not exists invoice_payments_invoice_idx
+  on public.invoice_payments (invoice_id)
+  where voided_at is null;
+
+-- 「今月いくら入ったか」を期間で引く
+create index if not exists invoice_payments_org_paid_on_idx
+  on public.invoice_payments (organization_id, paid_on)
+  where voided_at is null;
+
+drop trigger if exists invoice_payments_set_updated_at on public.invoice_payments;
+create trigger invoice_payments_set_updated_at
+  before update on public.invoice_payments
+  for each row execute function app.set_updated_at();
+
+
+-- =============================================================================
+-- 記録した内容は後から書き換えられない
+--
+--   変えてよいのは「取り消す」ことだけ。金額・日付・請求書を後から直せると、
+--   通帳と突き合わせた記録という性質が失われる。
+--   直したいときは取り消して、正しい内容でもう 1 件記録する。
+-- =============================================================================
+
+create or replace function app.guard_invoice_payment_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.invoice_id      is distinct from old.invoice_id
+  or new.organization_id is distinct from old.organization_id
+  or new.paid_on         is distinct from old.paid_on
+  or new.amount          is distinct from old.amount
+  or new.method          is distinct from old.method
+  or new.note            is distinct from old.note
+  or new.created_at      is distinct from old.created_at
+  or new.created_by      is distinct from old.created_by then
+    raise exception 'invoice payment % cannot be edited; void it and record a new one instead', old.id
+      using errcode = 'restrict_violation';
+  end if;
+
+  -- 取り消しは一方通行。戻せると「取り消した記録」が意味を持たなくなる
+  if old.voided_at is not null and new.voided_at is null then
+    raise exception 'invoice payment % has been voided and cannot be restored', old.id
+      using errcode = 'restrict_violation';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists invoice_payments_guard_update on public.invoice_payments;
+create trigger invoice_payments_guard_update
+  before update on public.invoice_payments
+  for each row execute function app.guard_invoice_payment_update();
+
+
+-- -----------------------------------------------------------------------------
+-- RLS
+-- -----------------------------------------------------------------------------
+
+alter table public.invoice_payments enable row level security;
+alter table public.invoice_payments force row level security;
+
+revoke all on public.invoice_payments from anon, authenticated;
+-- 【重要】DELETE は誰にも与えない
+grant select, insert, update on public.invoice_payments to authenticated;
+
+-- 閲覧は全メンバー。請求書そのものが全メンバーに見えるため、そろえる
+drop policy if exists invoice_payments_select on public.invoice_payments;
+create policy invoice_payments_select on public.invoice_payments
+  for select to authenticated
+  using ((select app.is_member(organization_id)));
+
+-- 記録と取り消しは admin 以上（受領請求書の「支払済み」と同じ水準）
+drop policy if exists invoice_payments_insert on public.invoice_payments;
+create policy invoice_payments_insert on public.invoice_payments
+  for insert to authenticated
+  with check ((select app.has_role(organization_id, 'admin')));
+
+drop policy if exists invoice_payments_update on public.invoice_payments;
+create policy invoice_payments_update on public.invoice_payments
+  for update to authenticated
+  using ((select app.has_role(organization_id, 'admin')))
+  with check ((select app.is_member(organization_id)));
+
+
+-- =============================================================================
+-- 請求書ごとの未入金額
+--
+-- 【送信済みだけを対象にする】
+--   下書き・承認待ち・予約済みはまだ相手に届いていない。
+--   届いていないものを「未入金」と呼ぶと、回収すべき金額が水増しされる。
+--   破棄した請求書も status が 'discarded' になるのでここには出ない。
+--
+-- 【期日が近いかどうかは返さない】
+--   「何日前から注意する」は見せ方の決めごとで、会社や担当者で変わる。
+--   DB には事実（支払期日・入金額）だけを置き、画面側で判断する。
+--   そうしないと、同じ閾値が SQL と画面の 2 か所に書かれて必ずずれる。
+-- =============================================================================
+
+-- 列を足したときに create or replace では置き換えられないため、
+-- 依存している合計のビューから順に落として作り直す
+drop view if exists public.v_invoice_receivable_dashboard;
+drop view if exists public.v_invoice_receivables;
+
+create view public.v_invoice_receivables
+with (security_invoker = true) as
+select
+  i.organization_id,
+  i.id                                               as invoice_id,
+  i.invoice_number,
+  i.partner_id,
+  -- 請求した時点の宛名。取引先マスタを直しても過去の請求書は変わらない
+  coalesce(i.bill_to_snapshot ->> 'name', '')        as partner_name,
+  i.subject,
+  i.issue_date,
+  i.due_date,
+  i.sent_at,
+  i.total,
+  coalesce(p.paid_total, 0)::bigint                  as paid_total,
+  (i.total - coalesce(p.paid_total, 0))::bigint      as outstanding,
+  p.last_paid_on,
+  coalesce(p.payment_count, 0)::bigint               as payment_count
+from public.invoices i
+left join lateral (
+  select
+    sum(ip.amount)::bigint as paid_total,
+    max(ip.paid_on)        as last_paid_on,
+    count(*)               as payment_count
+  from public.invoice_payments ip
+  where ip.invoice_id = i.id
+    and ip.voided_at is null
+) p on true
+where i.status = 'sent';
+
+comment on view public.v_invoice_receivables is
+  '送信済み請求書ごとの請求額・入金済み額・未入金額。取り消した入金は含めない。期日が近いかどうかの判定は画面側で行う。';
+
+grant select on public.v_invoice_receivables to authenticated;
+
+
+-- =============================================================================
+-- 会社全体の未入金（1 行）
+--
+-- 【なぜ合計をビューにするか】
+--   ホーム画面のように「数字だけ欲しい」場所で、未入金の請求書を全件
+--   読み出して足すと、年を越えたあたりから重くなる。足し算は DB に任せる。
+--
+-- 【期日超過だけは DB で判定する】
+--   「期日を過ぎている」は閾値ではなく事実（支払期日 < 今日）なので、
+--   見せ方の決めごとではない。JST の今日で比べる。
+-- =============================================================================
+
+create view public.v_invoice_receivable_dashboard
+with (security_invoker = true) as
+select
+  r.organization_id,
+  coalesce(sum(r.outstanding) filter (where r.outstanding > 0), 0)::bigint   as outstanding_total,
+  count(*) filter (where r.outstanding > 0)                                  as outstanding_count,
+  coalesce(sum(r.outstanding) filter (
+    where r.outstanding > 0 and r.due_date < app.today_jst()
+  ), 0)::bigint                                                              as overdue_total,
+  count(*) filter (where r.outstanding > 0 and r.due_date < app.today_jst()) as overdue_count,
+  coalesce(sum(r.total), 0)::bigint                                          as billed_total,
+  coalesce(sum(r.paid_total), 0)::bigint                                     as paid_total,
+  min(r.due_date) filter (where r.outstanding > 0)                           as oldest_due_date
+from public.v_invoice_receivables r
+group by r.organization_id;
+
+comment on view public.v_invoice_receivable_dashboard is
+  '会社全体の未入金の合計（送信済み請求書のみ）。期日超過は JST の今日で判定する。';
+
+grant select on public.v_invoice_receivable_dashboard to authenticated;
+
+
+-- =============================================================================
+-- 入金を記録する（admin 以上）
+--
+-- 【請求額を超える入金は受け付けない】
+--   桁を 1 つ多く打つ、同じ入金を 2 回記録する、といった取り違えは必ず起きる。
+--   止めずに受け入れると未入金額がマイナスになり、合計が狂う。
+--   残額を添えて断り、画面で「残りいくらか」が分かるようにする。
+--
+-- 【未来の日付は受け付けない】
+--   通帳に入った日を記録するものなので、まだ来ていない日は入りえない。
+--   入金予定を置きたくなったら、それは別の仕組みにする。
+-- =============================================================================
+
+create or replace function app.record_invoice_payment(
+  target_invoice uuid,
+  target_paid_on date,
+  target_amount  bigint,
+  target_method  text default null,
+  target_note    text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  inv         public.invoices%rowtype;
+  actor_id    uuid;
+  actor_role  app.member_role;
+  paid_total  bigint;
+  remaining   bigint;
+  payment_id  uuid;
+begin
+  select * into inv from public.invoices where id = target_invoice;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'invoice_not_found');
+  end if;
+
+  select member_id, member_role into actor_id, actor_role
+    from app.current_member(inv.organization_id);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if app.role_rank(actor_role) < app.role_rank('admin') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+
+  if inv.status <> 'sent' then
+    return jsonb_build_object('ok', false, 'reason', 'invoice_not_sent',
+                              'current_status', inv.status::text);
+  end if;
+
+  if target_paid_on is null then
+    return jsonb_build_object('ok', false, 'reason', 'paid_on_required');
+  end if;
+  if target_paid_on > app.today_jst() then
+    return jsonb_build_object('ok', false, 'reason', 'paid_on_in_future');
+  end if;
+
+  if target_amount is null or target_amount <= 0 then
+    return jsonb_build_object('ok', false, 'reason', 'amount_must_be_positive');
+  end if;
+
+  select coalesce(sum(amount), 0)::bigint into paid_total
+    from public.invoice_payments
+   where invoice_id = inv.id and voided_at is null;
+
+  remaining := inv.total - paid_total;
+  if target_amount > remaining then
+    return jsonb_build_object('ok', false, 'reason', 'amount_exceeds_outstanding',
+                              'remaining', remaining);
+  end if;
+
+  insert into public.invoice_payments
+    (organization_id, invoice_id, paid_on, amount, method, note, created_by, updated_by)
+  values
+    (inv.organization_id, inv.id, target_paid_on, target_amount,
+     nullif(btrim(coalesce(target_method, '')), ''),
+     nullif(btrim(coalesce(target_note, '')), ''),
+     auth.uid(), auth.uid())
+  returning id into payment_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'payment_id', payment_id,
+    'remaining', remaining - target_amount
+  );
+end;
+$$;
+
+comment on function app.record_invoice_payment is
+  '送信済み請求書への入金を 1 件記録する（admin 以上）。残額を超える入金と未来日付は受け付けない。';
+
+
+-- =============================================================================
+-- 入金を取り消す（admin 以上）
+--
+--   行は消さない。理由を必ず書かせる。
+-- =============================================================================
+
+create or replace function app.void_invoice_payment(
+  target_payment uuid,
+  target_reason  text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  pay        public.invoice_payments%rowtype;
+  actor_id   uuid;
+  actor_role app.member_role;
+  reason     text;
+begin
+  select * into pay from public.invoice_payments where id = target_payment;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'payment_not_found');
+  end if;
+
+  select member_id, member_role into actor_id, actor_role
+    from app.current_member(pay.organization_id);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if app.role_rank(actor_role) < app.role_rank('admin') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+
+  if pay.voided_at is not null then
+    return jsonb_build_object('ok', false, 'reason', 'payment_already_voided');
+  end if;
+
+  reason := nullif(btrim(coalesce(target_reason, '')), '');
+  if reason is null then
+    return jsonb_build_object('ok', false, 'reason', 'void_reason_required');
+  end if;
+
+  update public.invoice_payments
+     set voided_at   = now(),
+         voided_by   = actor_id,
+         void_reason = reason,
+         updated_by  = auth.uid()
+   where id = pay.id;
+
+  return jsonb_build_object('ok', true, 'payment_id', pay.id);
+end;
+$$;
+
+comment on function app.void_invoice_payment is
+  '入金の記録を取り消す（admin 以上）。行は消さず voided_at を立てる。理由は必須。';
+
+
+-- -----------------------------------------------------------------------------
+-- public の入口（PostgREST から呼べるのはこちら）
+-- -----------------------------------------------------------------------------
+
+create or replace function public.record_invoice_payment(
+  target_invoice uuid, target_paid_on date, target_amount bigint,
+  target_method text default null, target_note text default null
+)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.record_invoice_payment(target_invoice, target_paid_on, target_amount,
+                                    target_method, target_note);
+$$;
+
+create or replace function public.void_invoice_payment(
+  target_payment uuid, target_reason text
+)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.void_invoice_payment(target_payment, target_reason);
+$$;
+
+revoke execute on function app.record_invoice_payment(uuid, date, bigint, text, text)
+  from public, anon;
+revoke execute on function public.record_invoice_payment(uuid, date, bigint, text, text)
+  from public, anon;
+grant execute on function app.record_invoice_payment(uuid, date, bigint, text, text)
+  to authenticated;
+grant execute on function public.record_invoice_payment(uuid, date, bigint, text, text)
+  to authenticated;
+
+revoke execute on function app.void_invoice_payment(uuid, text) from public, anon;
+revoke execute on function public.void_invoice_payment(uuid, text) from public, anon;
+grant execute on function app.void_invoice_payment(uuid, text) to authenticated;
+grant execute on function public.void_invoice_payment(uuid, text) to authenticated;
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- 023_performance_schedule.sql
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- =============================================================================
+-- 023. 出勤予定をまとめて入れられるようにする
+--
+-- 【なぜ必要になったか】
+--   018 の提出設定は「人 × 曜日」で提出対象を決める。
+--   019 で「人 × 日」の例外を足したが、これは曜日で決まる人の
+--   ときどきの休みを拾うためのものだった。
+--
+--   先方に確認したところ（2026-10-07）、
+--   **全員が固定曜日ではなく**、数日続けて出勤して 1〜2 日休む形で、
+--   その並びは週ごとに変わる、という回答だった。
+--   つまり曜日ではひとりも決められない。
+--
+--   このまま 019 の例外だけで運用すると、管理者が毎日 1 件ずつ
+--   「この人のこの日は対象外」を押し続けることになる。
+--   先方からも「手間が大きい。出勤日の予定をまとめて入力できる仕組みを」
+--   という要望が出ている。
+--
+-- 【何を足すか】
+--   ① 提出の決め方を「曜日」と「出勤予定（シフト制）」から選べるようにする
+--   ② 1 か月分の出勤予定を 1 回の呼び出しで置き換える関数
+--   ③ 自分の予定は本人も入れられるようにする
+--
+-- 【なぜ本人にも開けるか】
+--   シフトを一番よく知っているのは本人である。
+--   管理者だけが入力できると、人数が増えたぶんだけ管理者の作業が増え、
+--   いずれ入力されなくなる。入力されなければ提出状況は意味を失う。
+--   他人の予定を触れるのは従来どおり管理者だけにする。
+--
+-- 【入れていない日は「対象外」】
+--   予定が入っていない日を未提出として赤くすると、
+--   運用を始めた月は画面が真っ赤になって誰も見なくなる。
+--   予定が無い日は休みとみなす。
+--   （そのかわり「今月の予定を 1 日も入れていない人」を画面に出して促す）
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. 決め方の選択（曜日 / 出勤予定）
+-- -----------------------------------------------------------------------------
+
+alter table public.performance_submission_settings
+  add column if not exists uses_schedule boolean not null default false;
+
+comment on column public.performance_submission_settings.uses_schedule is
+  'true = 出勤予定（シフト制）で決める。曜日は見ない。false = 曜日で決める（018 の既定）。';
+
+-- 「出勤予定で決める人」の今月の予定を引くときに使う
+create index if not exists performance_submission_uses_schedule_idx
+  on public.performance_submission_settings (organization_id)
+  where uses_schedule;
+
+
+-- -----------------------------------------------------------------------------
+-- 2. 自分の予定は本人も入れられるようにする（RLS）
+--
+--   019 では insert / update とも admin 限定だった。
+--   自分の行に限り member 以上でも触れるようにする。
+--   他人の行は従来どおり admin だけ。
+-- -----------------------------------------------------------------------------
+
+drop policy if exists performance_submission_exceptions_insert
+  on public.performance_submission_exceptions;
+create policy performance_submission_exceptions_insert
+  on public.performance_submission_exceptions
+  for insert to authenticated
+  with check (
+    (select app.has_role(organization_id, 'admin'))
+    or (
+      (select app.has_role(organization_id, 'member'))
+      and member_id = (select app.current_member_id(organization_id))
+    )
+  );
+
+drop policy if exists performance_submission_exceptions_update
+  on public.performance_submission_exceptions;
+create policy performance_submission_exceptions_update
+  on public.performance_submission_exceptions
+  for update to authenticated
+  using (
+    (select app.has_role(organization_id, 'admin'))
+    or member_id = (select app.current_member_id(organization_id))
+  )
+  with check ((select app.is_member(organization_id)));
+
+
+-- -----------------------------------------------------------------------------
+-- 3. 提出設定に「決め方」を足す
+--
+--   引数が増えるため、古い 4 引数の関数は落としてから作り直す。
+--   残したまま既定値つきで足すと、4 引数で呼んだときにどちらを呼ぶか
+--   決まらず PostgreSQL がエラーにする。
+-- -----------------------------------------------------------------------------
+
+drop function if exists public.set_submission_setting(uuid, boolean, text[], text);
+drop function if exists app.set_submission_setting(uuid, boolean, text[], text);
+
+create or replace function app.set_submission_setting(
+  target_member_id    uuid,
+  target_is_required  boolean,
+  target_weekdays     text[],
+  target_note         text,
+  target_uses_schedule boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  m          public.organization_members%rowtype;
+  org        uuid;
+  actor_id   uuid;
+  actor_role app.member_role;
+  clean_days text[];
+  setting_id uuid;
+begin
+  select * into m from public.organization_members
+   where id = target_member_id and deleted_at is null;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'member_not_found');
+  end if;
+  org := m.organization_id;
+
+  select member_id, member_role into actor_id, actor_role from app.current_member(org);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if app.role_rank(actor_role) < app.role_rank('admin') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+
+  -- 重複と順序を整える。入力の揺れで制約に掛からないようにする。
+  select array_agg(d order by idx) into clean_days
+    from (
+      select distinct on (w) w as d,
+             array_position(array['mon','tue','wed','thu','fri','sat','sun']::text[], w) as idx
+        from unnest(coalesce(target_weekdays, '{}'::text[])) as w
+       where w = any (array['mon','tue','wed','thu','fri','sat','sun']::text[])
+    ) s;
+
+  clean_days := coalesce(clean_days, '{}'::text[]);
+
+  -- 出勤予定で決める人は曜日を見ないが、表の制約（曜日が 1 つ以上）があるため
+  -- 既定の毎日を入れておく。画面でも「曜日は使わない」と出す。
+  if target_uses_schedule and array_length(clean_days, 1) is null then
+    clean_days := array['mon','tue','wed','thu','fri','sat','sun']::text[];
+  end if;
+
+  -- 対象にするなら曜日が 1 つ以上必要。外すなら is_required を false にする。
+  if target_is_required and array_length(clean_days, 1) is null then
+    return jsonb_build_object('ok', false, 'reason', 'weekdays_required');
+  end if;
+  if array_length(clean_days, 1) is null then
+    clean_days := array['mon','tue','wed','thu','fri','sat','sun']::text[];
+  end if;
+
+  insert into public.performance_submission_settings
+    (organization_id, member_id, is_required, weekdays, uses_schedule, note, created_by, updated_by)
+  values
+    (org, target_member_id, coalesce(target_is_required, true), clean_days,
+     coalesce(target_uses_schedule, false),
+     nullif(btrim(coalesce(target_note, '')), ''), auth.uid(), auth.uid())
+  on conflict (organization_id, member_id) do update
+    set is_required   = excluded.is_required,
+        weekdays      = excluded.weekdays,
+        uses_schedule = excluded.uses_schedule,
+        note          = excluded.note,
+        updated_by    = auth.uid()
+  returning id into setting_id;
+
+  return jsonb_build_object('ok', true, 'setting_id', setting_id);
+end;
+$$;
+
+comment on function app.set_submission_setting is
+  '実績の提出設定を保存する（admin 以上）。uses_schedule = true なら曜日ではなく出勤予定で決める。';
+
+create or replace function public.set_submission_setting(
+  target_member_id uuid, target_is_required boolean,
+  target_weekdays text[], target_note text,
+  target_uses_schedule boolean default false
+)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.set_submission_setting(target_member_id, target_is_required,
+                                    target_weekdays, target_note, target_uses_schedule);
+$$;
+
+revoke execute on function app.set_submission_setting(uuid, boolean, text[], text, boolean)
+  from public, anon;
+revoke execute on function public.set_submission_setting(uuid, boolean, text[], text, boolean)
+  from public, anon;
+grant execute on function app.set_submission_setting(uuid, boolean, text[], text, boolean)
+  to authenticated;
+grant execute on function public.set_submission_setting(uuid, boolean, text[], text, boolean)
+  to authenticated;
+
+
+-- -----------------------------------------------------------------------------
+-- 4. 1 日単位の設定を、自分の分なら本人も変えられるようにする
+--
+--   019 の関数は admin 限定だった。自分の分だけ member 以上に開く。
+-- -----------------------------------------------------------------------------
+
+create or replace function app.set_submission_exception(
+  target_member_id uuid,
+  target_work_date date,
+  target_is_required boolean,
+  target_note text,
+  target_clear boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  m            public.organization_members%rowtype;
+  org          uuid;
+  actor_id     uuid;
+  actor_role   app.member_role;
+  exception_id uuid;
+begin
+  select * into m from public.organization_members
+   where id = target_member_id and deleted_at is null;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'member_not_found');
+  end if;
+  org := m.organization_id;
+
+  select member_id, member_role into actor_id, actor_role from app.current_member(org);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if app.role_rank(actor_role) < app.role_rank('member') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+  -- 他人の予定を触れるのは管理者だけ
+  if actor_id <> target_member_id
+     and app.role_rank(actor_role) < app.role_rank('admin') then
+    return jsonb_build_object('ok', false, 'reason', 'not_own_record');
+  end if;
+
+  if target_work_date is null then
+    return jsonb_build_object('ok', false, 'reason', 'date_required');
+  end if;
+
+  if target_clear then
+    update public.performance_submission_exceptions
+       set deleted_at = now(), updated_by = auth.uid()
+     where organization_id = org
+       and member_id = target_member_id
+       and work_date = target_work_date
+       and deleted_at is null
+    returning id into exception_id;
+
+    if exception_id is null then
+      return jsonb_build_object('ok', false, 'reason', 'exception_not_found');
+    end if;
+
+    return jsonb_build_object('ok', true, 'cleared', true, 'exception_id', exception_id);
+  end if;
+
+  if target_is_required is null then
+    return jsonb_build_object('ok', false, 'reason', 'is_required_required');
+  end if;
+
+  update public.performance_submission_exceptions
+     set is_required = target_is_required,
+         note        = nullif(btrim(coalesce(target_note, '')), ''),
+         deleted_at  = null,
+         updated_by  = auth.uid()
+   where organization_id = org
+     and member_id = target_member_id
+     and work_date = target_work_date
+  returning id into exception_id;
+
+  if exception_id is null then
+    insert into public.performance_submission_exceptions
+      (organization_id, member_id, work_date, is_required, note, created_by, updated_by)
+    values
+      (org, target_member_id, target_work_date, target_is_required,
+       nullif(btrim(coalesce(target_note, '')), ''), auth.uid(), auth.uid())
+    returning id into exception_id;
+  end if;
+
+  return jsonb_build_object('ok', true, 'cleared', false, 'exception_id', exception_id);
+end;
+$$;
+
+comment on function app.set_submission_exception is
+  '提出対象を日単位で決める。自分の分は member 以上、他人の分は admin 以上。target_clear = true で取り消す。';
+
+
+-- -----------------------------------------------------------------------------
+-- 5. 1 か月分の出勤予定をまとめて置き換える
+--
+-- 【なぜ「置き換え」にするか】
+--   画面は 1 か月のカレンダーで、押した日の集まりがそのまま予定になる。
+--   「足す」だけにすると、間違えて押した日を消す手段が別に要る。
+--   送られてきた日の集まりを、その月の予定そのものとして扱う。
+--
+-- 【曜日で決める人にも使える】
+--   曜日の設定で対象になる日を外したいときは、その日に「対象外」の行を残す。
+--   こうしておくと、どちらの決め方の人でも
+--   「保存したあとの対象日 = 画面で選んだ日」が必ず成り立つ。
+--
+-- 【1 回の呼び出しで終わらせる】
+--   31 日ぶんを 1 日ずつ呼ぶと、画面を 1 回保存するのに 31 往復になる。
+--   月をまたいだ日付は無視する（画面の送信内容を信用しない）。
+-- -----------------------------------------------------------------------------
+
+create or replace function app.set_submission_schedule(
+  target_member_id uuid,
+  target_year      integer,
+  target_month     integer,
+  target_dates     date[],
+  target_note      text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  m             public.organization_members%rowtype;
+  org           uuid;
+  actor_id      uuid;
+  actor_role    app.member_role;
+  month_start   date;
+  month_end     date;
+  setting       public.performance_submission_settings%rowtype;
+  weekday_names text[] := array['mon','tue','wed','thu','fri','sat','sun']::text[];
+  chosen        date[];
+  day_          date;
+  wants         boolean;
+  weekday_due   boolean;
+  clean_note    text;
+  required_days integer := 0;
+begin
+  select * into m from public.organization_members
+   where id = target_member_id and deleted_at is null;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'member_not_found');
+  end if;
+  org := m.organization_id;
+
+  select member_id, member_role into actor_id, actor_role from app.current_member(org);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if app.role_rank(actor_role) < app.role_rank('member') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+  if actor_id <> target_member_id
+     and app.role_rank(actor_role) < app.role_rank('admin') then
+    return jsonb_build_object('ok', false, 'reason', 'not_own_record');
+  end if;
+
+  if target_year is null or target_month is null
+     or target_month < 1 or target_month > 12
+     or target_year < 2000 or target_year > 2999 then
+    return jsonb_build_object('ok', false, 'reason', 'invalid_month');
+  end if;
+
+  month_start := make_date(target_year, target_month, 1);
+  month_end   := (month_start + interval '1 month' - interval '1 day')::date;
+
+  -- その月の日付だけを残し、重複を除く
+  select coalesce(array_agg(distinct d), '{}'::date[]) into chosen
+    from unnest(coalesce(target_dates, '{}'::date[])) as d
+   where d between month_start and month_end;
+
+  select * into setting from public.performance_submission_settings
+   where organization_id = org and member_id = target_member_id;
+
+  clean_note := nullif(btrim(coalesce(target_note, '')), '');
+
+  for day_ in select generate_series(month_start, month_end, interval '1 day')::date loop
+    wants := day_ = any (chosen);
+
+    -- 曜日の設定でもともと対象になる日か
+    weekday_due := setting.id is not null
+                   and setting.is_required
+                   and not coalesce(setting.uses_schedule, false)
+                   and weekday_names[extract(isodow from day_)::integer] = any (setting.weekdays);
+
+    if wants then
+      required_days := required_days + 1;
+
+      update public.performance_submission_exceptions
+         set is_required = true,
+             note        = clean_note,
+             deleted_at  = null,
+             updated_by  = auth.uid()
+       where organization_id = org and member_id = target_member_id and work_date = day_;
+
+      if not found then
+        insert into public.performance_submission_exceptions
+          (organization_id, member_id, work_date, is_required, note, created_by, updated_by)
+        values (org, target_member_id, day_, true, clean_note, auth.uid(), auth.uid());
+      end if;
+
+    elsif weekday_due then
+      -- 曜日では対象になる日だが、予定から外れた。明示的に「対象外」を残す
+      update public.performance_submission_exceptions
+         set is_required = false,
+             note        = clean_note,
+             deleted_at  = null,
+             updated_by  = auth.uid()
+       where organization_id = org and member_id = target_member_id and work_date = day_;
+
+      if not found then
+        insert into public.performance_submission_exceptions
+          (organization_id, member_id, work_date, is_required, note, created_by, updated_by)
+        values (org, target_member_id, day_, false, clean_note, auth.uid(), auth.uid());
+      end if;
+
+    else
+      -- もともと対象でない日。行を残す意味がないので取り消す
+      update public.performance_submission_exceptions
+         set deleted_at = now(), updated_by = auth.uid()
+       where organization_id = org and member_id = target_member_id
+         and work_date = day_ and deleted_at is null;
+    end if;
+  end loop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'year', target_year,
+    'month', target_month,
+    'required_days', required_days
+  );
+end;
+$$;
+
+comment on function app.set_submission_schedule is
+  '1 か月分の出勤予定を置き換える。自分の分は member 以上、他人の分は admin 以上。保存後の対象日は渡した日付そのものになる。';
+
+create or replace function public.set_submission_schedule(
+  target_member_id uuid, target_year integer, target_month integer,
+  target_dates date[], target_note text default null
+)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.set_submission_schedule(target_member_id, target_year, target_month,
+                                     target_dates, target_note);
+$$;
+
+revoke execute on function app.set_submission_schedule(uuid, integer, integer, date[], text)
+  from public, anon;
+revoke execute on function public.set_submission_schedule(uuid, integer, integer, date[], text)
+  from public, anon;
+grant execute on function app.set_submission_schedule(uuid, integer, integer, date[], text)
+  to authenticated;
+grant execute on function public.set_submission_schedule(uuid, integer, integer, date[], text)
+  to authenticated;
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- 024_transport_expenses.sql
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- =============================================================================
+-- 024. 交通費を「出勤日ごとに 1 行」で入れられるようにする
+--
+-- 【なぜ経費の中に入れるか】
+--   交通費は立替えて後で返してもらうお金で、承認も精算も既存の経費と同じ流れになる。
+--   別の表にすると、精算（app.execute_settlement）・未精算額のビュー・月次集計を
+--   すべて二重に書くことになり、合計が合わない画面が必ず出る。
+--   経費の行に「交通費として入れた」印と、交通費だけに要る欄を足す。
+--
+-- 【なぜ列を足すだけで済むか】
+--   承認から精算までの流れは status と payment_method だけを見ている。
+--   行の形が変わっても、その流れには一切触らずに済む。
+--
+-- 【領収書なしを「要確認」にしない】
+--   電車賃は領収書が出ないのが普通で、3 万円未満の公共交通機関は
+--   帳簿の記載だけで仕入税額控除が認められる（公共交通機関特例）。
+--   交通費の行まで「領収書なし」で要確認にすると、
+--   毎日の行がすべて要確認になり、本当に確認が要る経費が埋もれる。
+--   そのかわり、金額が大きいときは入力画面で注意を出す（domain/transport.ts）。
+--
+-- 【金額は手入力】
+--   実費をその都度入れる運用である（先方確認 2026-10-07）。
+--   現場ごとの定額を持つ案もあったが、まず実費から始める。
+--   往復かどうかは金額には効かせず、根拠として残すだけにする。
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. 経費の行に交通費の欄を足す
+-- -----------------------------------------------------------------------------
+
+alter table public.expenses
+  add column if not exists is_transport          boolean not null default false,
+  -- 現場マスタ（実績管理が有効な会社だけ）。無効な会社では null のまま使う
+  add column if not exists transport_site_id     uuid references public.performance_sites (id),
+  -- 行き先。現場マスタを選んだときも名前を焼き付ける（マスタ名を直しても過去は変わらない）
+  add column if not exists transport_destination text,
+  -- 区間。「新宿〜町田」のように、金額の根拠になる
+  add column if not exists transport_route       text,
+  add column if not exists transport_round_trip  boolean;
+
+comment on column public.expenses.is_transport is
+  '交通費の形で入力された行。領収書が無くても要確認にしない（公共交通機関特例）。';
+comment on column public.expenses.transport_destination is
+  '行き先。現場マスタを選んだ場合もその時点の名前を焼き付ける。マスタの改名で過去の根拠が変わらないようにするため。';
+comment on column public.expenses.transport_route is
+  '区間（例: 新宿〜町田）。金額の根拠として残す。';
+comment on column public.expenses.transport_round_trip is
+  '往復なら true。金額には効かせない（金額は実費の手入力）。';
+
+-- 交通費でない行に交通費の欄が入らないようにする
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'expenses_transport_fields_only_for_transport'
+       and conrelid = 'public.expenses'::regclass
+  ) then
+    alter table public.expenses
+      add constraint expenses_transport_fields_only_for_transport check (
+        is_transport
+        or (transport_site_id is null
+            and transport_destination is null
+            and transport_route is null
+            and transport_round_trip is null)
+      );
+  end if;
+end;
+$$;
+
+-- 「この人のこの月の交通費」を引く。入れ忘れの検出にも使う
+create index if not exists expenses_transport_idx
+  on public.expenses (organization_id, payer_member_id, used_on)
+  where is_transport and deleted_at is null;
+
+
+-- -----------------------------------------------------------------------------
+-- 2. 精算済みの行は交通費の欄も変えられない
+--
+--   金額の根拠そのものなので、精算が終わったあとに書き換えられては困る。
+-- -----------------------------------------------------------------------------
+
+create or replace function app.guard_expense_update()
+returns trigger
+language plpgsql
+as $$
+begin
+  if old.status = 'settled' and new.status = 'settled' then
+    if new.amount                is distinct from old.amount
+    or new.category_id           is distinct from old.category_id
+    or new.payment_method        is distinct from old.payment_method
+    or new.payer_member_id       is distinct from old.payer_member_id
+    or new.used_on               is distinct from old.used_on
+    or new.settlement_id         is distinct from old.settlement_id
+    or new.is_transport          is distinct from old.is_transport
+    or new.transport_site_id     is distinct from old.transport_site_id
+    or new.transport_destination is distinct from old.transport_destination
+    or new.transport_route       is distinct from old.transport_route
+    or new.transport_round_trip  is distinct from old.transport_round_trip then
+      raise exception 'settled expense % cannot be modified', old.id
+        using errcode = 'restrict_violation';
+    end if;
+  end if;
+
+  -- 物理削除は権限で禁止しているが、論理削除も精算済みには許さない
+  if old.status = 'settled' and new.deleted_at is not null and old.deleted_at is null then
+    raise exception 'settled expense % cannot be deleted', old.id
+      using errcode = 'restrict_violation';
+  end if;
+
+  return new;
+end;
+$$;
+
+
+-- -----------------------------------------------------------------------------
+-- 3. 交通費の行は「領収書なし」で要確認にしない
+--
+--   列を足すので create or replace では置き換えられない。落として作り直す。
+-- -----------------------------------------------------------------------------
+
+drop view if exists public.v_expense_settlement_status;
+
+create view public.v_expense_settlement_status
+with (security_invoker = true)
+as
+  select
+    e.organization_id,
+    e.id                as expense_id,
+    e.payer_member_id,
+    e.amount,
+    e.status,
+    e.payment_method,
+    e.used_on,
+    e.category_id,
+    e.settlement_id,
+    e.is_transport,
+    -- 精算対象かどうか（個人立替のみ）
+    (e.payment_method = 'personal_advance')                          as is_settleable,
+    -- 承認待ち
+    (e.status = 'submitted')                                          as is_awaiting_approval,
+    -- 承認済みだが未返金。本モジュールの中心指標（要件 5-1）。
+    (e.payment_method = 'personal_advance'
+      and e.status in ('approved', 'awaiting_settlement'))            as is_unsettled,
+    -- 要確認フラグ（要件 5-7）
+    (e.tax_rate_type = 'unknown')                                     as needs_review_tax_rate,
+    -- 交通費は領収書が出ないのが普通なので、ここでは要確認にしない（024）
+    (not e.has_receipt and not e.is_transport)                        as needs_review_receipt,
+    ec.is_unknown                                                     as needs_review_category
+  from public.expenses e
+  join public.expense_categories ec on ec.id = e.category_id
+  where e.deleted_at is null;
+
+comment on view public.v_expense_settlement_status is
+  '経費 1 件ごとの精算状況と要確認フラグ。交通費は領収書が無くても要確認にしない（公共交通機関特例）。';
+
+grant select on public.v_expense_settlement_status to authenticated;
+
+
+-- =============================================================================
+-- 4. 1 か月ぶんの交通費をまとめて保存する
+--
+-- 【なぜまとめて送るか】
+--   出勤日ごとに 1 行なので、1 か月で 20 行前後になる。
+--   1 行ずつ保存すると、画面を 1 回押すのに 20 往復する。
+--
+-- 【日付ごとに 1 行】
+--   同じ人の同じ日の交通費は 1 行にそろえる。
+--   2 現場を回った日は、区間に両方を書いて実費の合計を入れる運用にする。
+--   行を増やせるようにすると、重複して入れた行に誰も気づけない。
+--
+-- 【触れるのは下書きと差戻しだけ】
+--   申請済み・承認済み・精算済みの行は、この画面からは変えない。
+--   承認した金額が後から黙って変わると、承認そのものが意味を失う。
+--   変えたい場合は、経費の画面で差し戻してもらう。
+--
+-- 【金額を空にすると取り消す】
+--   打ち間違えた日を消す手段が要る。下書きの行だけ論理削除する。
+-- =============================================================================
+
+create or replace function app.save_transport_expenses(
+  target_member_id uuid,
+  target_rows      jsonb,
+  target_submit    boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  m            public.organization_members%rowtype;
+  org          uuid;
+  actor_id     uuid;
+  actor_role   app.member_role;
+  is_admin     boolean;
+  category     public.expense_categories%rowtype;
+  category_code text;
+  row_         jsonb;
+  used_on_     date;
+  amount_      bigint;
+  site_id_     uuid;
+  site         public.performance_sites%rowtype;
+  destination_ text;
+  route_       text;
+  round_trip_  boolean;
+  existing     public.expenses%rowtype;
+  new_status   app.expense_status;
+  saved        integer := 0;
+  cleared      integer := 0;
+  skipped      integer := 0;
+begin
+  select * into m from public.organization_members
+   where id = target_member_id and deleted_at is null;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'member_not_found');
+  end if;
+  org := m.organization_id;
+
+  select member_id, member_role into actor_id, actor_role from app.current_member(org);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if app.role_rank(actor_role) < app.role_rank('member') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+  is_admin := app.role_rank(actor_role) >= app.role_rank('admin');
+
+  -- 他人の立替を入れられるのは管理者だけ
+  if actor_id <> target_member_id and not is_admin then
+    return jsonb_build_object('ok', false, 'reason', 'not_own_record');
+  end if;
+
+  -- 交通費に使う勘定科目は会社設定で決める（会社ごとに科目の作りが違うため）
+  select coalesce(value #>> '{}', 'travel') into category_code
+    from public.organization_settings
+   where organization_id = org and key = 'transport_category_code';
+  category_code := coalesce(category_code, 'travel');
+
+  select * into category from public.expense_categories
+   where organization_id = org and code = category_code and is_active;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'transport_category_missing',
+                              'code', category_code);
+  end if;
+
+  new_status := case when target_submit then 'submitted' else 'draft' end;
+
+  for row_ in select * from jsonb_array_elements(coalesce(target_rows, '[]'::jsonb)) loop
+    used_on_ := (row_ ->> 'used_on')::date;
+    if used_on_ is null then
+      return jsonb_build_object('ok', false, 'reason', 'date_required');
+    end if;
+
+    amount_      := coalesce((row_ ->> 'amount')::bigint, 0);
+    site_id_     := nullif(row_ ->> 'site_id', '')::uuid;
+    route_       := nullif(btrim(coalesce(row_ ->> 'route', '')), '');
+    destination_ := nullif(btrim(coalesce(row_ ->> 'destination', '')), '');
+    round_trip_  := coalesce((row_ ->> 'round_trip')::boolean, false);
+
+    -- 現場を選んだときは、その時点の名前を焼き付ける。
+    -- マスタを改名しても、過去の交通費の根拠は変わらないようにするため。
+    if site_id_ is not null then
+      select * into site from public.performance_sites
+       where id = site_id_ and organization_id = org and deleted_at is null;
+      if not found then
+        return jsonb_build_object('ok', false, 'reason', 'site_not_found');
+      end if;
+      destination_ := coalesce(destination_, site.name);
+    end if;
+
+    select * into existing from public.expenses
+     where organization_id = org
+       and payer_member_id = target_member_id
+       and used_on = used_on_
+       and is_transport
+       and deleted_at is null
+     order by created_at
+     limit 1
+     for update;
+
+    if found then
+      -- 申請より先に進んだ行には触れない
+      if existing.status not in ('draft', 'returned') then
+        skipped := skipped + 1;
+        continue;
+      end if;
+
+      if amount_ <= 0 then
+        update public.expenses
+           set deleted_at = now(), updated_by = auth.uid()
+         where id = existing.id;
+        cleared := cleared + 1;
+        continue;
+      end if;
+
+      update public.expenses
+         set amount                = amount_,
+             category_id           = category.id,
+             transport_site_id     = site_id_,
+             transport_destination = destination_,
+             transport_route       = route_,
+             transport_round_trip  = round_trip_,
+             description           = coalesce(destination_, route_, '交通費'),
+             status                = new_status,
+             submitted_at          = case when target_submit then now() else existing.submitted_at end,
+             updated_by            = auth.uid()
+       where id = existing.id;
+      saved := saved + 1;
+      continue;
+    end if;
+
+    -- 金額が無い日は、そもそも作らない
+    if amount_ <= 0 then
+      continue;
+    end if;
+
+    insert into public.expenses (
+      organization_id, payer_member_id, used_on, category_id, amount,
+      tax_rate_type, payment_method, description,
+      has_receipt, is_transport,
+      transport_site_id, transport_destination, transport_route, transport_round_trip,
+      status, submitted_at, created_by, updated_by
+    ) values (
+      org, target_member_id, used_on_, category.id, amount_,
+      -- 公共交通機関の運賃は 10% の課税取引。領収書は出ないのが普通
+      'rate_10', 'personal_advance', coalesce(destination_, route_, '交通費'),
+      false, true,
+      site_id_, destination_, route_, round_trip_,
+      new_status, case when target_submit then now() else null end,
+      auth.uid(), auth.uid()
+    );
+    saved := saved + 1;
+  end loop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'saved', saved,
+    'cleared', cleared,
+    'skipped', skipped,
+    'submitted', target_submit
+  );
+end;
+$$;
+
+comment on function app.save_transport_expenses is
+  '1 か月ぶんの交通費をまとめて保存する。自分の分は member 以上、他人の分は admin 以上。日付ごとに 1 行。下書きと差戻しの行だけを書き換え、金額を空にすると取り消す。';
+
+create or replace function public.save_transport_expenses(
+  target_member_id uuid, target_rows jsonb, target_submit boolean default false
+)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.save_transport_expenses(target_member_id, target_rows, target_submit);
+$$;
+
+revoke execute on function app.save_transport_expenses(uuid, jsonb, boolean) from public, anon;
+revoke execute on function public.save_transport_expenses(uuid, jsonb, boolean) from public, anon;
+grant execute on function app.save_transport_expenses(uuid, jsonb, boolean) to authenticated;
+grant execute on function public.save_transport_expenses(uuid, jsonb, boolean) to authenticated;
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- 025_payslips.sql
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- =============================================================================
+-- 025. 給与明細 / 支払明細書
+--
+-- 【請求書と別の表にする理由】
+--   「請求書の中に」という依頼だが、請求書の表はそのままでは使えない。
+--   請求書は partner_id が必須で、宛名を凍結し、インボイス制度の必須項目を
+--   検査し、承認と送信の状態機械がその前提で組まれている。
+--   相手が取引先ではなくメンバーで、必須項目も税の扱いも違うものを
+--   同じ表に押し込むと、両方の検査が互いの邪魔をする。
+--
+--   使い回すのは土台だけにする。
+--     ・採番（invoice_counters は doc_type を持つ設計になっている）
+--     ・会社情報の読み込みと PDF の日本語フォント
+--     ・ファイルの保存とメール送付の仕組み
+--
+-- 【雇用と業務委託を 1 つの形で扱う】
+--   先方には雇用（給与明細）と業務委託（支払明細書）の両方がいる。
+--   どちらも「支給の行」と「控除の行」を並べ、差引支給額を出す形は同じ。
+--   業務委託の源泉徴収税は控除の行、雇用の社会保険料も控除の行である。
+--   違うのは表題と言葉づかいだけなので、kind で切り替える。
+--
+-- 【金額は明細から計算する】
+--   行の金額は手入力だが、合計を人が入力する経路は作らない。
+--   請求書と同じく、合計は DB が行から計算する。
+--   合計だけ直せると、行と合わない明細が作れてしまう。
+--
+-- 【送ったものは変えられない】
+--   給与の誤送信は影響が大きい。送信済みの明細は内容を変更できず、
+--   直すときは破棄して新しい番号で作り直す（請求書と同じ考え方）。
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. 種類と状態
+-- -----------------------------------------------------------------------------
+
+do $$
+begin
+  if not exists (select 1 from pg_type t join pg_namespace n on n.oid = t.typnamespace
+                  where n.nspname = 'app' and t.typname = 'payslip_kind') then
+    create type app.payslip_kind as enum ('salary', 'contract');
+  end if;
+
+  if not exists (select 1 from pg_type t join pg_namespace n on n.oid = t.typnamespace
+                  where n.nspname = 'app' and t.typname = 'payslip_status') then
+    create type app.payslip_status as enum (
+      'draft',            -- 下書き
+      'pending_approval', -- 送信待ち（承認前）
+      'approved',         -- 承認済み・未送信
+      'sending',          -- 送信中
+      'sent',             -- 送信済み
+      'discarded'         -- 破棄
+    );
+  end if;
+
+  if not exists (select 1 from pg_type t join pg_namespace n on n.oid = t.typnamespace
+                  where n.nspname = 'app' and t.typname = 'payslip_section') then
+    create type app.payslip_section as enum ('earning', 'deduction');
+  end if;
+end;
+$$;
+
+comment on type app.payslip_kind is
+  'salary = 雇用（給与明細）、contract = 業務委託（支払明細書）。表題と言葉づかいだけが変わる。';
+
+
+-- -----------------------------------------------------------------------------
+-- 2. 明細の本体
+-- -----------------------------------------------------------------------------
+
+create table if not exists public.payslips (
+  organization_id uuid not null references public.organizations (id) on delete restrict,
+  id              uuid primary key default gen_random_uuid(),
+
+  member_id       uuid not null references public.organization_members (id) on delete restrict,
+  kind            app.payslip_kind not null,
+
+  -- 対象の月。1 人 1 月 1 枚にそろえる
+  year            integer not null,
+  month           integer not null,
+  pay_date        date,
+
+  slip_number     text not null,
+  sequence_number integer not null,
+  issue_year      integer not null,
+
+  -- 渡した時点の宛名を凍結する。表示名を後で変えても明細は変わらない
+  recipient_snapshot jsonb not null,
+
+  -- 金額はすべて明細の行から計算した結果。人が入力する経路を作らない
+  gross_total     bigint not null default 0,
+  deduction_total bigint not null default 0,
+  net_total       bigint not null default 0,
+
+  status          app.payslip_status not null default 'draft',
+  note            text,
+
+  recipients      text[] not null default '{}',
+  pdf_file_id     uuid references public.files (id),
+
+  approved_by     uuid references public.organization_members (id),
+  approved_at     timestamptz,
+  sent_at         timestamptz,
+  sent_by         uuid references public.organization_members (id),
+  send_error      text,
+  send_attempts   integer not null default 0,
+  last_send_attempt_at timestamptz,
+
+  discarded_at    timestamptz,
+  discard_reason  text,
+
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  created_by      uuid references public.users (id),
+  updated_by      uuid references public.users (id),
+
+  unique (organization_id, slip_number),
+  unique (organization_id, issue_year, sequence_number),
+
+  constraint payslips_month_valid check (month between 1 and 12),
+  constraint payslips_year_valid  check (year between 2000 and 2999),
+  -- 送信済みなら送信日時を持つ
+  constraint payslips_sent_has_timestamp check (status <> 'sent' or sent_at is not null),
+  -- 承認済み以降は必ず承認者を持つ
+  constraint payslips_approved_has_approver check (
+    status not in ('approved', 'sending', 'sent') or approved_by is not null
+  )
+);
+
+comment on table public.payslips is
+  '給与明細（雇用）／支払明細書（業務委託）。金額は明細の行から計算する。送信済みは変更できず、直すときは破棄して作り直す。';
+
+comment on column public.payslips.recipient_snapshot is
+  '渡した時点の宛名（氏名・社員番号・メール）。メンバーの表示名を後で変えても、発行済みの明細は変わらない。';
+
+-- 1 人 1 月 1 枚。破棄したものは数えない
+create unique index if not exists payslips_member_month_unique
+  on public.payslips (organization_id, member_id, year, month)
+  where status <> 'discarded';
+
+create index if not exists payslips_member_idx
+  on public.payslips (organization_id, member_id, year, month);
+
+create index if not exists payslips_status_idx
+  on public.payslips (organization_id, status);
+
+drop trigger if exists payslips_set_updated_at on public.payslips;
+create trigger payslips_set_updated_at
+  before update on public.payslips
+  for each row execute function app.set_updated_at();
+
+
+-- -----------------------------------------------------------------------------
+-- 3. 明細の行
+-- -----------------------------------------------------------------------------
+
+create table if not exists public.payslip_items (
+  organization_id uuid not null references public.organizations (id) on delete restrict,
+  id              uuid primary key default gen_random_uuid(),
+  payslip_id      uuid not null references public.payslips (id) on delete restrict,
+
+  line_no         integer not null,
+  -- earning = 支給、deduction = 控除
+  section         app.payslip_section not null,
+  name            text not null,
+  -- 円の整数。控除も正の数で持ち、差し引くのは合計の計算で行う
+  amount          bigint not null,
+
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+
+  unique (payslip_id, section, line_no),
+  constraint payslip_items_name_present check (btrim(name) <> ''),
+  constraint payslip_items_amount_nonnegative check (amount >= 0)
+);
+
+comment on table public.payslip_items is
+  '明細の行。控除も正の数で持ち、差し引きは合計の計算で行う（マイナスの入力を許すと、支給と控除の区別が崩れる）。';
+
+drop trigger if exists payslip_items_set_updated_at on public.payslip_items;
+create trigger payslip_items_set_updated_at
+  before update on public.payslip_items
+  for each row execute function app.set_updated_at();
+
+
+-- -----------------------------------------------------------------------------
+-- 4. 送信済みは変更できない
+-- -----------------------------------------------------------------------------
+
+create or replace function app.guard_payslip_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  -- 送信済みから動かせるのは「破棄」だけ。
+  -- 誤った明細を直す唯一の方法が破棄 → 作り直しなので、ここだけ通す。
+  if old.status = 'sent' and new.status <> 'discarded' then
+    if new.member_id          is distinct from old.member_id
+    or new.kind               is distinct from old.kind
+    or new.year               is distinct from old.year
+    or new.month              is distinct from old.month
+    or new.pay_date           is distinct from old.pay_date
+    or new.slip_number        is distinct from old.slip_number
+    or new.recipient_snapshot is distinct from old.recipient_snapshot
+    or new.gross_total        is distinct from old.gross_total
+    or new.deduction_total    is distinct from old.deduction_total
+    or new.net_total          is distinct from old.net_total
+    or new.pdf_file_id        is distinct from old.pdf_file_id
+    or new.status             is distinct from old.status then
+      raise exception
+        'payslip % has been sent and cannot be modified; discard it and issue a new one instead',
+        old.slip_number
+        using errcode = 'restrict_violation';
+    end if;
+  end if;
+
+  -- 破棄したものを戻すと、番号を使い回したのと同じことになる
+  if old.status = 'discarded' and new.status <> 'discarded' then
+    raise exception 'payslip % has been discarded and cannot be reactivated', old.slip_number
+      using errcode = 'restrict_violation';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists payslips_guard_update on public.payslips;
+create trigger payslips_guard_update
+  before update on public.payslips
+  for each row execute function app.guard_payslip_update();
+
+-- 送信済み・送信中・破棄の明細の行は動かせない
+create or replace function app.guard_payslip_item_mutation()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  current_status app.payslip_status;
+  target_payslip uuid;
+begin
+  target_payslip := coalesce(new.payslip_id, old.payslip_id);
+  select status into current_status from public.payslips where id = target_payslip;
+
+  if current_status in ('sent', 'sending', 'discarded') then
+    raise exception 'payslip items cannot be changed once the payslip is %', current_status
+      using errcode = 'restrict_violation';
+  end if;
+
+  return coalesce(new, old);
+end;
+$$;
+
+drop trigger if exists payslip_items_guard on public.payslip_items;
+create trigger payslip_items_guard
+  before insert or update or delete on public.payslip_items
+  for each row execute function app.guard_payslip_item_mutation();
+
+
+-- -----------------------------------------------------------------------------
+-- 5. RLS
+--
+-- 【ここだけ can_view_all を使わない】
+--   can_view_all は viewer / admin / owner を通す。
+--   しかし給与は個人の収入そのもので、閲覧専用の人に全員分を見せる理由がない。
+--   本人は自分の分、admin 以上は全員分、という線にする。
+--   roles.ts の「読み取り専用の capability を足さない」という方針からは外れるが、
+--   給与だけは意図して別扱いにする（docs/database.md 4-14）。
+-- -----------------------------------------------------------------------------
+
+alter table public.payslips      enable row level security;
+alter table public.payslip_items enable row level security;
+alter table public.payslips      force row level security;
+alter table public.payslip_items force row level security;
+
+revoke all on public.payslips, public.payslip_items from anon, authenticated;
+-- 【重要】DELETE は誰にも与えない
+grant select, insert, update on public.payslips      to authenticated;
+grant select, insert, update on public.payslip_items to authenticated;
+
+drop policy if exists payslips_select on public.payslips;
+create policy payslips_select on public.payslips
+  for select to authenticated
+  using (
+    (select app.has_role(organization_id, 'admin'))
+    or member_id = (select app.current_member_id(organization_id))
+  );
+
+drop policy if exists payslips_insert on public.payslips;
+create policy payslips_insert on public.payslips
+  for insert to authenticated
+  with check ((select app.has_role(organization_id, 'admin')));
+
+drop policy if exists payslips_update on public.payslips;
+create policy payslips_update on public.payslips
+  for update to authenticated
+  using ((select app.has_role(organization_id, 'admin')))
+  with check ((select app.is_member(organization_id)));
+
+drop policy if exists payslip_items_select on public.payslip_items;
+create policy payslip_items_select on public.payslip_items
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.payslips p
+       where p.id = payslip_items.payslip_id
+         and (
+           (select app.has_role(p.organization_id, 'admin'))
+           or p.member_id = (select app.current_member_id(p.organization_id))
+         )
+    )
+  );
+
+drop policy if exists payslip_items_insert on public.payslip_items;
+create policy payslip_items_insert on public.payslip_items
+  for insert to authenticated
+  with check ((select app.has_role(organization_id, 'admin')));
+
+drop policy if exists payslip_items_update on public.payslip_items;
+create policy payslip_items_update on public.payslip_items
+  for update to authenticated
+  using ((select app.has_role(organization_id, 'admin')))
+  with check ((select app.is_member(organization_id)));
+
+
+-- =============================================================================
+-- 6. 保存（admin 以上）
+--
+-- 【合計は行から計算する】
+--   支給の合計 − 控除の合計 = 差引支給額。
+--   合計を引数で受け取らないので、行と合わない明細は作れない。
+--
+-- 【番号は作成時に払い出す】
+--   請求書と同じ考え方。破棄しても番号は消費したままにして、欠番を作らない。
+--   invoice_counters は doc_type を持つ設計なので、'payslip' で別の連番になる。
+-- =============================================================================
+
+create or replace function app.save_payslip(
+  target_payslip_id uuid,
+  target_member_id  uuid,
+  target_kind       text,
+  target_year       integer,
+  target_month      integer,
+  target_pay_date   date,
+  target_note       text,
+  target_items      jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  m           public.organization_members%rowtype;
+  org         uuid;
+  actor_id    uuid;
+  actor_role  app.member_role;
+  slip        public.payslips%rowtype;
+  kind_       app.payslip_kind;
+  item        jsonb;
+  idx         integer := 0;
+  section_    app.payslip_section;
+  name_       text;
+  amount_     bigint;
+  gross       bigint := 0;
+  deduction   bigint := 0;
+  prefix      text;
+  seq         integer;
+  number_     text;
+  new_id      uuid;
+  created     boolean := false;
+begin
+  select * into m from public.organization_members
+   where id = target_member_id and deleted_at is null;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'member_not_found');
+  end if;
+  org := m.organization_id;
+
+  select member_id, member_role into actor_id, actor_role from app.current_member(org);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if app.role_rank(actor_role) < app.role_rank('admin') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+
+  if target_kind not in ('salary', 'contract') then
+    return jsonb_build_object('ok', false, 'reason', 'invalid_kind');
+  end if;
+  kind_ := target_kind::app.payslip_kind;
+
+  if target_year is null or target_month is null
+     or target_month < 1 or target_month > 12
+     or target_year < 2000 or target_year > 2999 then
+    return jsonb_build_object('ok', false, 'reason', 'invalid_month');
+  end if;
+
+  if jsonb_typeof(target_items) <> 'array' or jsonb_array_length(target_items) = 0 then
+    return jsonb_build_object('ok', false, 'reason', 'items_required');
+  end if;
+  if jsonb_array_length(target_items) > 100 then
+    return jsonb_build_object('ok', false, 'reason', 'too_many_items');
+  end if;
+
+  -- 行の検査と合計。ここで初めて金額が決まる
+  for item in select * from jsonb_array_elements(target_items) loop
+    idx := idx + 1;
+
+    if (item ->> 'section') not in ('earning', 'deduction') then
+      return jsonb_build_object('ok', false, 'reason', 'invalid_item', 'line_no', idx);
+    end if;
+    section_ := (item ->> 'section')::app.payslip_section;
+
+    name_ := nullif(btrim(coalesce(item ->> 'name', '')), '');
+    if name_ is null then
+      return jsonb_build_object('ok', false, 'reason', 'invalid_item', 'line_no', idx);
+    end if;
+
+    amount_ := (item ->> 'amount')::bigint;
+    if amount_ is null or amount_ < 0 then
+      return jsonb_build_object('ok', false, 'reason', 'invalid_item', 'line_no', idx);
+    end if;
+
+    if section_ = 'earning' then gross := gross + amount_;
+    else deduction := deduction + amount_;
+    end if;
+  end loop;
+
+  if deduction > gross then
+    return jsonb_build_object('ok', false, 'reason', 'deduction_exceeds_gross',
+                              'gross', gross, 'deduction', deduction);
+  end if;
+
+  -- ── 既存を直す ────────────────────────────────────────────
+  if target_payslip_id is not null then
+    select * into slip from public.payslips
+     where id = target_payslip_id and organization_id = org
+     for update;
+    if not found then
+      return jsonb_build_object('ok', false, 'reason', 'payslip_not_found');
+    end if;
+    if slip.status not in ('draft', 'pending_approval') then
+      return jsonb_build_object('ok', false, 'reason', 'not_editable',
+                                'current_status', slip.status::text);
+    end if;
+
+    update public.payslips
+       set member_id       = target_member_id,
+           kind            = kind_,
+           year            = target_year,
+           month           = target_month,
+           pay_date        = target_pay_date,
+           recipient_snapshot = jsonb_build_object(
+             'name', coalesce(m.display_name, m.invited_email),
+             'email', m.invited_email,
+             'employee_code', m.employee_code
+           ),
+           gross_total     = gross,
+           deduction_total = deduction,
+           net_total       = gross - deduction,
+           note            = nullif(btrim(coalesce(target_note, '')), ''),
+           recipients      = case when array_length(slip.recipients, 1) is null
+                                  then array[m.invited_email] else slip.recipients end,
+           status          = 'pending_approval',
+           updated_by      = auth.uid()
+     where id = slip.id;
+
+    new_id  := slip.id;
+    number_ := slip.slip_number;
+
+    delete from public.payslip_items where payslip_id = slip.id;
+  else
+    -- ── 新しく作る ──────────────────────────────────────────
+    created := true;
+
+    select coalesce(value #>> '{}', 'PAY') into prefix
+      from public.organization_settings
+     where organization_id = org and key = 'payslip_number_prefix';
+    prefix := coalesce(nullif(btrim(coalesce(prefix, '')), ''), 'PAY');
+
+    seq := app.next_invoice_sequence(org, target_year, 'payslip');
+    number_ := prefix || '-' || target_year::text || '-' || lpad(seq::text, 4, '0');
+
+    insert into public.payslips (
+      organization_id, member_id, kind, year, month, pay_date,
+      slip_number, sequence_number, issue_year, recipient_snapshot,
+      gross_total, deduction_total, net_total, note, recipients,
+      status, created_by, updated_by
+    ) values (
+      org, target_member_id, kind_, target_year, target_month, target_pay_date,
+      number_, seq, target_year,
+      jsonb_build_object(
+        'name', coalesce(m.display_name, m.invited_email),
+        'email', m.invited_email,
+        'employee_code', m.employee_code
+      ),
+      gross, deduction, gross - deduction,
+      nullif(btrim(coalesce(target_note, '')), ''),
+      array[m.invited_email],
+      'pending_approval', auth.uid(), auth.uid()
+    )
+    returning id into new_id;
+  end if;
+
+  -- 行を入れ直す
+  idx := 0;
+  for item in select * from jsonb_array_elements(target_items) loop
+    idx := idx + 1;
+    insert into public.payslip_items (organization_id, payslip_id, line_no, section, name, amount)
+    values (
+      org, new_id, idx,
+      (item ->> 'section')::app.payslip_section,
+      btrim(item ->> 'name'),
+      (item ->> 'amount')::bigint
+    );
+  end loop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'payslip_id', new_id,
+    'slip_number', number_,
+    'created', created,
+    'gross_total', gross,
+    'deduction_total', deduction,
+    'net_total', gross - deduction
+  );
+end;
+$$;
+
+comment on function app.save_payslip is
+  '給与明細／支払明細書を保存する（admin 以上）。合計は行から計算し、引数では受け取らない。保存した時点では送信されない。';
+
+
+-- =============================================================================
+-- 7. 送信の開始と終了
+--
+--   請求書と同じく、送る前に PDF を確定させ、二重送信を状態で止める。
+-- =============================================================================
+
+create or replace function app.begin_payslip_send(
+  target_payslip_id uuid,
+  target_recipients text[],
+  target_pdf_file_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  slip       public.payslips%rowtype;
+  actor_id   uuid;
+  actor_role app.member_role;
+  clean      text[];
+  address    text;
+begin
+  select * into slip from public.payslips where id = target_payslip_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'payslip_not_found');
+  end if;
+
+  select member_id, member_role into actor_id, actor_role
+    from app.current_member(slip.organization_id);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if app.role_rank(actor_role) < app.role_rank('admin') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+
+  if slip.status not in ('pending_approval', 'approved') then
+    return jsonb_build_object('ok', false, 'reason', 'not_sendable',
+                              'current_status', slip.status::text);
+  end if;
+
+  if target_pdf_file_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'pdf_required');
+  end if;
+
+  clean := '{}';
+  foreach address in array coalesce(target_recipients, '{}') loop
+    address := lower(btrim(address));
+    if address = '' then continue; end if;
+    if address !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
+      return jsonb_build_object('ok', false, 'reason', 'invalid_recipient', 'address', address);
+    end if;
+    if not (address = any (clean)) then clean := array_append(clean, address); end if;
+  end loop;
+
+  if array_length(clean, 1) is null then
+    return jsonb_build_object('ok', false, 'reason', 'recipient_required');
+  end if;
+  if array_length(clean, 1) > 5 then
+    return jsonb_build_object('ok', false, 'reason', 'too_many_recipients');
+  end if;
+
+  update public.payslips
+     set status        = 'sending',
+         recipients    = clean,
+         pdf_file_id   = target_pdf_file_id,
+         approved_by   = coalesce(slip.approved_by, actor_id),
+         approved_at   = coalesce(slip.approved_at, now()),
+         send_attempts = slip.send_attempts + 1,
+         last_send_attempt_at = now(),
+         send_error    = null,
+         updated_by    = auth.uid()
+   where id = slip.id;
+
+  return jsonb_build_object('ok', true, 'payslip_id', slip.id, 'recipients', clean);
+end;
+$$;
+
+comment on function app.begin_payslip_send is
+  '給与明細の送信を始める（admin 以上）。二重送信は status = sending で止める。';
+
+create or replace function app.finish_payslip_send(
+  target_payslip_id uuid,
+  succeeded boolean,
+  failure_message text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  slip     public.payslips%rowtype;
+  actor_id uuid;
+begin
+  select * into slip from public.payslips where id = target_payslip_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'payslip_not_found');
+  end if;
+  if slip.status <> 'sending' then
+    return jsonb_build_object('ok', false, 'reason', 'not_sending',
+                              'current_status', slip.status::text);
+  end if;
+
+  select member_id into actor_id from app.current_member(slip.organization_id);
+
+  if succeeded then
+    update public.payslips
+       set status     = 'sent',
+           sent_at    = now(),
+           sent_by    = actor_id,
+           send_error = null,
+           updated_by = auth.uid()
+     where id = slip.id;
+  else
+    update public.payslips
+       set status     = 'approved',
+           send_error = failure_message,
+           updated_by = auth.uid()
+     where id = slip.id;
+  end if;
+
+  return jsonb_build_object('ok', true, 'payslip_id', slip.id, 'sent', succeeded);
+end;
+$$;
+
+comment on function app.finish_payslip_send is
+  '送信の結果を記録する。失敗したら「承認済み・未送信」に戻し、再送できるようにする。';
+
+
+-- =============================================================================
+-- 8. 破棄
+--
+--   送信済みの明細を直す唯一の方法。番号は消費したまま残す。
+-- =============================================================================
+
+create or replace function app.discard_payslip(
+  target_payslip_id uuid,
+  reason text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  slip       public.payslips%rowtype;
+  actor_id   uuid;
+  actor_role app.member_role;
+begin
+  select * into slip from public.payslips where id = target_payslip_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'payslip_not_found');
+  end if;
+
+  select member_id, member_role into actor_id, actor_role
+    from app.current_member(slip.organization_id);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if app.role_rank(actor_role) < app.role_rank('admin') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+
+  if slip.status in ('sending', 'discarded') then
+    return jsonb_build_object('ok', false, 'reason', 'not_discardable',
+                              'current_status', slip.status::text);
+  end if;
+
+  update public.payslips
+     set status         = 'discarded',
+         discarded_at   = now(),
+         discard_reason = nullif(btrim(coalesce(reason, '')), ''),
+         updated_by     = auth.uid()
+   where id = slip.id;
+
+  return jsonb_build_object('ok', true, 'payslip_id', slip.id);
+end;
+$$;
+
+
+-- -----------------------------------------------------------------------------
+-- public の入口
+-- -----------------------------------------------------------------------------
+
+create or replace function public.save_payslip(
+  target_payslip_id uuid, target_member_id uuid, target_kind text,
+  target_year integer, target_month integer, target_pay_date date,
+  target_note text, target_items jsonb
+)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.save_payslip(target_payslip_id, target_member_id, target_kind,
+                          target_year, target_month, target_pay_date, target_note, target_items);
+$$;
+
+create or replace function public.begin_payslip_send(
+  target_payslip_id uuid, target_recipients text[], target_pdf_file_id uuid
+)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.begin_payslip_send(target_payslip_id, target_recipients, target_pdf_file_id);
+$$;
+
+create or replace function public.finish_payslip_send(
+  target_payslip_id uuid, succeeded boolean, failure_message text default null
+)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.finish_payslip_send(target_payslip_id, succeeded, failure_message);
+$$;
+
+create or replace function public.discard_payslip(
+  target_payslip_id uuid, reason text default null
+)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.discard_payslip(target_payslip_id, reason);
+$$;
+
+revoke execute on function app.save_payslip(uuid, uuid, text, integer, integer, date, text, jsonb)
+  from public, anon;
+revoke execute on function public.save_payslip(uuid, uuid, text, integer, integer, date, text, jsonb)
+  from public, anon;
+grant execute on function app.save_payslip(uuid, uuid, text, integer, integer, date, text, jsonb)
+  to authenticated;
+grant execute on function public.save_payslip(uuid, uuid, text, integer, integer, date, text, jsonb)
+  to authenticated;
+
+revoke execute on function app.begin_payslip_send(uuid, text[], uuid) from public, anon;
+revoke execute on function public.begin_payslip_send(uuid, text[], uuid) from public, anon;
+grant execute on function app.begin_payslip_send(uuid, text[], uuid) to authenticated;
+grant execute on function public.begin_payslip_send(uuid, text[], uuid) to authenticated;
+
+revoke execute on function app.finish_payslip_send(uuid, boolean, text) from public, anon;
+revoke execute on function public.finish_payslip_send(uuid, boolean, text) from public, anon;
+grant execute on function app.finish_payslip_send(uuid, boolean, text) to authenticated;
+grant execute on function public.finish_payslip_send(uuid, boolean, text) to authenticated;
+
+revoke execute on function app.discard_payslip(uuid, text) from public, anon;
+revoke execute on function public.discard_payslip(uuid, text) from public, anon;
+grant execute on function app.discard_payslip(uuid, text) to authenticated;
+grant execute on function public.discard_payslip(uuid, text) to authenticated;
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- 026_line.sql
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- =============================================================================
+-- 026. LINE 通知（段 1）
+--
+-- 【何をするものか】
+--   公式アカウントから本人の LINE へ通知を送る。一方向の送信だけを扱う。
+--   LINE から申請する（LIFF）・LINE でログインする、は別の段で足す。
+--
+-- 【紐付けは本人にやってもらう】
+--   管理者が全員の LINE ID を集めて回る運用は現実的でない。
+--   本人がアプリで 6 桁の連携コードを出し、公式アカウントのトークに送る。
+--   Webhook がコードを照合して紐付ける。管理者の手は一切要らない。
+--
+-- 【LINE のユーザー ID は会社ごとに違う】
+--   同じ人でも、公式アカウントが変われば別の ID になる（チャネル単位）。
+--   そのため ID は「組織 × LINE ユーザー」で一意にする。
+--
+-- 【無料枠を越えない】
+--   公式アカウントの無料プランは月 200 通まで。越えると送れずに止まる。
+--   送った通数を 1 通ずつ記録し、上限に達したら送信をやめて記録だけ残す。
+--   気づかないうちに有料プランが必要な状態になることを防ぐ。
+--
+-- 【通知の失敗で業務を止めない】
+--   通知は業務の付随物であって、業務そのものではない。
+--   送れなくても経費の承認や請求書の発行は成立する。
+--   そのため送信記録は「失敗」も含めて残し、呼び出し側は先へ進む。
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. 状態
+-- -----------------------------------------------------------------------------
+
+do $$
+begin
+  if not exists (select 1 from pg_type t join pg_namespace n on n.oid = t.typnamespace
+                  where n.nspname = 'app' and t.typname = 'line_account_status') then
+    create type app.line_account_status as enum (
+      'pending',  -- 連携コードを出したが、まだ届いていない
+      'linked',   -- 紐付け済み。通知が届く
+      'unlinked', -- 本人か管理者が解除した
+      'blocked'   -- 公式アカウントをブロックされた（送っても届かない）
+    );
+  end if;
+
+  if not exists (select 1 from pg_type t join pg_namespace n on n.oid = t.typnamespace
+                  where n.nspname = 'app' and t.typname = 'line_message_status') then
+    create type app.line_message_status as enum (
+      'sent',    -- 送れた
+      'failed',  -- 送ろうとして失敗した
+      'skipped'  -- 送らなかった（上限に達した・相手が未連携など）
+    );
+  end if;
+end;
+$$;
+
+
+-- -----------------------------------------------------------------------------
+-- 2. メンバーと LINE の紐付け
+-- -----------------------------------------------------------------------------
+
+create table if not exists public.line_accounts (
+  organization_id uuid not null references public.organizations (id) on delete restrict,
+  id              uuid primary key default gen_random_uuid(),
+
+  member_id       uuid not null references public.organization_members (id) on delete restrict,
+
+  -- 紐付くまでは null。LINE 側のユーザー ID（U で始まる 33 文字）
+  line_user_id    text,
+  -- LINE に登録されている表示名。本人確認の目安として画面に出す
+  display_name    text,
+
+  status          app.line_account_status not null default 'pending',
+
+  -- 6 桁の連携コード。使い終わったら消す（再利用させない）
+  link_code       text,
+  link_code_expires_at timestamptz,
+
+  linked_at       timestamptz,
+  unlinked_at     timestamptz,
+  blocked_at      timestamptz,
+
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  created_by      uuid references public.users (id),
+  updated_by      uuid references public.users (id),
+
+  -- 1 人につき 1 行
+  unique (organization_id, member_id),
+
+  constraint line_accounts_linked_has_user_id check (
+    status <> 'linked' or line_user_id is not null
+  )
+);
+
+comment on table public.line_accounts is
+  'メンバーと LINE の紐付け。本人が出した 6 桁のコードを公式アカウントのトークへ送ると紐付く。';
+
+comment on column public.line_accounts.line_user_id is
+  'LINE のユーザー ID。同じ人でも公式アカウント（チャネル）が違えば別の ID になるため、組織ごとに一意にする。';
+
+-- 同じ LINE ユーザーを 2 人のメンバーに紐付けない
+create unique index if not exists line_accounts_user_unique
+  on public.line_accounts (organization_id, line_user_id)
+  where line_user_id is not null;
+
+-- Webhook はコードだけを手がかりに探す。期限切れは呼び出し側で弾く
+create unique index if not exists line_accounts_link_code_unique
+  on public.line_accounts (link_code)
+  where link_code is not null;
+
+drop trigger if exists line_accounts_set_updated_at on public.line_accounts;
+create trigger line_accounts_set_updated_at
+  before update on public.line_accounts
+  for each row execute function app.set_updated_at();
+
+
+-- -----------------------------------------------------------------------------
+-- 3. 送信の記録
+--
+--   無料枠の管理に使うため、送れなかったものも含めて 1 通 1 行で残す。
+-- -----------------------------------------------------------------------------
+
+create table if not exists public.line_messages (
+  organization_id uuid not null references public.organizations (id) on delete restrict,
+  id              uuid primary key default gen_random_uuid(),
+
+  line_account_id uuid references public.line_accounts (id) on delete restrict,
+  -- 何の出来事で送ったか。設定の on / off と同じ値を使う
+  event_type      text not null,
+  -- 送った本文。後から「何を送ったか」を確認できるようにする
+  body            text not null,
+
+  status          app.line_message_status not null,
+  -- 失敗・見送りの理由
+  reason          text,
+
+  sent_at         timestamptz,
+  created_at      timestamptz not null default now()
+);
+
+comment on table public.line_messages is
+  'LINE の送信記録。無料枠（月 200 通）の管理に使うため、送れなかったものも残す。';
+
+-- 月ごとの通数を数えるための索引
+create index if not exists line_messages_month_idx
+  on public.line_messages (organization_id, created_at desc);
+
+
+-- -----------------------------------------------------------------------------
+-- 4. RLS
+--
+--   本人は自分の紐付けを見られる。admin 以上は全員分を見られる。
+--   書き込みはすべて SECURITY DEFINER の関数を通すため、
+--   authenticated には INSERT / UPDATE を与えない。
+-- -----------------------------------------------------------------------------
+
+alter table public.line_accounts enable row level security;
+alter table public.line_messages enable row level security;
+alter table public.line_accounts force row level security;
+alter table public.line_messages force row level security;
+
+revoke all on public.line_accounts, public.line_messages from anon, authenticated;
+grant select on public.line_accounts to authenticated;
+grant select on public.line_messages to authenticated;
+
+drop policy if exists line_accounts_select on public.line_accounts;
+create policy line_accounts_select on public.line_accounts
+  for select to authenticated
+  using (
+    (select app.has_role(organization_id, 'admin'))
+    or member_id = (select app.current_member_id(organization_id))
+  );
+
+-- 送信記録は admin 以上だけ。誰に何を送ったかは運用の情報
+drop policy if exists line_messages_select on public.line_messages;
+create policy line_messages_select on public.line_messages
+  for select to authenticated
+  using ((select app.has_role(organization_id, 'admin')));
+
+
+-- =============================================================================
+-- 5. 連携コードの発行（本人）
+--
+--   コードは 6 桁の数字。10 分で切れる。
+--   桁数を増やしても打ち間違いが増えるだけなので、短い有効期限で守る。
+-- =============================================================================
+
+create or replace function app.issue_line_link_code(target_organization_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  actor_id uuid;
+  code     text;
+  attempts integer := 0;
+begin
+  select member_id into actor_id from app.current_member(target_organization_id);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+
+  -- 万に一つの重複に備えて数回試す
+  loop
+    attempts := attempts + 1;
+    code := lpad((floor(random() * 1000000))::integer::text, 6, '0');
+    exit when not exists (select 1 from public.line_accounts where link_code = code);
+    if attempts >= 10 then
+      return jsonb_build_object('ok', false, 'reason', 'code_generation_failed');
+    end if;
+  end loop;
+
+  insert into public.line_accounts (
+    organization_id, member_id, status, link_code, link_code_expires_at, created_by, updated_by
+  ) values (
+    target_organization_id, actor_id, 'pending', code, now() + interval '10 minutes',
+    auth.uid(), auth.uid()
+  )
+  on conflict (organization_id, member_id) do update
+    set status               = 'pending',
+        link_code            = excluded.link_code,
+        link_code_expires_at = excluded.link_code_expires_at,
+        updated_by           = auth.uid();
+
+  return jsonb_build_object('ok', true, 'code', code, 'expires_in_minutes', 10);
+end;
+$$;
+
+comment on function app.issue_line_link_code is
+  '自分の LINE を紐付けるための 6 桁のコードを出す（10 分有効）。他人の分は出せない。';
+
+
+-- =============================================================================
+-- 6. 紐付け（Webhook から。service_role で呼ぶ）
+-- =============================================================================
+
+create or replace function app.link_line_account(
+  target_code         text,
+  target_line_user_id text,
+  target_display_name text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  row_ public.line_accounts%rowtype;
+begin
+  if target_code is null or target_line_user_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'invalid_input');
+  end if;
+
+  select * into row_ from public.line_accounts
+   where link_code = btrim(target_code)
+   for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'code_not_found');
+  end if;
+  if row_.link_code_expires_at is null or row_.link_code_expires_at < now() then
+    return jsonb_build_object('ok', false, 'reason', 'code_expired');
+  end if;
+
+  -- 同じ LINE が別のメンバーに紐付いていたら、そちらを先に外す。
+  -- 端末の持ち主が変わった場合に、古い紐付けが残って誤送信するのを防ぐ。
+  update public.line_accounts
+     set line_user_id = null,
+         status       = 'unlinked',
+         unlinked_at  = now()
+   where organization_id = row_.organization_id
+     and line_user_id    = target_line_user_id
+     and id <> row_.id;
+
+  update public.line_accounts
+     set line_user_id         = target_line_user_id,
+         display_name         = nullif(btrim(coalesce(target_display_name, '')), ''),
+         status               = 'linked',
+         linked_at            = now(),
+         unlinked_at          = null,
+         blocked_at           = null,
+         link_code            = null,
+         link_code_expires_at = null
+   where id = row_.id;
+
+  return jsonb_build_object('ok', true, 'organization_id', row_.organization_id,
+                            'member_id', row_.member_id);
+end;
+$$;
+
+comment on function app.link_line_account is
+  'Webhook から呼ぶ。コードが合えば紐付ける。使ったコードはその場で消す（再利用させない）。';
+
+
+-- =============================================================================
+-- 7. 解除とブロック
+-- =============================================================================
+
+create or replace function app.unlink_line_account(target_member_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  row_       public.line_accounts%rowtype;
+  actor_id   uuid;
+  actor_role app.member_role;
+begin
+  select * into row_ from public.line_accounts where member_id = target_member_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'not_linked');
+  end if;
+
+  select member_id, member_role into actor_id, actor_role
+    from app.current_member(row_.organization_id);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+
+  -- 本人は自分の分を、admin 以上は全員分を外せる
+  if actor_id <> target_member_id
+     and app.role_rank(actor_role) < app.role_rank('admin') then
+    return jsonb_build_object('ok', false, 'reason', 'not_own_record');
+  end if;
+
+  update public.line_accounts
+     set line_user_id         = null,
+         status               = 'unlinked',
+         unlinked_at          = now(),
+         link_code            = null,
+         link_code_expires_at = null,
+         updated_by           = auth.uid()
+   where id = row_.id;
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- ブロックされたら送信をやめる。Webhook の unfollow から呼ぶ
+create or replace function app.mark_line_blocked(target_line_user_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  affected integer;
+begin
+  update public.line_accounts
+     set status     = 'blocked',
+         blocked_at = now()
+   where line_user_id = target_line_user_id
+     and status = 'linked';
+
+  get diagnostics affected = row_count;
+  return jsonb_build_object('ok', true, 'updated', affected);
+end;
+$$;
+
+
+-- =============================================================================
+-- 8. 送信の記録と、今月の通数
+--
+--   無料枠の判断は「今月すでに何通送ったか」で行う。
+--   日付は JST で数える（UTC で数えると月初と月末がずれる）。
+-- =============================================================================
+
+create or replace function app.line_sent_this_month(target_organization_id uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select count(*)::integer
+    from public.line_messages
+   where organization_id = target_organization_id
+     and status = 'sent'
+     and (created_at at time zone 'Asia/Tokyo')::date
+         >= date_trunc('month', app.today_jst())::date;
+$$;
+
+comment on function app.line_sent_this_month is
+  '今月すでに送った通数（JST）。無料枠 200 通に達したかの判断に使う。';
+
+create or replace function app.record_line_message(
+  target_organization_id uuid,
+  target_line_account_id uuid,
+  target_event_type      text,
+  target_body            text,
+  target_status          text,
+  target_reason          text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  new_id uuid;
+begin
+  if target_status not in ('sent', 'failed', 'skipped') then
+    return jsonb_build_object('ok', false, 'reason', 'invalid_status');
+  end if;
+
+  insert into public.line_messages (
+    organization_id, line_account_id, event_type, body, status, reason, sent_at
+  ) values (
+    target_organization_id, target_line_account_id, target_event_type, target_body,
+    target_status::app.line_message_status,
+    nullif(btrim(coalesce(target_reason, '')), ''),
+    case when target_status = 'sent' then now() else null end
+  )
+  returning id into new_id;
+
+  return jsonb_build_object('ok', true, 'id', new_id);
+end;
+$$;
+
+
+-- -----------------------------------------------------------------------------
+-- 9. public の入口と権限
+--
+--   本人が呼ぶのは「コードを出す」「解除する」の 2 つだけ。
+--   紐付け・ブロック・記録は Webhook とサーバー側から service_role で呼ぶため、
+--   authenticated には渡さない。
+-- -----------------------------------------------------------------------------
+
+create or replace function public.issue_line_link_code(target_organization_id uuid)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.issue_line_link_code(target_organization_id);
+$$;
+
+create or replace function public.unlink_line_account(target_member_id uuid)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.unlink_line_account(target_member_id);
+$$;
+
+-- Webhook とサーバー側から service_role で呼ぶもの。
+-- Supabase のクライアントは public スキーマしか呼べないため、入口だけ用意する。
+create or replace function public.link_line_account(
+  target_code text, target_line_user_id text, target_display_name text default null
+)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.link_line_account(target_code, target_line_user_id, target_display_name);
+$$;
+
+create or replace function public.mark_line_blocked(target_line_user_id text)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.mark_line_blocked(target_line_user_id);
+$$;
+
+create or replace function public.record_line_message(
+  target_organization_id uuid, target_line_account_id uuid, target_event_type text,
+  target_body text, target_status text, target_reason text default null
+)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.record_line_message(target_organization_id, target_line_account_id,
+                                 target_event_type, target_body, target_status, target_reason);
+$$;
+
+revoke execute on function app.issue_line_link_code(uuid) from public, anon;
+revoke execute on function public.issue_line_link_code(uuid) from public, anon;
+grant execute on function app.issue_line_link_code(uuid) to authenticated;
+grant execute on function public.issue_line_link_code(uuid) to authenticated;
+
+revoke execute on function app.unlink_line_account(uuid) from public, anon;
+revoke execute on function public.unlink_line_account(uuid) from public, anon;
+grant execute on function app.unlink_line_account(uuid) to authenticated;
+grant execute on function public.unlink_line_account(uuid) to authenticated;
+
+-- 以下は service_role 専用。authenticated には渡さない
+revoke execute on function app.link_line_account(text, text, text) from public, anon, authenticated;
+revoke execute on function public.link_line_account(text, text, text)
+  from public, anon, authenticated;
+grant execute on function app.link_line_account(text, text, text) to service_role;
+grant execute on function public.link_line_account(text, text, text) to service_role;
+
+revoke execute on function app.mark_line_blocked(text) from public, anon, authenticated;
+revoke execute on function public.mark_line_blocked(text) from public, anon, authenticated;
+grant execute on function app.mark_line_blocked(text) to service_role;
+grant execute on function public.mark_line_blocked(text) to service_role;
+
+revoke execute on function app.record_line_message(uuid, uuid, text, text, text, text)
+  from public, anon, authenticated;
+revoke execute on function public.record_line_message(uuid, uuid, text, text, text, text)
+  from public, anon, authenticated;
+grant execute on function app.record_line_message(uuid, uuid, text, text, text, text)
+  to service_role;
+grant execute on function public.record_line_message(uuid, uuid, text, text, text, text)
+  to service_role;
+revoke execute on function app.line_sent_this_month(uuid) from public, anon;
+grant execute on function app.line_sent_this_month(uuid) to authenticated;
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- 027_payslip_visibility.sql
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- =============================================================================
+-- 027: 給与明細は、送られてから本人に見せる
+--
+-- 【何が問題だったか】
+--   025 の payslips_select は「admin 以上、または本人」で、状態を見ていなかった。
+--   そのため管理者が作りかけている明細（下書き・送信待ち）や、送る前に破棄した明細が、
+--   本人の「給与明細」の一覧に出ていた。金額が確定する前の数字を本人が見てしまう。
+--
+-- 【どう直すか】
+--   本人に見せるのは、一度でも送ったもの（sent_at が入っているもの）だけにする。
+--     - 送信済み                     … 見える
+--     - 送ったあとで破棄したもの     … 見える（本人の手元に PDF が届いているので、
+--                                      「破棄された」ことが分かる方が混乱しない）
+--     - 下書き・送信待ち・送る前の破棄 … 見えない
+--   admin 以上は従来どおりすべて見える。
+--   明細の行（payslip_items）も同じ条件にする。親が見えないのに行だけ見える状態を作らない。
+--
+-- 【何度流しても同じ結果になる】
+--   Supabase の SQL Editor は複数の文を 1 つのトランザクションにまとめないため、
+--   drop policy if exists → create policy の形にしている（docs/handover.md 2-3）。
+-- =============================================================================
+
+drop policy if exists payslips_select on public.payslips;
+create policy payslips_select on public.payslips
+  for select to authenticated
+  using (
+    (select app.has_role(organization_id, 'admin'))
+    or (
+      member_id = (select app.current_member_id(organization_id))
+      and sent_at is not null
+    )
+  );
+
+drop policy if exists payslip_items_select on public.payslip_items;
+create policy payslip_items_select on public.payslip_items
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.payslips p
+       where p.id = payslip_items.payslip_id
+         and (
+           (select app.has_role(p.organization_id, 'admin'))
+           or (
+             p.member_id = (select app.current_member_id(p.organization_id))
+             and p.sent_at is not null
+           )
+         )
+    )
+  );
+
+comment on policy payslips_select on public.payslips is
+  'admin 以上はすべて。本人は一度でも送られた明細（sent_at あり）だけ。作りかけの明細を本人に見せない（027）。';
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- 028_performance_client_optional.sql
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- =============================================================================
+-- 028. 実績の「クライアント」を会社設定で使う／使わないを選べるようにする
+--
+-- 【なぜ】
+--   実績の標準は「どの現場で・だれが・何件」を見えるようにすること。
+--   クライアント（その仕事の発注元・委託元）を記録する業務がない会社もある（利用者に確認、2026-10-11）。
+--   これまでは必須だったため、取引先を登録しないと実績が 1 件も登録できなかった。
+--
+-- 【変えること】
+--   1. performance_entries.client_id を空にできるようにする
+--   2. app.save_performance_day を差し替える
+--      - 会社設定 performance_client_enabled が true の会社: これまでどおり必須（無ければ client_required）
+--      - false（既定）の会社: 受け取っても保存しない（null で入れる）
+--
+-- 【既存のデータ】
+--   消さない・書き換えない。後から無効にした会社でも、それまでのクライアントは残る。
+--
+-- 何度流しても同じ結果になる（SQL Editor はトランザクションにならないため）。
+-- =============================================================================
+
+alter table public.performance_entries alter column client_id drop not null;
+
+comment on column public.performance_entries.client_id is
+  'その仕事の発注元（取引先）。会社設定 performance_client_enabled が true の会社だけ必須。false の会社では null（028）。';
+
+create or replace function app.save_performance_day(
+  target_day_id    uuid,
+  target_member_id uuid,
+  target_work_date date,
+  target_worked    boolean,
+  target_note      text,
+  target_entries   jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  m          public.organization_members%rowtype;
+  day        public.performance_days%rowtype;
+  org        uuid;
+  actor_id   uuid;
+  actor_role app.member_role;
+  is_admin   boolean;
+  is_self    boolean;
+  days_ago   integer;
+  entry      jsonb;
+  idx        integer := 0;
+  v_carrier  public.performance_carriers%rowtype;
+  v_site     public.performance_sites%rowtype;
+  v_client   public.partners%rowtype;
+  n_mnp integer; n_new integer; n_up integer;
+  n_card integer; n_denki integer; n_hikari integer;
+  created    boolean;
+  use_client boolean;
+  v_client_id uuid;
+begin
+  -- ── 対象のメンバーと組織 ──────────────────────────────────
+  select * into m from public.organization_members
+   where id = target_member_id and deleted_at is null;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'member_not_found');
+  end if;
+  org := m.organization_id;
+
+  -- 会社設定: 実績にクライアント（発注元）を記録するか（既定は記録しない）
+  use_client := coalesce((select (value #>> '{}')::boolean from public.organization_settings
+                           where organization_id = org and key = 'performance_client_enabled'), false);
+
+  select member_id, member_role into actor_id, actor_role from app.current_member(org);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if app.role_rank(actor_role) < app.role_rank('member') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+
+  is_admin := app.role_rank(actor_role) >= app.role_rank('admin');
+  is_self  := (actor_id = target_member_id);
+
+  -- 他人の実績を登録・修正できるのは管理者のみ
+  if not is_admin and not is_self then
+    return jsonb_build_object('ok', false, 'reason', 'not_own_record');
+  end if;
+
+  -- ── 日付 ────────────────────────────────────────────────
+  if target_work_date is null then
+    return jsonb_build_object('ok', false, 'reason', 'date_required');
+  end if;
+  if target_work_date > app.today_jst() then
+    return jsonb_build_object('ok', false, 'reason', 'future_date');
+  end if;
+  days_ago := app.today_jst() - target_work_date;
+
+  if target_worked is null then
+    return jsonb_build_object('ok', false, 'reason', 'worked_required');
+  end if;
+
+  -- ── 対象の行（編集か新規か） ───────────────────────────────
+  if target_day_id is not null then
+    select * into day from public.performance_days
+     where id = target_day_id and deleted_at is null
+     for update;
+    if not found or day.organization_id <> org then
+      return jsonb_build_object('ok', false, 'reason', 'day_not_found');
+    end if;
+    -- 本人・日付は動かせない（別の日にしたいなら新しく作る）
+    if day.member_id <> target_member_id or day.work_date <> target_work_date then
+      return jsonb_build_object('ok', false, 'reason', 'identity_change_not_allowed');
+    end if;
+  else
+    -- 同じ人・同じ日が既にあるなら、新規ではなくそれを編集する
+    select * into day from public.performance_days
+     where organization_id = org
+       and member_id = target_member_id
+       and work_date = target_work_date
+       and deleted_at is null
+     for update;
+    if found then
+      return jsonb_build_object(
+        'ok', false, 'reason', 'duplicate_day', 'performance_day_id', day.id
+      );
+    end if;
+  end if;
+
+  created := day.id is null;
+
+  -- ── 編集できる期間 ───────────────────────────────────────
+  if not is_admin then
+    if created then
+      -- 新規登録: 3 日以内なら本人が出せる
+      if days_ago > app.performance_submit_window_days() then
+        return jsonb_build_object('ok', false, 'reason', 'submit_window_closed');
+      end if;
+    else
+      -- 編集: 当日のみ本人が直せる
+      if days_ago > 0 then
+        return jsonb_build_object('ok', false, 'reason', 'edit_window_closed');
+      end if;
+    end if;
+  end if;
+
+  -- ── 明細の形 ────────────────────────────────────────────
+  if target_entries is null or jsonb_typeof(target_entries) <> 'array' then
+    return jsonb_build_object('ok', false, 'reason', 'entries_invalid');
+  end if;
+
+  if target_worked = false and jsonb_array_length(target_entries) > 0 then
+    return jsonb_build_object('ok', false, 'reason', 'entries_without_work');
+  end if;
+
+  if jsonb_array_length(target_entries) > 50 then
+    return jsonb_build_object('ok', false, 'reason', 'too_many_entries');
+  end if;
+
+  -- 先に全件を検査する（途中で失敗して一部だけ保存されるのを避ける）
+  for entry in select * from jsonb_array_elements(target_entries) loop
+    idx := idx + 1;
+
+    select * into v_carrier from public.performance_carriers
+     where id = (entry ->> 'carrier_id')::uuid and organization_id = org;
+    if not found then
+      return jsonb_build_object('ok', false, 'reason', 'carrier_not_found', 'index', idx);
+    end if;
+
+    select * into v_site from public.performance_sites
+     where id = (entry ->> 'site_id')::uuid
+       and organization_id = org
+       and deleted_at is null;
+    if not found then
+      return jsonb_build_object('ok', false, 'reason', 'site_not_found', 'index', idx);
+    end if;
+
+    -- 複合外部キーでも弾かれるが、利用者に直せる理由を返すためここで見る
+    if v_site.carrier_id <> v_carrier.id then
+      return jsonb_build_object('ok', false, 'reason', 'site_carrier_mismatch', 'index', idx);
+    end if;
+
+    -- クライアントは会社設定で使う会社だけ必須（028）。使わない会社では受け取っても保存しない
+    if use_client then
+      if nullif(entry ->> 'client_id', '') is null then
+        return jsonb_build_object('ok', false, 'reason', 'client_required', 'index', idx);
+      end if;
+      select * into v_client from public.partners
+       where id = (entry ->> 'client_id')::uuid
+         and organization_id = org
+         and deleted_at is null;
+      if not found then
+        return jsonb_build_object('ok', false, 'reason', 'client_not_found', 'index', idx);
+      end if;
+    end if;
+
+    begin
+      n_mnp    := coalesce((entry ->> 'mnp')::integer, 0);
+      n_new    := coalesce((entry ->> 'new')::integer, 0);
+      n_up     := coalesce((entry ->> 'up')::integer, 0);
+      n_card   := coalesce((entry ->> 'card')::integer, 0);
+      n_denki  := coalesce((entry ->> 'denki')::integer, 0);
+      n_hikari := coalesce((entry ->> 'hikari')::integer, 0);
+    exception when others then
+      return jsonb_build_object('ok', false, 'reason', 'count_invalid', 'index', idx);
+    end;
+
+    if n_mnp    not between 0 and 999 or n_new   not between 0 and 999
+    or n_up     not between 0 and 999 or n_card  not between 0 and 999
+    or n_denki  not between 0 and 999 or n_hikari not between 0 and 999 then
+      return jsonb_build_object('ok', false, 'reason', 'count_out_of_range', 'index', idx);
+    end if;
+
+    -- そのキャリアで扱わない項目に件数が入っているのは入力ミス
+    if (not v_carrier.uses_mnp    and n_mnp    > 0)
+    or (not v_carrier.uses_new    and n_new    > 0)
+    or (not v_carrier.uses_up     and n_up     > 0)
+    or (not v_carrier.uses_card   and n_card   > 0)
+    or (not v_carrier.uses_denki  and n_denki  > 0)
+    or (not v_carrier.uses_hikari and n_hikari > 0) then
+      return jsonb_build_object('ok', false, 'reason', 'item_not_used_by_carrier', 'index', idx);
+    end if;
+  end loop;
+
+  -- ── 稼働日を作る / 直す ──────────────────────────────────
+  if created then
+    insert into public.performance_days
+      (organization_id, member_id, work_date, worked, note, created_by, updated_by)
+    values
+      (org, target_member_id, target_work_date, target_worked,
+       nullif(btrim(coalesce(target_note, '')), ''), auth.uid(), auth.uid())
+    returning * into day;
+  else
+    -- 明細を先に消すのは、worked を false に落とすときにトリガへ掛からないため
+    delete from public.performance_entries where performance_day_id = day.id;
+
+    update public.performance_days
+       set worked     = target_worked,
+           note       = nullif(btrim(coalesce(target_note, '')), ''),
+           updated_by = auth.uid()
+     where id = day.id
+    returning * into day;
+  end if;
+
+  -- ── 明細を入れ直す ───────────────────────────────────────
+  for entry in select * from jsonb_array_elements(target_entries) loop
+    insert into public.performance_entries (
+      organization_id, performance_day_id, carrier_id, site_id, client_id,
+      mnp_count, new_count, up_count, card_count, denki_count, hikari_count,
+      created_by, updated_by
+    ) values (
+      org, day.id,
+      (entry ->> 'carrier_id')::uuid,
+      (entry ->> 'site_id')::uuid,
+      case when use_client then nullif(entry ->> 'client_id', '')::uuid end,
+      coalesce((entry ->> 'mnp')::integer, 0),
+      coalesce((entry ->> 'new')::integer, 0),
+      coalesce((entry ->> 'up')::integer, 0),
+      coalesce((entry ->> 'card')::integer, 0),
+      coalesce((entry ->> 'denki')::integer, 0),
+      coalesce((entry ->> 'hikari')::integer, 0),
+      auth.uid(), auth.uid()
+    );
+  end loop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'performance_day_id', day.id,
+    'created', created,
+    'entry_count', jsonb_array_length(target_entries)
+  );
+end;
+$$;
+
+comment on function app.save_performance_day is
+  '稼働日と実績明細をまとめて保存する。明細は全削除 → 再挿入。編集は当日のみ本人、未提出の過去日の新規登録は 3 日以内なら本人。クライアントは会社設定 performance_client_enabled のときだけ必須（028）。';
+
 -- =============================================================================
 -- 完了確認
 --
