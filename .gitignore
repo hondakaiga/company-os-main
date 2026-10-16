@@ -17,6 +17,9 @@ next-env.d.ts
 .env.*.local
 !.env.example
 
+# 構築ツールの途中経過と記録（会社ごと。秘密の値は含まないが、リポジトリには入れない）
+.setup/
+
 # Vercel / Supabase
 .vercel
 .supabase/

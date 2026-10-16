@@ -1,0 +1,192 @@
+/**
+ * 構築ツールの部品の検査。
+ * 実際のファイル（create-organization.sql など）を書き換えられるかも確かめる。
+ * ファイルの形が変わって書き換えに失敗すると、構築の途中で止まるため。
+ */
+
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+
+import { describe, expect, it } from 'vitest'
+
+import {
+  buildEnvVars,
+  failedChecks,
+  fillOrganizationSql,
+  fillScheduledSendingSql,
+  inspectBundle,
+  isValidSlug,
+  pickProductionDomain,
+  pickSupabaseKeys,
+  randomSecret,
+  sqlLiteral,
+  toVercelEnv,
+  upsertSettingSql,
+  vercelProjectName,
+} from '../../scripts/setup/lib'
+
+const deploy = (name: string) => readFileSync(path.join(process.cwd(), 'supabase/deploy', name), 'utf8')
+
+describe('fillOrganizationSql', () => {
+  it('実際のファイルの 4 行を書き換える', () => {
+    const out = fillOrganizationSql(deploy('create-organization.sql'), {
+      slug: 'abc-shoji',
+      name: "O'Brien 商事",
+      legalName: null,
+      ownerEmail: 'owner@abc.example',
+    })
+    expect(out).toMatch(/v_slug\s+text := 'abc-shoji';/)
+    expect(out).toMatch(/v_name\s+text := 'O''Brien 商事';/)
+    expect(out).toMatch(/v_legal_name\s+text := null;/)
+    expect(out).toMatch(/v_owner_email text := 'owner@abc.example';/)
+  })
+
+  it('正式名称を入れられる', () => {
+    const out = fillOrganizationSql(deploy('create-organization.sql'), {
+      slug: 'abc',
+      name: 'ABC',
+      legalName: '株式会社ABC',
+      ownerEmail: 'a@b.example',
+    })
+    expect(out).toMatch(/v_legal_name\s+text := '株式会社ABC';/)
+  })
+
+  it('書き換え先が無ければ止まる', () => {
+    expect(() =>
+      fillOrganizationSql('select 1', { slug: 'a', name: 'b', legalName: null, ownerEmail: 'c@d.e' }),
+    ).toThrow()
+  })
+})
+
+describe('fillScheduledSendingSql', () => {
+  it('実際のファイルの 2 行を書き換える', () => {
+    const out = fillScheduledSendingSql(deploy('enable-scheduled-sending.sql'), 'https://x.vercel.app', 'secret$1value')
+    expect(out).toContain("app_url     text := 'https://x.vercel.app';")
+    expect(out).toContain("cron_secret text := 'secret$1value';")
+  })
+})
+
+describe('upsertSettingSql', () => {
+  it('JSON にして入れ、あれば上書きする', () => {
+    const sql = upsertSettingSql("o'k", 'alert_recipients', ['a@b.example'])
+    expect(sql).toContain(`'["a@b.example"]'::jsonb`)
+    expect(sql).toContain("slug = 'o''k'")
+    expect(sql).toContain('on conflict (organization_id, key) do update')
+  })
+})
+
+describe('pickSupabaseKeys', () => {
+  it('新しい形式を優先する', () => {
+    const keys = pickSupabaseKeys([
+      { name: 'anon', api_key: 'eyJanon' },
+      { name: 'service_role', api_key: 'eyJsrv' },
+      { name: 'default', api_key: 'sb_publishable_abc' },
+      { name: 'default', api_key: 'sb_secret_xyz' },
+    ])
+    expect(keys).toEqual({ kind: 'new', publishable: 'sb_publishable_abc', secret: 'sb_secret_xyz' })
+  })
+
+  it('新しい形式が無ければ旧形式', () => {
+    expect(pickSupabaseKeys([{ name: 'anon', api_key: 'a' }, { name: 'service_role', api_key: 's' }])).toEqual({
+      kind: 'legacy',
+      anon: 'a',
+      serviceRole: 's',
+    })
+  })
+
+  it('どちらも無ければ null', () => {
+    expect(pickSupabaseKeys([])).toBeNull()
+  })
+})
+
+describe('buildEnvVars / toVercelEnv', () => {
+  const base = {
+    supabaseUrl: 'https://r.supabase.co',
+    keys: { kind: 'new' as const, publishable: 'sb_publishable_p', secret: 'sb_secret_s' },
+    appUrl: 'https://a.vercel.app',
+    cronSecret: 'c',
+    encryptionKey: 'e',
+    mailSafeAddress: 'me@example.com',
+  }
+
+  it('公開の値は config、キーは secret', () => {
+    const vars = buildEnvVars(base)
+    const kind = (k: string) => vars.find((v) => v.key === k)?.kind
+    expect(kind('NEXT_PUBLIC_SUPABASE_URL')).toBe('config')
+    expect(kind('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY')).toBe('config')
+    expect(kind('SUPABASE_SECRET_KEY')).toBe('secret')
+    expect(kind('CRON_SECRET')).toBe('secret')
+    expect(vars.find((v) => v.key === 'MAIL_SAFE_MODE')?.value).toBe('true')
+  })
+
+  it('使わない機能の変数は入れない', () => {
+    const keys = buildEnvVars(base).map((v) => v.key)
+    expect(keys).not.toContain('RESEND_API_KEY')
+    expect(keys).not.toContain('LINE_CHANNEL_SECRET')
+    expect(keys).not.toContain('AI_PROVIDER')
+  })
+
+  it('LINE ログインは ID と秘密の 2 つそろったときだけ入れる', () => {
+    const only = buildEnvVars({ ...base, lineLoginChannelId: '123' }).map((v) => v.key)
+    expect(only).not.toContain('LINE_LOGIN_CHANNEL_ID')
+    const both = buildEnvVars({ ...base, lineLoginChannelId: '123', lineLoginChannelSecret: 's' })
+    expect(both.find((v) => v.key === 'LINE_LOGIN_CHANNEL_ID')?.kind).toBe('config')
+    expect(both.find((v) => v.key === 'LINE_LOGIN_CHANNEL_SECRET')?.kind).toBe('secret')
+  })
+
+  it('AI は 3 つそろったときだけ入れる', () => {
+    const keys = buildEnvVars({ ...base, aiProvider: 'anthropic', aiApiKey: 'k', aiModel: 'm' }).map((v) => v.key)
+    expect(keys).toEqual(expect.arrayContaining(['AI_PROVIDER', 'AI_MODEL', 'ANTHROPIC_API_KEY']))
+  })
+
+  it('NEXT_PUBLIC_ を sensitive にしない', () => {
+    for (const v of toVercelEnv(buildEnvVars(base))) {
+      if (v.key.startsWith('NEXT_PUBLIC_')) expect(v.type).toBe('encrypted')
+      if (v.type === 'sensitive') expect(v.target).not.toContain('development')
+    }
+  })
+})
+
+describe('その他の部品', () => {
+  it('識別子の決まり', () => {
+    expect(isValidSlug('abc-1')).toBe(true)
+    expect(isValidSlug('A')).toBe(false)
+    expect(isValidSlug('-abc')).toBe(false)
+  })
+
+  it('文字列リテラル', () => {
+    expect(sqlLiteral("a'b")).toBe("'a''b'")
+    expect(sqlLiteral(null)).toBe('null')
+  })
+
+  it('ランダムな値は毎回違い、十分に長い', () => {
+    const a = randomSecret()
+    expect(a.length).toBeGreaterThanOrEqual(40)
+    expect(a).not.toBe(randomSecret())
+  })
+
+  it('Vercel のプロジェクト名', () => {
+    expect(vercelProjectName('abc')).toBe('abc-company-os')
+  })
+
+  it('公開 URL は *.vercel.app のいちばん短いもの', () => {
+    expect(pickProductionDomain(['x.example.com', 'abc-company-os-team.vercel.app', 'abc-company-os.vercel.app'])).toBe(
+      'abc-company-os.vercel.app',
+    )
+    expect(pickProductionDomain(['x.example.com'])).toBeNull()
+  })
+
+  it('確認の結果から OK でないものを拾う', () => {
+    expect(
+      failedChecks([
+        { 確認する項目: 'テーブル', 結果: '30 個', 判定: 'OK' },
+        { 確認する項目: 'RLS', 結果: '1 個漏れ', 判定: '不足' },
+      ]),
+    ).toEqual(['RLS: 1 個漏れ（不足）'])
+  })
+
+  it('画面のプログラムの検査', () => {
+    expect(inspectBundle('x sb_publishable_abc y')).toEqual({ hasPublicKey: true, secretLeaked: false })
+    expect(inspectBundle('sb_secret_abcdefghijkl').secretLeaked).toBe(true)
+  })
+})
