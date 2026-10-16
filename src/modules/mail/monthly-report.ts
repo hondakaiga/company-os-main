@@ -30,6 +30,7 @@ import {
 import { buildBody, buildSubject } from './domain/monthly-report'
 import { recordEmail } from './repository'
 import { createResendProvider, resolveMailConfig } from './resend'
+import { resolveAppUrl } from '@/modules/shared/domain/app-url'
 
 /**
  * 集計対象の経費。
@@ -195,7 +196,7 @@ async function sendForOrganization(
     byPaymentMethod: summary.byPaymentMethod,
     byCategory: summary.byCategory,
     review: summary.review,
-    appUrl: process.env['NEXT_PUBLIC_APP_URL'] ?? null,
+    appUrl: resolveAppUrl(process.env),
   }
 
   const subject = buildSubject(input)

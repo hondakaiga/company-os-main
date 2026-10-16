@@ -14,8 +14,13 @@ import {
   failedChecks,
   fillOrganizationSql,
   fillScheduledSendingSql,
+  formatDnsRecords,
   inspectBundle,
   isValidSlug,
+  lineFriendUrl,
+  lineMenuLink,
+  parseGithubRemote,
+  richMenuSpec,
   pickProductionDomain,
   pickSupabaseKeys,
   randomSecret,
@@ -188,5 +193,54 @@ describe('その他の部品', () => {
   it('画面のプログラムの検査', () => {
     expect(inspectBundle('x sb_publishable_abc y')).toEqual({ hasPublicKey: true, secretLeaked: false })
     expect(inspectBundle('sb_secret_abcdefghijkl').secretLeaked).toBe(true)
+  })
+})
+
+describe('自動化の部品', () => {
+  it('公開 URL は渡したときだけ入れる', () => {
+    const base = {
+      supabaseUrl: 'https://r.supabase.co',
+      keys: { kind: 'new' as const, publishable: 'sb_publishable_p', secret: 'sb_secret_s' },
+      cronSecret: 'c',
+      encryptionKey: 'e',
+      mailSafeAddress: 'me@example.com',
+    }
+    expect(buildEnvVars(base).map((v) => v.key)).not.toContain('NEXT_PUBLIC_APP_URL')
+    expect(buildEnvVars({ ...base, appUrl: 'https://a.vercel.app' }).map((v) => v.key)).toContain('NEXT_PUBLIC_APP_URL')
+  })
+
+  it('GitHub の接続先を読む', () => {
+    expect(parseGithubRemote('https://github.com/kai/company-os.git')).toBe('kai/company-os')
+    expect(parseGithubRemote('git@github.com:kai/company-os.git')).toBe('kai/company-os')
+    expect(parseGithubRemote('https://gitlab.com/kai/x')).toBeNull()
+  })
+
+  it('友だち追加の URL', () => {
+    expect(lineFriendUrl('@abc1234')).toBe('https://line.me/R/ti/p/%40abc1234')
+  })
+
+  it('リッチメニューの行き先は LIFF があれば LIFF、無ければ外部ブラウザ', () => {
+    expect(lineMenuLink('/expenses/new', 'https://a.vercel.app', '123-abc')).toBe('https://liff.line.me/123-abc/expenses/new')
+    expect(lineMenuLink('/expenses/new', 'https://a.vercel.app', null)).toBe(
+      'https://a.vercel.app/expenses/new?openExternalBrowser=1',
+    )
+  })
+
+  it('リッチメニューのボタンは画像の幅いっぱいに並ぶ', () => {
+    for (const performance of [true, false]) {
+      const spec = richMenuSpec({ appUrl: 'https://a.vercel.app', liffId: null, performance })
+      const areas = spec.body.areas
+      expect(areas).toHaveLength(performance ? 3 : 2)
+      expect(areas.reduce((sum, a) => sum + a.bounds.width, 0)).toBe(2500)
+      expect(spec.image).toBe(performance ? 'richmenu-3.png' : 'richmenu-2.png')
+    }
+  })
+
+  it('DNS レコードを表の行にする', () => {
+    const rows = formatDnsRecords('mail.example.co.jp', [
+      { name: 'send', type: 'MX', value: 'feedback-smtp.ap-northeast-1.amazonses.com', priority: 10 },
+    ])
+    expect(rows[0]).toContain('MX')
+    expect(rows[0]).toContain('（優先度 10）')
   })
 })

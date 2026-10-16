@@ -22,7 +22,8 @@
     "verify:second-company": "bash scripts/verify-second-company.sh",
     "build:deploy-sql": "tsx scripts/build-deploy-sql.ts",
     "check:vercel": "tsx scripts/check-vercel-json.ts",
-    "setup:company": "tsx scripts/setup/new-company.ts"
+    "setup:company": "tsx scripts/setup/new-company.ts",
+    "setup:mail-live": "tsx scripts/setup/mail-live.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

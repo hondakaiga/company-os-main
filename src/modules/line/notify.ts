@@ -36,6 +36,7 @@ import {
   recordLineMessage,
   type LineTarget,
 } from './system-repository'
+import { resolveAppUrl } from '@/modules/shared/domain/app-url'
 
 /** 承認者・管理者として通知を受け取るロール。 */
 const MANAGER_ROLES: readonly MemberRole[] = ['admin', 'owner']
@@ -86,7 +87,7 @@ async function send(input: NotifyInput): Promise<number> {
 
   const body = renderLineMessage(input.event, {
     companyName: profile.legalName ?? profile.name,
-    appUrl: process.env['NEXT_PUBLIC_APP_URL'] ?? '',
+    appUrl: resolveAppUrl(process.env) ?? '',
     ...input.context,
   })
 

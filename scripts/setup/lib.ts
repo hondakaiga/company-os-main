@@ -109,7 +109,8 @@ export interface EnvVar {
 export interface EnvInput {
   supabaseUrl: string
   keys: NonNullable<ReturnType<typeof pickSupabaseKeys>>
-  appUrl: string
+  /** 省略すると、アプリが Vercel の本番 URL を自分で読む（src/modules/shared/domain/app-url.ts） */
+  appUrl?: string | undefined
   cronSecret: string
   encryptionKey: string
   mailSafeAddress: string
@@ -134,12 +135,12 @@ export interface EnvInput {
 export function buildEnvVars(input: EnvInput): EnvVar[] {
   const vars: EnvVar[] = [
     { key: 'NEXT_PUBLIC_SUPABASE_URL', value: input.supabaseUrl, kind: 'config' },
-    { key: 'NEXT_PUBLIC_APP_URL', value: input.appUrl, kind: 'config' },
     { key: 'CRON_SECRET', value: input.cronSecret, kind: 'secret' },
     { key: 'ENCRYPTION_KEY', value: input.encryptionKey, kind: 'secret' },
     { key: 'MAIL_SAFE_MODE', value: 'true', kind: 'config' },
     { key: 'MAIL_SAFE_ADDRESS', value: input.mailSafeAddress, kind: 'config' },
   ]
+  if (input.appUrl) vars.push({ key: 'NEXT_PUBLIC_APP_URL', value: input.appUrl, kind: 'config' })
   if (input.keys.kind === 'new') {
     vars.push({ key: 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', value: input.keys.publishable, kind: 'config' })
     vars.push({ key: 'SUPABASE_SECRET_KEY', value: input.keys.secret, kind: 'secret' })
@@ -206,4 +207,71 @@ export function inspectBundle(js: string): { hasPublicKey: boolean; secretLeaked
     hasPublicKey: /sb_publishable_/.test(js) || /eyJhbGciOi/.test(js),
     secretLeaked: /sb_secret_[A-Za-z0-9_-]{10,}/.test(js),
   }
+}
+
+/** git の接続先（origin）から「持ち主/リポジトリ名」を取り出す。GitHub でなければ null。 */
+export function parseGithubRemote(url: string): string | null {
+  const m = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(url.trim())
+  return m ? `${m[1]}/${m[2]}` : null
+}
+
+/** LINE 公式アカウントの ID（@ から始まる）から、友だち追加の URL を作る。 */
+export function lineFriendUrl(basicId: string): string {
+  return `https://line.me/R/ti/p/${encodeURIComponent(basicId)}`
+}
+
+/** LIFF の行き先（組織ごとに 1 つ。src/modules/line/login-setup.ts と同じ形）。 */
+export function liffEndpointUrl(appUrl: string, organizationId: string): string {
+  return `${appUrl}/liff/${organizationId}`
+}
+
+/**
+ * リッチメニューのボタンの行き先。
+ * LIFF があれば LINE の中でログイン済みで開き、無ければ Safari / Chrome で開く
+ * （LINE の中のブラウザでは Google にログインできないため）。
+ */
+export function lineMenuLink(path: string, appUrl: string, liffId: string | null): string {
+  return liffId ? `https://liff.line.me/${liffId}${path}` : `${appUrl}${path}?openExternalBrowser=1`
+}
+
+/** リッチメニューの定義と、使う画像（assets/line/ の中のファイル名）。 */
+export function richMenuSpec(input: { appUrl: string; liffId: string | null; performance: boolean }) {
+  const width = 2500
+  const height = 843
+  const buttons = [
+    { label: '経費を申請', path: '/expenses/new' },
+    { label: '交通費', path: '/expenses/transport' },
+    ...(input.performance ? [{ label: '実績を登録', path: '/performance/new' }] : []),
+  ]
+  const each = Math.floor(width / buttons.length)
+  return {
+    image: input.performance ? 'richmenu-3.png' : 'richmenu-2.png',
+    body: {
+      size: { width, height },
+      selected: true,
+      name: 'Company OS',
+      chatBarText: 'メニュー',
+      areas: buttons.map((b, i) => ({
+        bounds: { x: i * each, y: 0, width: i === buttons.length - 1 ? width - i * each : each, height },
+        action: { type: 'uri', label: b.label, uri: lineMenuLink(b.path, input.appUrl, input.liffId) },
+      })),
+    },
+  }
+}
+
+export interface DnsRecord {
+  record?: string
+  name: string
+  type: string
+  value: string
+  priority?: number | null
+}
+
+/** Resend が返した DNS レコードを、導入先に渡せる表の行にする。 */
+export function formatDnsRecords(domain: string, records: readonly DnsRecord[]): string[] {
+  return records.map((r) => {
+    const host = r.name === '' || r.name === '@' ? domain : r.name
+    const priority = r.priority === undefined || r.priority === null ? '' : `（優先度 ${r.priority}）`
+    return `${r.type.padEnd(5)} ${host}  →  ${r.value}${priority}`
+  })
 }
