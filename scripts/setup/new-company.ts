@@ -303,6 +303,7 @@ async function main(): Promise<void> {
   info(`公開 URL: ${bold(appUrl)}`)
   info(`記録: ${recordFile}`)
   info('続きは構築手順書の 第 11 章（オーナーでのログインの確認）からです。')
+  info('メールの切り替えが済んだら、構築から 1 週間ほどで Vercel・Resend・LINE の権限を外します（構築手順書 13-4）。')
 }
 
 // ────────────────────────────────────────────── 質問
