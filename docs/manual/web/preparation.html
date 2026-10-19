@@ -103,6 +103,15 @@ figure.shot {
   min-height: 90px; display: grid; place-items: center; color: var(--muted); font-size: 13px; padding: 12px;
 }
 .tablewrap { overflow-x: auto; }
+.contact { background: var(--accent-tint); border-radius: 10px; padding: 14px; display: grid; gap: 8px; }
+.contact h3 { font-size: 16px; }
+.contact dl { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 6px 14px; margin: 0; }
+.contact dt { color: var(--muted); font-size: 14px; }
+.contact dd { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+.copy { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-weight: 700; user-select: all; overflow-wrap: anywhere; }
+.copybtn { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.copybtn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 520px) { .contact dl { grid-template-columns: minmax(0,1fr); } }
 .limit { display: grid; gap: 10px; background: var(--sunken); border-radius: 10px; padding: 14px; }
 .limit h3 { font-size: 16px; }
 .limit table { background: var(--surface); }
@@ -152,7 +161,7 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
       パスワードと 2 段階認証は、貴社でだけ管理してください。導入担当者にお伝えいただく必要はありません。
     </p>
     <p class="note rehearsal" id="rehearsal-note" hidden>
-      <b>リハーサルの方へ</b>: このページは本番の導入先と同じものです。リハーサルでは、手順 3・4・9 だけ、
+      <b>リハーサルの方へ</b>: このページは本番の導入先と同じものです。リハーサルでは、手順 3・4・8 だけ、
       それぞれの手順の中の「リハーサルの場合」の説明に従ってください。料金はかかりません。
     </p>
   </header>
@@ -166,7 +175,7 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
           <li><input type="checkbox" id="t-prep-mail"><label for="t-prep-mail">会社で管理するメールアドレス</label></li>
           <li><input type="checkbox" id="t-prep-phone"><label for="t-prep-phone">SMS（ショートメッセージ）を受け取れるスマホ（本人確認に使います）</label></li>
           <li><input type="checkbox" id="t-prep-google"><label for="t-prep-google">オーナーになる方の Google アカウント（会社の Google アカウント、または Gmail）</label></li>
-          <li><input type="checkbox" id="t-prep-card"><label for="t-prep-card">会社のクレジットカード（手順 9 の有料プランで使います）</label></li>
+          <li><input type="checkbox" id="t-prep-card"><label for="t-prep-card">会社のクレジットカード（手順 8 の有料プランで使います）</label></li>
           <li><input type="checkbox" id="t-prep-sheet"><label for="t-prep-sheet">別にお渡しした<b>「ご記入シート」</b>（登録しながら書き込めます）</label></li>
         </ol>
       </div>
@@ -193,10 +202,10 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
         <p class="why">経費や実績などのデータを保管する場所です。</p>
         <ol class="tasks">
           <li><input type="checkbox" id="t-sb-1"><label for="t-sb-1"><span class="site">supabase.com</span> を開き、<span class="ui">Start your project</span> → <span class="ui">Continue with GitHub</span> を押す（手順 2 の GitHub のアカウントで登録されます）</label></li>
-          <li><input type="checkbox" id="t-sb-2"><label for="t-sb-2"><b>組織（Organization）</b>を作る。名前は会社名で構いません（ご記入シートに書いてください）</label></li>
+          <li><input type="checkbox" id="t-sb-2"><label for="t-sb-2"><b>組織（Organization）</b>を作る。名前は会社名（例: 会社の略称）にしてください。<b>GitHub のユーザー名とは別のもの</b>です（ご記入シートには、この組織の名前を書いてください）</label></li>
         </ol>
         <p class="note rehearsal" data-rehearsal hidden>
-          <b>リハーサルの場合</b>: 手順 8 で招待する<b>前に</b>、組織の中で <span class="ui">New project</span> を押し、
+          <b>リハーサルの場合</b>: 手順 9 で招待する<b>前に</b>、組織の中で <span class="ui">New project</span> を押し、
           Region に <b>Northeast Asia (Tokyo)</b> を選んでプロジェクトを 1 つ作ってください（名前は「rehearsal」など。パスワードは自動で作られたままで構いません）。
           無料のプランのままで構いません。
         </p>
@@ -211,7 +220,7 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
         <p class="why">システムを動かす場所です。ここで、社員の皆さまが開く画面のアドレスが決まります。</p>
         <ol class="tasks">
           <li><input type="checkbox" id="t-vc-1"><label for="t-vc-1"><span class="site">vercel.com</span> を開き、<span class="ui">Sign Up</span> → <span class="ui">Continue with GitHub</span> を押す</label></li>
-          <li><input type="checkbox" id="t-vc-2"><label for="t-vc-2">会社用の<b>チーム（Team）</b>を作る（名前はご記入シートに書いてください）</label></li>
+          <li><input type="checkbox" id="t-vc-2"><label for="t-vc-2">会社用の<b>チーム（Team）</b>を新しく作る。名前は会社名にしてください。登録したときに自動でできる「名前-数字」の形の個人用のチームは使いません（ご記入シートには、新しく作ったチームの名前を書いてください）</label></li>
           <li><input type="checkbox" id="t-vc-3"><label for="t-vc-3">「GitHub とつなぐ」画面が出たら、手順 2 で作った<b>会社用の組織</b>を選び、<span class="ui">All repositories</span>（すべて）を許可する。GitHub から確認のメールが届いたら、届いたコードを早めに入力する</label></li>
         </ol>
         <p class="note rehearsal" data-rehearsal hidden>
@@ -291,40 +300,11 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
       </div>
     </section>
 
-    <section class="step" data-step="invite">
+    <section class="step" data-step="plan">
       <div class="num">8</div>
       <div class="step-body">
-        <div class="step-head"><h2>導入担当者を招待する</h2><span class="tag must">必ず</span></div>
-        <p class="why">
-          導入担当者は、招待された範囲で設定の作業を行い、用が済んだものから自分で招待から外れます。
-          招待に使う導入担当者の<b>メールアドレス</b>と <b>GitHub のユーザー名</b>は、営業担当からお知らせします。
-          招待は 1 週間ほどで期限が切れるものがあるので、<b>導入の日の 1 週間前から前日まで</b>の間に行ってください。
-        </p>
-        <div class="tablewrap">
-          <table>
-            <thead><tr><th>サービス</th><th>招待のしかた</th><th>付ける権限</th><th>導入担当者が外れる時期</th></tr></thead>
-            <tbody>
-              <tr><td>GitHub</td><td>会社用の組織 → <span class="ui">People</span> → <span class="ui">Invite member</span> → 導入担当者の <b>GitHub のユーザー名</b>を入れる</td><td>Member</td><td>保証期間（1 か月）の最終日</td></tr>
-              <tr><td>Supabase</td><td>組織 → <span class="ui">Team</span> → <span class="ui">Invite</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Administrator</td><td>保証期間の最終日</td></tr>
-              <tr><td>Vercel</td><td>チーム → <span class="ui">Settings</span> → <span class="ui">Members</span> → 導入担当者の<b>メールアドレス</b>を入れて <span class="ui">Invite</span></td><td>Member</td><td>導入からおよそ 1 週間</td></tr>
-              <tr><td>LINE 公式アカウント（使う場合）</td><td><span class="ui">設定</span> → <span class="ui">権限</span> → <span class="ui">メンバーを追加</span> → 権限を選んで <span class="ui">URLを発行</span> → <b>出てきた URL を営業担当に送る</b>（メールアドレスでの招待ではありません。URL は <b>24 時間で切れる</b>ので、発行したらすぐに送ってください）</td><td>管理者</td><td>導入からおよそ 1 週間</td></tr>
-              <tr><td>LINE Developers（使う場合）</td><td><span class="site">developers.line.biz</span> → 手順 6 のプロバイダー → <span class="ui">権限設定</span> → <span class="ui">メールで招待</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
-              <tr><td>Resend（使う場合）</td><td><span class="ui">Settings</span> → <span class="ui">Team</span> → <span class="ui">Invite</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <ol class="tasks">
-          <li><input type="checkbox" id="t-iv-1"><label for="t-iv-1">上の表のサービスすべてで、導入担当者を招待した</label></li>
-        </ol>
-        <p class="note info">Google Cloud への招待は要りません（導入の当日に、画面を見ながら一緒に設定します）。</p>
-      </div>
-    </section>
-
-    <section class="step" data-step="plan">
-      <div class="num">9</div>
-      <div class="step-body">
         <div class="step-head"><h2>有料プランを申し込む</h2><span class="tag must">必ず</span></div>
-        <p class="why">業務でお使いいただくため、次の 2 つは有料プランが必要です。料金はサービスの都合で変わることがあります。お申し込みの前に、各サービスの料金のページでご確認ください。</p>
+        <p class="why"><b>手順 9 の招待より先に</b>行ってください（Vercel は、無料のプランのままでは導入担当者を招待できません）。業務でお使いいただくため、次の 2 つは有料プランが必要です。料金はサービスの都合で変わることがあります。お申し込みの前に、各サービスの料金のページでご確認ください。</p>
         <div class="tablewrap">
           <table>
             <thead><tr><th>サービス</th><th>プラン</th><th>料金の目安（税別）</th><th>必要な理由</th></tr></thead>
@@ -342,6 +322,43 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
           <b>リハーサルの場合</b>: この手順は行いません。Supabase は手順 3 の扱い、Vercel は手順 4 の Pro Trial で代わりにします。
         </p>
         <p class="note info">LINE 公式アカウントは、月 200 通まで無料です。社員が多い場合は、導入担当者が送る通数の目安をお伝えします。</p>
+      </div>
+    </section>
+
+    <section class="step" data-step="invite">
+      <div class="num">9</div>
+      <div class="step-body">
+        <div class="step-head"><h2>導入担当者を招待する</h2><span class="tag must">必ず</span></div>
+        <p class="why">
+          導入担当者は、招待された範囲で設定の作業を行い、用が済んだものから自分で招待から外れます。
+          招待は 1 週間ほどで期限が切れるものがあるので、<b>導入の日が決まってから、1 週間前から前日まで</b>の間に行ってください。
+          手順 8 の有料プランが済んでいることを確かめてから行ってください。
+        </p>
+        <div class="contact">
+          <h3>導入担当者（招待する相手）</h3>
+          <dl>
+            <dt>GitHub のユーザー名</dt><dd><span class="copy" id="c-gh">kaihonda0704</span> <button type="button" class="copybtn" data-copy="c-gh">コピー</button></dd>
+            <dt>メールアドレス</dt><dd><span class="copy" id="c-mail">kaihonda@kaizencorejp.com</span> <button type="button" class="copybtn" data-copy="c-mail">コピー</button></dd>
+          </dl>
+          <p class="why" style="margin:0">GitHub はユーザー名で、Supabase・Vercel・LINE Developers・Resend はメールアドレスで招待します。LINE 公式アカウントは、発行した招待の URL をこのメールアドレスに送ってください。</p>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>サービス</th><th>招待のしかた</th><th>付ける権限</th><th>導入担当者が外れる時期</th></tr></thead>
+            <tbody>
+              <tr><td>GitHub</td><td>会社用の組織 → <span class="ui">People</span> → <span class="ui">Invite member</span> → 導入担当者の <b>GitHub のユーザー名</b>を入れる</td><td>Member</td><td>保証期間（1 か月）の最終日</td></tr>
+              <tr><td>Supabase</td><td>組織 → <span class="ui">Team</span> → <span class="ui">Invite</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Administrator</td><td>保証期間の最終日</td></tr>
+              <tr><td>Vercel</td><td>チーム → <span class="ui">Settings</span> → <span class="ui">Members</span> → 導入担当者の<b>メールアドレス</b>を入れて <span class="ui">Invite</span></td><td>Member</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>LINE 公式アカウント（使う場合）</td><td><span class="ui">設定</span> → <span class="ui">権限</span> → <span class="ui">メンバーを追加</span> → 権限を選んで <span class="ui">URLを発行</span> → <b>出てきた URL を導入担当者のメールアドレスに送る</b>（メールアドレスでの招待ではありません。URL は <b>24 時間で切れる</b>ので、発行したらすぐに送ってください）</td><td>管理者</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>LINE Developers（使う場合）</td><td><span class="site">developers.line.biz</span> → 手順 6 のプロバイダー → <span class="ui">権限設定</span> → <span class="ui">メールで招待</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>Resend（使う場合）</td><td><span class="ui">Settings</span> → <span class="ui">Team</span> → <span class="ui">Invite</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-iv-1"><label for="t-iv-1">上の表のサービスすべてで、導入担当者を招待した</label></li>
+        </ol>
+        <p class="note info">Google Cloud への招待は要りません（導入の当日に、画面を見ながら一緒に設定します）。</p>
       </div>
     </section>
 
@@ -377,7 +394,7 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
 
     <div class="finish" id="finish">
       <h2 id="finish-title">残りの項目を進めてください</h2>
-      <p class="lead" id="finish-text" style="margin:0 auto">使わないサービスの項目は、チェックしなくて構いません。</p>
+      <p class="lead" id="finish-text" style="margin:0 auto">使わないサービスの項目（6・7）は、チェックしなくて構いません。</p>
     </div>
   </main>
 
@@ -437,6 +454,20 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
     save(state);
     boxes.forEach(function (b) { b.checked = false; });
     render();
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.copybtn'), function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.getElementById(btn.getAttribute('data-copy'));
+      var text = el.textContent.trim();
+      function selectIt() {
+        var r = document.createRange(); r.selectNodeContents(el);
+        var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      }
+      try {
+        navigator.clipboard.writeText(text).then(function () { btn.textContent = 'コピーしました'; }, function () { selectIt(); btn.textContent = '選択しました'; });
+      } catch (e) { selectIt(); btn.textContent = '選択しました'; }
+    });
   });
 
   // リハーサル用の説明は、アドレスの末尾が #rehearsal のときだけ出す
