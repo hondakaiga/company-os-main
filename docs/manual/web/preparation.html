@@ -1,0 +1,412 @@
+<title>Company OS 導入前のご準備</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+/* 1 本の縦の流れ。左に順番、右に中身。ページ上部に進み具合。Company OS のアプリと同じ配色と見出しの書体 */
+:root {
+  --bg: #f2f4f1;
+  --surface: #ffffff;
+  --sunken: #e8ece6;
+  --fg: #1f2a24;
+  --muted: #5d6a62;
+  --line: #d5dbd3;
+  --accent: #3a62d6;
+  --accent-tint: #e4eafb;
+  --ok: #2f7d4f;
+  --ok-tint: #e2f1e7;
+  --warn: #9a6a12;
+  --warn-tint: #f8eed8;
+  --font-round: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Noto Sans JP", sans-serif;
+  --font-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --radius: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151a17; --surface: #1d241f; --sunken: #232b25; --fg: #e8ede9; --muted: #a3b0a7;
+    --line: #333d36; --accent: #8aa6f2; --accent-tint: #24304f; --ok: #7cc79a; --ok-tint: #1f3327;
+    --warn: #e2b968; --warn-tint: #3a2f19; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151a17; --surface: #1d241f; --sunken: #232b25; --fg: #e8ede9; --muted: #a3b0a7;
+  --line: #333d36; --accent: #8aa6f2; --accent-tint: #24304f; --ok: #7cc79a; --ok-tint: #1f3327;
+  --warn: #e2b968; --warn-tint: #3a2f19; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body);
+  font-size: 16px; line-height: 1.8; margin: 0;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+.wrap {
+  max-width: 820px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+h1, h2, h3 { font-family: var(--font-round); font-weight: 700; line-height: 1.4; text-wrap: balance; margin: 0; }
+a { color: var(--accent); }
+.bar {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.bar .wrap { display: flex; align-items: center; gap: 16px; padding-block: 10px; flex-wrap: wrap; }
+.brand { font-family: var(--font-round); font-weight: 700; font-size: 15px; }
+.progress { flex: 1 1 220px; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.track { flex: 1; height: 8px; background: var(--sunken); border-radius: 99px; overflow: hidden; }
+.fill { height: 100%; width: 0; background: var(--ok); border-radius: 99px; transition: width .3s ease; }
+.count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
+
+header.intro { padding-block: 40px 8px; display: grid; gap: 14px; }
+header.intro h1 { font-size: clamp(26px, 5vw, 34px); }
+.lead { color: var(--muted); max-width: 62ch; margin: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 8px; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.fact b { display: block; font-family: var(--font-round); font-size: 20px; }
+.fact span { font-size: 13px; color: var(--muted); }
+
+.note { border-radius: 10px; padding: 12px 14px; font-size: 14px; margin: 0; }
+.note.info { background: var(--accent-tint); }
+.note.warn { background: var(--warn-tint); }
+.note.rehearsal { background: var(--warn-tint); border: 1px dashed var(--warn); }
+
+main { display: grid; gap: 18px; padding-block: 24px 64px; }
+section.step {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 20px; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 16px;
+}
+.num {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--font-round); font-weight: 700; background: var(--accent-tint); color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+section.step.done .num { background: var(--ok-tint); color: var(--ok); }
+.step-body { display: grid; gap: 12px; min-width: 0; }
+.step-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.step-head h2 { font-size: 20px; }
+.tag { font-size: 12px; padding: 2px 10px; border-radius: 99px; background: var(--sunken); color: var(--muted); white-space: nowrap; }
+.tag.must { background: var(--accent-tint); color: var(--accent); }
+.why { color: var(--muted); font-size: 14px; margin: 0; }
+
+ol.tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+ol.tasks li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; }
+ol.tasks input { width: 20px; height: 20px; margin-top: 4px; accent-color: var(--ok); cursor: pointer; }
+ol.tasks label { cursor: pointer; }
+ol.tasks input:checked + label { color: var(--muted); }
+ol.tasks input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ui { font-weight: 700; background: var(--sunken); padding: 0 6px; border-radius: 5px; white-space: nowrap; }
+.site { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 14px; }
+
+figure.shot {
+  margin: 0; border: 1px dashed var(--line); border-radius: 10px; background: var(--sunken);
+  min-height: 90px; display: grid; place-items: center; color: var(--muted); font-size: 13px; padding: 12px;
+}
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 520px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: var(--sunken); font-weight: 700; font-size: 13px; }
+
+.finish { text-align: center; padding: 28px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); display: grid; gap: 8px; }
+.finish h2 { font-size: 22px; }
+.finish.all h2 { color: var(--ok); }
+footer { color: var(--muted); font-size: 13px; padding-block: 0 40px; }
+button.reset { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 99px; padding: 4px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 520px) {
+  section.step { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .num { width: 34px; height: 34px; }
+}
+</style>
+
+<div class="bar">
+  <div class="wrap">
+    <span class="brand">Company OS</span>
+    <div class="progress" aria-live="polite">
+      <div class="track" aria-hidden="true"><div class="fill" id="fill"></div></div>
+      <span class="count" id="count">0 / 0 済み</span>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="intro">
+    <h1>導入前のご準備のお願い</h1>
+    <p class="lead">
+      このシステムは、貴社の名義で登録したサービスの上で動き、システムもデータもすべて貴社のものになります。
+      そのため、動かすために必要なサービスへの登録を、導入の日より前に貴社で済ませていただくようお願いしています。
+      済んだ項目にチェックを付けながら、上から順に進めてください（チェックはこの端末に残ります）。
+    </p>
+    <div class="facts">
+      <div class="fact"><b>1〜2 時間</b><span>準備にかかる時間の目安</span></div>
+      <div class="fact"><b>オーナーの方</b><span>このシステムの責任者になる方が進めてください</span></div>
+      <div class="fact"><b>当日 1 時間</b><span>オンライン会議で導入します</span></div>
+    </div>
+    <p class="note info">
+      <b>会社で管理するメールアドレス</b>（例: システム担当用の共有アドレス）で登録してください。
+      個人のアドレスで登録すると、その方が退職したときに管理できなくなります。
+      パスワードと 2 段階認証は、貴社でだけ管理してください。導入担当者にお伝えいただく必要はありません。
+    </p>
+    <p class="note rehearsal" id="rehearsal-note" hidden>
+      <b>リハーサルの方へ</b>: このページは本番の導入先と同じものです。リハーサルでは、手順 3・4・9 だけ、
+      それぞれの手順の中の「リハーサルの場合」の説明に従ってください。料金はかかりません。
+    </p>
+  </header>
+
+  <main>
+    <section class="step" data-step="prep">
+      <div class="num">1</div>
+      <div class="step-body">
+        <div class="step-head"><h2>手元に用意するもの</h2><span class="tag must">必ず</span></div>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-prep-mail"><label for="t-prep-mail">会社で管理するメールアドレス</label></li>
+          <li><input type="checkbox" id="t-prep-phone"><label for="t-prep-phone">SMS（ショートメッセージ）を受け取れるスマホ（本人確認に使います）</label></li>
+          <li><input type="checkbox" id="t-prep-google"><label for="t-prep-google">オーナーになる方の Google アカウント（会社の Google アカウント、または Gmail）</label></li>
+          <li><input type="checkbox" id="t-prep-card"><label for="t-prep-card">会社のクレジットカード（手順 9 の有料プランで使います）</label></li>
+          <li><input type="checkbox" id="t-prep-sheet"><label for="t-prep-sheet">別にお渡しした<b>「ご記入シート」</b>（登録しながら書き込めます）</label></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="step" data-step="github">
+      <div class="num">2</div>
+      <div class="step-body">
+        <div class="step-head"><h2>GitHub（ギットハブ）に登録する</h2><span class="tag must">必ず</span></div>
+        <p class="why">システムのプログラムを置いておく場所です。</p>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-gh-1"><label for="t-gh-1"><span class="site">github.com</span> を開き、<span class="ui">Sign up</span> を押して、会社のメールアドレスで登録する</label></li>
+          <li><input type="checkbox" id="t-gh-2"><label for="t-gh-2">右上の自分のアイコン → <span class="ui">Your organizations</span> → <span class="ui">New organization</span> で、<b>会社用の組織</b>を作る（無料のプランで構いません。組織の名前はご記入シートに書いてください）</label></li>
+          <li><input type="checkbox" id="t-gh-3"><label for="t-gh-3">右上の自分のアイコン → <span class="ui">Settings</span> → <span class="ui">Password and authentication</span> で、<b>2 段階認証をオン</b>にする</label></li>
+        </ol>
+        <figure class="shot">画面の例（準備中）</figure>
+      </div>
+    </section>
+
+    <section class="step" data-step="supabase">
+      <div class="num">3</div>
+      <div class="step-body">
+        <div class="step-head"><h2>Supabase（スーパーベース）に登録する</h2><span class="tag must">必ず</span></div>
+        <p class="why">経費や実績などのデータを保管する場所です。</p>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-sb-1"><label for="t-sb-1"><span class="site">supabase.com</span> を開き、<span class="ui">Start your project</span> → <span class="ui">Continue with GitHub</span> を押す（手順 2 の GitHub のアカウントで登録されます）</label></li>
+          <li><input type="checkbox" id="t-sb-2"><label for="t-sb-2"><b>組織（Organization）</b>を作る。名前は会社名で構いません（ご記入シートに書いてください）</label></li>
+        </ol>
+        <p class="note rehearsal" data-rehearsal hidden>
+          <b>リハーサルの場合</b>: 手順 8 で招待する<b>前に</b>、組織の中で <span class="ui">New project</span> を押し、
+          Region に <b>Northeast Asia (Tokyo)</b> を選んでプロジェクトを 1 つ作ってください（名前は「rehearsal」など。パスワードは自動で作られたままで構いません）。
+          無料のプランのままで構いません。
+        </p>
+        <figure class="shot">画面の例（準備中）</figure>
+      </div>
+    </section>
+
+    <section class="step" data-step="vercel">
+      <div class="num">4</div>
+      <div class="step-body">
+        <div class="step-head"><h2>Vercel（ヴァーセル）に登録する</h2><span class="tag must">必ず</span></div>
+        <p class="why">システムを動かす場所です。ここで、社員の皆さまが開く画面のアドレスが決まります。</p>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-vc-1"><label for="t-vc-1"><span class="site">vercel.com</span> を開き、<span class="ui">Sign Up</span> → <span class="ui">Continue with GitHub</span> を押す</label></li>
+          <li><input type="checkbox" id="t-vc-2"><label for="t-vc-2">会社用の<b>チーム（Team）</b>を作る（名前はご記入シートに書いてください）</label></li>
+          <li><input type="checkbox" id="t-vc-3"><label for="t-vc-3">「GitHub とつなぐ」画面が出たら、手順 2 で作った<b>会社用の組織</b>を選び、<span class="ui">All repositories</span>（すべて）を許可する。GitHub から確認のメールが届いたら、届いたコードを早めに入力する</label></li>
+        </ol>
+        <p class="note rehearsal" data-rehearsal hidden>
+          <b>リハーサルの場合</b>: チームを作るときに <span class="ui">Pro Trial</span>（14 日間の無料のお試し）を選んでください。
+          <b>支払い方法（カード）は登録しないでください。</b>登録しなければ料金はかかりません。
+        </p>
+        <figure class="shot">画面の例（準備中）</figure>
+      </div>
+    </section>
+
+    <section class="step" data-step="google">
+      <div class="num">5</div>
+      <div class="step-body">
+        <div class="step-head"><h2>Google Cloud（グーグル クラウド）を開く</h2><span class="tag must">必ず</span></div>
+        <p class="why">「Google でログイン」の窓口です。細かい設定は、導入の当日に画面を見ながら一緒に行います。</p>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-gc-1"><label for="t-gc-1">オーナーになる方の Google アカウントで <span class="site">console.cloud.google.com</span> を開く</label></li>
+          <li><input type="checkbox" id="t-gc-2"><label for="t-gc-2">利用規約に同意する（2 回出ます）。<span class="ui">無料で利用開始</span>（カードの登録）は<b>押さなくて構いません</b></label></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="step" data-step="line">
+      <div class="num">6</div>
+      <div class="step-body">
+        <div class="step-head"><h2>LINE 公式アカウントを作る</h2><span class="tag">LINE へのお知らせを使う場合</span></div>
+        <p class="why">社員の皆さまの LINE に「経費が承認されました」などのお知らせを送るための、貴社専用のアカウントです。</p>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-ln-1"><label for="t-ln-1"><span class="site">manager.line.biz</span> で、<b>このシステム専用の公式アカウント</b>を新しく作る（アカウント名はあとから変えられます）</label></li>
+          <li><input type="checkbox" id="t-ln-2"><label for="t-ln-2">公式アカウントの <span class="ui">設定</span> → <span class="ui">Messaging API</span> → <span class="ui">Messaging API を利用する</span> を押し、「プロバイダー」の名前に<b>会社名</b>を入れて作る（画面の表記どおりに押してください。システムと LINE をつなぐための設定です）</label></li>
+        </ol>
+        <figure class="shot">画面の例（準備中）</figure>
+      </div>
+    </section>
+
+    <section class="step" data-step="extra">
+      <div class="num">7</div>
+      <div class="step-body">
+        <div class="step-head"><h2>そのほかのサービス</h2><span class="tag">使う場合だけ</span></div>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-ex-1"><label for="t-ex-1"><b>請求書をメールで送る場合</b>: <span class="site">resend.com</span> で <span class="ui">Get Started</span> を押し、会社のメールアドレスで登録する（Resend（リセンド）はメールの送信と受け取りのサービスです）</label></li>
+          <li><input type="checkbox" id="t-ex-2"><label for="t-ex-2"><b>領収書を自動で読み取る場合</b>: OpenAI（<span class="site">platform.openai.com</span>）か Anthropic（<span class="site">console.anthropic.com</span>）のどちらかに登録し、支払い方法を登録する（使った分だけの料金です）</label></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="step" data-step="invite">
+      <div class="num">8</div>
+      <div class="step-body">
+        <div class="step-head"><h2>導入担当者を招待する</h2><span class="tag must">必ず</span></div>
+        <p class="why">
+          導入担当者は、招待された範囲で設定の作業を行い、用が済んだものから自分で招待から外れます。
+          招待に使う導入担当者のメールアドレスは、営業担当からお知らせします。
+        </p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>サービス</th><th>招待のしかた</th><th>付ける権限</th><th>導入担当者が外れる時期</th></tr></thead>
+            <tbody>
+              <tr><td>GitHub</td><td>会社用の組織 → <span class="ui">People</span> → <span class="ui">Invite member</span></td><td>Member</td><td>保証期間（1 か月）の最終日</td></tr>
+              <tr><td>Supabase</td><td>組織 → <span class="ui">Team</span> → <span class="ui">Invite</span></td><td>Administrator</td><td>保証期間の最終日</td></tr>
+              <tr><td>Vercel</td><td>チーム → <span class="ui">Settings</span> → <span class="ui">Members</span> → <span class="ui">Invite</span></td><td>Member</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>LINE 公式アカウント（使う場合）</td><td><span class="ui">設定</span> → <span class="ui">権限</span> → メンバーを追加</td><td>管理者</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>LINE Developers（使う場合）</td><td><span class="site">developers.line.biz</span> → 手順 6 のプロバイダー → <span class="ui">権限設定</span> → メンバーを招待</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>Resend（使う場合）</td><td><span class="ui">Settings</span> → <span class="ui">Team</span> → <span class="ui">Invite</span></td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-iv-1"><label for="t-iv-1">上の表のサービスすべてで、導入担当者を招待した</label></li>
+        </ol>
+        <p class="note info">Google Cloud への招待は要りません（導入の当日に、画面を見ながら一緒に設定します）。</p>
+      </div>
+    </section>
+
+    <section class="step" data-step="plan">
+      <div class="num">9</div>
+      <div class="step-body">
+        <div class="step-head"><h2>有料プランを申し込む</h2><span class="tag must">必ず</span></div>
+        <p class="why">業務でお使いいただくため、次の 2 つは有料プランが必要です。料金はサービスの都合で変わることがあります。お申し込みの前に、各サービスの料金のページでご確認ください。</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>サービス</th><th>プラン</th><th>料金の目安（税別）</th><th>必要な理由</th></tr></thead>
+            <tbody>
+              <tr><td>Supabase</td><td>Pro</td><td>月 25 ドル〜</td><td>無料のプランは、1 週間使わないと止まり、データの自動の控え（バックアップ）もありません</td></tr>
+              <tr><td>Vercel</td><td>Pro</td><td>作業する人 1 人あたり月 20 ドル</td><td>無料のプランは、規約で個人の利用に限られています</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-pl-1"><label for="t-pl-1">Supabase: 組織の <span class="ui">Billing</span> → Pro を選ぶ</label></li>
+          <li><input type="checkbox" id="t-pl-2"><label for="t-pl-2">Vercel: チームの <span class="ui">Settings</span> → <span class="ui">Billing</span> → Pro を選ぶ（導入担当者を招待している間は、その分の料金がかかることがあります）</label></li>
+        </ol>
+        <p class="note rehearsal" data-rehearsal hidden>
+          <b>リハーサルの場合</b>: この手順は行いません。Supabase は手順 3 の扱い、Vercel は手順 4 の Pro Trial で代わりにします。
+        </p>
+        <p class="note info">LINE 公式アカウントは、月 200 通まで無料です。社員が多い場合は、導入担当者が送る通数の目安をお伝えします。</p>
+      </div>
+    </section>
+
+    <section class="step" data-step="day">
+      <div class="num">10</div>
+      <div class="step-body">
+        <div class="step-head"><h2>導入の当日の準備</h2><span class="tag must">必ず</span></div>
+        <p class="why">当日はオンライン会議（Zoom・Google Meet・Teams）でつなぎ、約 1 時間で使い始められる状態にします。</p>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-dy-1"><label for="t-dy-1">オンライン会議の日時を、営業担当と決めた</label></li>
+          <li><input type="checkbox" id="t-dy-2"><label for="t-dy-2">当日は、<b>オーナーになる方ご本人</b>が、画面を共有できるパソコンで参加する</label></li>
+          <li><input type="checkbox" id="t-dy-3"><label for="t-dy-3">Zoom の場合: Zoom の Web サイトにサインイン → <span class="ui">設定</span> → <span class="ui">ミーティング</span> → <b>リモート制御をオン</b>にした（分かりにくい操作を、許可をいただいたときだけ導入担当者が代わるためです）</label></li>
+          <li><input type="checkbox" id="t-dy-4"><label for="t-dy-4">Mac の場合: <span class="ui">システム設定</span> → <span class="ui">プライバシーとセキュリティ</span> → <b>画面収録</b>と<b>アクセシビリティ</b>で、使う会議のアプリをオンにした</label></li>
+        </ol>
+        <p class="note info">
+          当日は、画面全体ではなく<b>ブラウザのウィンドウだけ</b>を共有してください。パスワードを入力するときは、共有を一時停止していただいて構いません。
+          会議の録画はしません。無料の Zoom は 1 回 40 分で切れますが、同じ案内から入り直せば続けられます。
+        </p>
+      </div>
+    </section>
+
+    <section class="step" data-step="send">
+      <div class="num">11</div>
+      <div class="step-body">
+        <div class="step-head"><h2>ご記入シートを返信する</h2><span class="tag must">必ず</span></div>
+        <p class="why">登録が済んだら、「ご記入シート」を営業担当に返信してください。導入担当者が、当日までに招待と内容を確かめます。</p>
+        <ol class="tasks">
+          <li><input type="checkbox" id="t-sd-1"><label for="t-sd-1">ご記入シートの「1」と「2」を記入した（パスワードは書かないでください）</label></li>
+          <li><input type="checkbox" id="t-sd-2"><label for="t-sd-2">営業担当に返信した</label></li>
+        </ol>
+      </div>
+    </section>
+
+    <div class="finish" id="finish">
+      <h2 id="finish-title">残りの項目を進めてください</h2>
+      <p class="lead" id="finish-text" style="margin:0 auto">使わないサービスの項目は、チェックしなくて構いません。</p>
+    </div>
+  </main>
+
+  <footer>
+    <p>このページは、内容を直すと同じアドレスのまま最新版に変わります。分からないところは、営業担当にお問い合わせください。</p>
+    <button class="reset" type="button" id="reset">チェックをすべて外す</button>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var KEY = 'company-os-prep-v1';
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('ol.tasks input[type=checkbox]'));
+  // 使う場合だけの手順（6・7）は、全体の数に入れない
+  var optionalSteps = ['line', 'extra'];
+  function isOptional(box) {
+    var step = box.closest('section.step');
+    return step && optionalSteps.indexOf(step.getAttribute('data-step')) !== -1;
+  }
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function save(state) {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 保存できなくても動く */ }
+  }
+  var state = load();
+  boxes.forEach(function (box) { box.checked = state[box.id] === true; });
+
+  function render() {
+    var required = boxes.filter(function (b) { return !isOptional(b); });
+    var done = required.filter(function (b) { return b.checked; }).length;
+    document.getElementById('count').textContent = done + ' / ' + required.length + ' 済み';
+    document.getElementById('fill').style.width = (required.length ? (done / required.length) * 100 : 0) + '%';
+    Array.prototype.forEach.call(document.querySelectorAll('section.step'), function (step) {
+      var list = step.querySelectorAll('ol.tasks input');
+      var all = list.length > 0 && Array.prototype.every.call(list, function (b) { return b.checked; });
+      step.classList.toggle('done', all);
+    });
+    var finish = document.getElementById('finish');
+    var complete = done === required.length;
+    finish.classList.toggle('all', complete);
+    document.getElementById('finish-title').textContent = complete ? 'ご準備はすべて済みました' : '残りの項目を進めてください';
+    document.getElementById('finish-text').textContent = complete
+      ? 'ありがとうございます。導入の当日に、オンライン会議でお会いしましょう。'
+      : '使わないサービスの項目（6・7）は、チェックしなくて構いません。';
+  }
+
+  boxes.forEach(function (box) {
+    box.addEventListener('change', function () {
+      state[box.id] = box.checked;
+      save(state);
+      render();
+    });
+  });
+  document.getElementById('reset').addEventListener('click', function () {
+    state = {};
+    save(state);
+    boxes.forEach(function (b) { b.checked = false; });
+    render();
+  });
+
+  // リハーサル用の説明は、アドレスの末尾が #rehearsal のときだけ出す
+  if (location.hash === '#rehearsal') {
+    document.getElementById('rehearsal-note').hidden = false;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rehearsal]'), function (el) { el.hidden = false; });
+  }
+  render();
+})();
+</script>
