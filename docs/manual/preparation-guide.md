@@ -99,14 +99,14 @@
 
 | サービス | 招待のしかた | 付ける権限 |
 |---|---|---|
-| GitHub | 会社用の組織 →「People」→「Invite member」 | Member |
+| GitHub | 会社用の組織 →「People」→「Invite member」→ 導入担当者の GitHub のユーザー名 | Member |
 | Supabase | 組織 →「Team」→「Invite」 | Administrator |
 | Vercel | チーム →「Settings」→「Members」→「Invite」 | Member |
 | Resend（使う場合） | 「Settings」→「Team」→「Invite」 | Admin |
-| LINE 公式アカウント（使う場合） | 公式アカウントの「設定」→「権限」→ メンバーを追加 | 管理者 |
+| LINE 公式アカウント（使う場合） | 公式アカウントの「設定」→「権限」→「メンバーを追加」→「URLを発行」→ 出てきた URL を営業担当に送る（24 時間で切れます） | 管理者 |
 | LINE Developers（使う場合） | developers.line.biz を開き、第 3 章の 6 で作ったプロバイダー →「権限設定」→ メンバーを招待 | Admin |
 
-招待に使う導入担当者のメールアドレスは、別にお知らせします。
+招待に使う導入担当者のメールアドレスと GitHub のユーザー名は、別にお知らせします。招待は 1 週間ほどで期限が切れるものがあるので、導入の日の 1 週間前から前日までの間に行ってください。
 Google Cloud への招待は要りません（導入当日に、画面を見ながら一緒に設定します）。
 
 > **パスワードと 2 段階認証は、貴社でだけ管理してください。** 導入担当者にお伝えいただく必要はありません。

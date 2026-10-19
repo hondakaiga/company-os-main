@@ -261,18 +261,19 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
         <div class="step-head"><h2>導入担当者を招待する</h2><span class="tag must">必ず</span></div>
         <p class="why">
           導入担当者は、招待された範囲で設定の作業を行い、用が済んだものから自分で招待から外れます。
-          招待に使う導入担当者のメールアドレスは、営業担当からお知らせします。
+          招待に使う導入担当者の<b>メールアドレス</b>と <b>GitHub のユーザー名</b>は、営業担当からお知らせします。
+          招待は 1 週間ほどで期限が切れるものがあるので、<b>導入の日の 1 週間前から前日まで</b>の間に行ってください。
         </p>
         <div class="tablewrap">
           <table>
             <thead><tr><th>サービス</th><th>招待のしかた</th><th>付ける権限</th><th>導入担当者が外れる時期</th></tr></thead>
             <tbody>
-              <tr><td>GitHub</td><td>会社用の組織 → <span class="ui">People</span> → <span class="ui">Invite member</span></td><td>Member</td><td>保証期間（1 か月）の最終日</td></tr>
-              <tr><td>Supabase</td><td>組織 → <span class="ui">Team</span> → <span class="ui">Invite</span></td><td>Administrator</td><td>保証期間の最終日</td></tr>
-              <tr><td>Vercel</td><td>チーム → <span class="ui">Settings</span> → <span class="ui">Members</span> → <span class="ui">Invite</span></td><td>Member</td><td>導入からおよそ 1 週間</td></tr>
-              <tr><td>LINE 公式アカウント（使う場合）</td><td><span class="ui">設定</span> → <span class="ui">権限</span> → メンバーを追加</td><td>管理者</td><td>導入からおよそ 1 週間</td></tr>
-              <tr><td>LINE Developers（使う場合）</td><td><span class="site">developers.line.biz</span> → 手順 6 のプロバイダー → <span class="ui">権限設定</span> → メンバーを招待</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
-              <tr><td>Resend（使う場合）</td><td><span class="ui">Settings</span> → <span class="ui">Team</span> → <span class="ui">Invite</span></td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>GitHub</td><td>会社用の組織 → <span class="ui">People</span> → <span class="ui">Invite member</span> → 導入担当者の <b>GitHub のユーザー名</b>を入れる</td><td>Member</td><td>保証期間（1 か月）の最終日</td></tr>
+              <tr><td>Supabase</td><td>組織 → <span class="ui">Team</span> → <span class="ui">Invite</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Administrator</td><td>保証期間の最終日</td></tr>
+              <tr><td>Vercel</td><td>チーム → <span class="ui">Settings</span> → <span class="ui">Members</span> → 導入担当者の<b>メールアドレス</b>を入れて <span class="ui">Invite</span></td><td>Member</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>LINE 公式アカウント（使う場合）</td><td><span class="ui">設定</span> → <span class="ui">権限</span> → <span class="ui">メンバーを追加</span> → 権限を選んで <span class="ui">URLを発行</span> → <b>出てきた URL を営業担当に送る</b>（メールアドレスでの招待ではありません。URL は <b>24 時間で切れる</b>ので、発行したらすぐに送ってください）</td><td>管理者</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>LINE Developers（使う場合）</td><td><span class="site">developers.line.biz</span> → 手順 6 のプロバイダー → <span class="ui">権限設定</span> → <span class="ui">メールで招待</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>Resend（使う場合）</td><td><span class="ui">Settings</span> → <span class="ui">Team</span> → <span class="ui">Invite</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
             </tbody>
           </table>
         </div>
