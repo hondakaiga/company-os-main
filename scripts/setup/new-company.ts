@@ -129,6 +129,19 @@ async function main(): Promise<void> {
   let state = await loadState(slug)
   if (state !== null) {
     ok(`前回の続きから進めます（${state.companyName}）`)
+    const f = state.features
+    const on = (v: boolean | undefined) => (v === true ? '使う' : '使わない')
+    info(`使う機能: 実績管理 ${on(f.performance)} ／ 給与明細 ${on(f.payslip)} ／ メール送信 ${on(f.mail)} ／ LINE 通知 ${on(f.line)}`)
+    // 導入のときは使わなかった機能（LINE など）を、あとから足せるようにする
+    if (await yesNo('使う機能を変えますか', false)) {
+      state.features = {
+        performance: await yesNo('実績管理を使いますか', f.performance),
+        payslip: await yesNo('給与明細を使いますか', f.payslip),
+        mail: await yesNo('請求書などのメール送信（Resend）を使いますか', f.mail === true),
+        line: await yesNo('LINE 通知を使いますか', f.line),
+      }
+      await saveState(state)
+    }
   } else {
     const companyName = await ask('会社名（画面や請求書に出る名前）')
     const legalName = await askOptional('登記上の正式名称（会社名と同じなら）')
