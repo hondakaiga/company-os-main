@@ -103,6 +103,9 @@ figure.shot {
   min-height: 90px; display: grid; place-items: center; color: var(--muted); font-size: 13px; padding: 12px;
 }
 .tablewrap { overflow-x: auto; }
+.limit { display: grid; gap: 10px; background: var(--sunken); border-radius: 10px; padding: 14px; }
+.limit h3 { font-size: 16px; }
+.limit table { background: var(--surface); }
 table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 520px; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { background: var(--sunken); font-weight: 700; font-size: 13px; }
@@ -240,6 +243,39 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
           <li><input type="checkbox" id="t-ln-1"><label for="t-ln-1"><span class="site">manager.line.biz</span> で、<b>このシステム専用の公式アカウント</b>を新しく作る（アカウント名はあとから変えられます）</label></li>
           <li><input type="checkbox" id="t-ln-2"><label for="t-ln-2">公式アカウントの <span class="ui">設定</span> → <span class="ui">Messaging API</span> → <span class="ui">Messaging API を利用する</span> を押し、「プロバイダー」の名前に<b>会社名</b>を入れて作る（画面の表記どおりに押してください。システムと LINE をつなぐための設定です）</label></li>
         </ol>
+        <div class="limit">
+          <h3>LINE で送れる数と料金</h3>
+          <p class="why" style="margin:0">
+            LINE 公式アカウントは、<b>送ったお知らせの数</b>で料金が決まります（社員の人数ではありません）。
+            1 人に 1 回送ると 1 通、10 人に 1 回送ると 10 通と数えます。
+          </p>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>プラン</th><th>月額（税別）</th><th>1 か月に送れる数</th><th>超えたとき</th></tr></thead>
+              <tbody>
+                <tr><td>コミュニケーション</td><td>0 円</td><td>200 通</td><td><b>その月は送れなくなります</b></td></tr>
+                <tr><td>ライト</td><td>5,000 円</td><td>5,000 通</td><td><b>その月は送れなくなります</b></td></tr>
+                <tr><td>スタンダード</td><td>15,000 円</td><td>30,000 通</td><td>追加の料金で送れます</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>社員の人数</th><th>1 か月に送る数の目安</th><th>合うプラン</th></tr></thead>
+              <tbody>
+                <tr><td>10 人</td><td>約 120 通</td><td>コミュニケーション（無料）</td></tr>
+                <tr><td>20 人</td><td>約 220 通</td><td>お知らせの種類を絞れば無料、絞らなければライト</td></tr>
+                <tr><td>30 人以上</td><td>約 300 通〜</td><td>ライト</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="note warn">
+            <b>送れる数を超えても、LINE からは何の知らせもなく、お知らせが届かなくなります。</b>
+            このシステムには「1 か月に送ってよい数」の設定があり（はじめは 200 通）、その数に達すると送るのを止めて、画面に警告を出します。
+            <b>プランを上げたときは、この設定も同じ数に上げてください</b>（上げないと、契約した数が残っていても 200 通で止まります）。
+            料金は変わることがあります。申し込む前に、LINE 公式アカウントの料金のページでご確認ください。
+          </p>
+        </div>
         <figure class="shot">画面の例（準備中）</figure>
       </div>
     </section>
