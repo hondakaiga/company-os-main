@@ -131,6 +131,18 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
   .num { width: 34px; height: 34px; }
 }
 </style>
+<style>
+table.qa td:first-child { width: 34%; }
+table.qa td b.v { color: var(--accent); }
+details.faq { background: var(--sunken); border-radius: 10px; padding: 10px 14px; }
+details.faq summary { cursor: pointer; font-weight: 700; }
+details.faq summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+details.faq dl { margin: 8px 0 0; display: grid; gap: 8px; }
+details.faq dt { font-weight: 700; }
+details.faq dd { margin: 0; color: var(--fg); }
+.rules { display: grid; gap: 8px; }
+.rules li { margin: 0; }
+</style>
 
 <div class="bar">
   <div class="wrap">
@@ -148,18 +160,14 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
     <p class="lead">
       このシステムは、貴社の名義で登録したサービスの上で動き、システムもデータもすべて貴社のものになります。
       そのため、動かすために必要なサービスへの登録を、導入の日より前に貴社で済ませていただくようお願いしています。
-      済んだ項目にチェックを付けながら、上から順に進めてください（チェックはこの端末に残ります）。
+      上から順に進め、済んだ項目にチェックを付けてください（チェックはこの端末に残ります）。
+      <b>最後に「ご記入シート」を 1 回返信していただければ、導入の日を迎えられます。</b>
     </p>
     <div class="facts">
       <div class="fact"><b>1〜2 時間</b><span>準備にかかる時間の目安</span></div>
       <div class="fact"><b>オーナーの方</b><span>このシステムの責任者になる方が進めてください</span></div>
       <div class="fact"><b>当日 1 時間</b><span>オンライン会議で導入します</span></div>
     </div>
-    <p class="note info">
-      <b>会社で管理するメールアドレス</b>（例: システム担当用の共有アドレス）で登録してください。
-      個人のアドレスで登録すると、その方が退職したときに管理できなくなります。
-      パスワードと 2 段階認証は、貴社でだけ管理してください。導入担当者にお伝えいただく必要はありません。
-    </p>
     <p class="note rehearsal" id="rehearsal-note" hidden>
       <b>リハーサルの方へ</b>: このページは本番の導入先と同じものです。リハーサルでは、手順 3・4・8 だけ、
       それぞれの手順の中の「リハーサルの場合」の説明に従ってください。料金はかかりません。
@@ -167,14 +175,31 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
   </header>
 
   <main>
+    <section class="step" data-step="rules">
+      <div class="num">0</div>
+      <div class="step-body">
+        <div class="step-head"><h2>はじめに: 迷ったときの決まり</h2></div>
+        <p class="why">登録の画面では、このページに書いていないことを聞かれることがあります。そのときは次の決まりで進めてください。</p>
+        <ul class="rules">
+          <li><b>名前を聞かれたら、会社名</b>にしてください（例: 株式会社○○、略すなら会社名のローマ字）。あとから変えられるものがほとんどです。</li>
+          <li><b>メールアドレスを聞かれたら、会社で管理するアドレス</b>にしてください（例: システム担当用の共有アドレス）。個人のアドレスだと、その方が退職したときに管理できなくなります。</li>
+          <li><b>業種・目的・使い方・会社の規模など、アンケートのような質問</b>は、貴社の実情にいちばん近いものを選んでください。<b>どれを選んでも、このシステムの動きは変わりません。</b>「スキップ」があれば飛ばして構いません。</li>
+          <li><b>プラン（料金）を聞かれたら、このページに書いたもの</b>を選んでください。書いていない有料のサービスは申し込まないでください。</li>
+          <li><b>「チームに招待」「メンバーを追加」と出たら、その場は飛ばしてください。</b>導入担当者の招待は、手順 9 でまとめて行います。</li>
+          <li><b>パスワードと 2 段階認証は、貴社でだけ管理してください。</b>導入担当者にお伝えいただく必要はありません。</li>
+          <li><b>使わない機能（LINE など）の手順は、飛ばして構いません。</b>ご記入シートの該当の欄を空けておけば、使わないものとして導入します。あとから足せます。</li>
+        </ul>
+      </div>
+    </section>
+
     <section class="step" data-step="prep">
       <div class="num">1</div>
       <div class="step-body">
         <div class="step-head"><h2>手元に用意するもの</h2><span class="tag must">必ず</span></div>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-prep-mail"><label for="t-prep-mail">会社で管理するメールアドレス</label></li>
+          <li><input type="checkbox" id="t-prep-mail"><label for="t-prep-mail">会社で管理するメールアドレス（すべてのサービスで、<b>同じアドレス</b>を使ってください）</label></li>
           <li><input type="checkbox" id="t-prep-phone"><label for="t-prep-phone">SMS（ショートメッセージ）を受け取れるスマホ（本人確認に使います）</label></li>
-          <li><input type="checkbox" id="t-prep-google"><label for="t-prep-google">オーナーになる方の Google アカウント（会社の Google アカウント、または Gmail）</label></li>
+          <li><input type="checkbox" id="t-prep-google"><label for="t-prep-google">オーナーになる方の Google アカウント（会社の Google アカウント、または Gmail）。このアドレスで、システムにログインします</label></li>
           <li><input type="checkbox" id="t-prep-card"><label for="t-prep-card">会社のクレジットカード（手順 8 の有料プランで使います）</label></li>
           <li><input type="checkbox" id="t-prep-sheet"><label for="t-prep-sheet">別にお渡しした<b>「ご記入シート」</b>（登録しながら書き込めます）</label></li>
         </ol>
@@ -185,12 +210,29 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
       <div class="num">2</div>
       <div class="step-body">
         <div class="step-head"><h2>GitHub（ギットハブ）に登録する</h2><span class="tag must">必ず</span></div>
-        <p class="why">システムのプログラムを置いておく場所です。</p>
+        <p class="why">システムのプログラムを置いておく場所です。貴社の社員の方が普段使うことはありません。</p>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-gh-1"><label for="t-gh-1"><span class="site">github.com</span> を開き、<span class="ui">Sign up</span> を押して、会社のメールアドレスで登録する</label></li>
-          <li><input type="checkbox" id="t-gh-2"><label for="t-gh-2">右上の自分のアイコン → <span class="ui">Your organizations</span> → <span class="ui">New organization</span> で、<b>会社用の組織</b>を作る（無料のプランで構いません。組織の名前はご記入シートに書いてください）</label></li>
+          <li><input type="checkbox" id="t-gh-1"><label for="t-gh-1"><span class="site">github.com</span> を開き、<span class="ui">Sign up</span> を押して、下の表のとおり登録する</label></li>
+          <li><input type="checkbox" id="t-gh-2"><label for="t-gh-2">右上の自分のアイコン → <span class="ui">Your organizations</span> → <span class="ui">New organization</span> で、<b>会社用の組織</b>を作る（下の表）</label></li>
           <li><input type="checkbox" id="t-gh-3"><label for="t-gh-3">右上の自分のアイコン → <span class="ui">Settings</span> → <span class="ui">Password and authentication</span> で、<b>2 段階認証をオン</b>にする</label></li>
         </ol>
+        <div class="tablewrap"><table class="qa">
+          <thead><tr><th>画面で聞かれること</th><th>入れるもの・選ぶもの</th></tr></thead>
+          <tbody>
+            <tr><td>Email</td><td>会社で管理するメールアドレス</td></tr>
+            <tr><td>Password</td><td>貴社で決めたパスワード（パスワード管理アプリなどで保管）</td></tr>
+            <tr><td>Username（ユーザー名）</td><td>会社名のローマ字など（例: tanaka-shoji-admin）。ほかの人が使っている名前は使えません</td></tr>
+            <tr><td>Your Country/Region</td><td>Japan</td></tr>
+            <tr><td>パズルの確認・メールに届くコード</td><td>画面の案内どおりに進める</td></tr>
+            <tr><td>アンケート（How many team members… など）</td><td>実情に近いもの。<span class="ui">Skip</span> があれば飛ばして構いません</td></tr>
+            <tr><td colspan="2"><b>組織を作る画面</b></td></tr>
+            <tr><td>Pick a plan</td><td><b class="v">Free</b>（無料）の <span class="ui">Create a free organization</span></td></tr>
+            <tr><td>Organization name</td><td>会社名のローマ字（例: tanaka-shoji）。<b>ご記入シートに書いてください</b></td></tr>
+            <tr><td>Contact email</td><td>会社で管理するメールアドレス</td></tr>
+            <tr><td>This organization belongs to</td><td><b class="v">A business or institution</b>（会社のもの）を選び、会社名を入れる</td></tr>
+            <tr><td>メンバーの追加（Add organization members）</td><td>何も入れずに <span class="ui">Skip this step</span> または <span class="ui">Complete setup</span></td></tr>
+          </tbody>
+        </table></div>
         <figure class="shot">画面の例（準備中）</figure>
       </div>
     </section>
@@ -201,13 +243,21 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
         <div class="step-head"><h2>Supabase（スーパーベース）に登録する</h2><span class="tag must">必ず</span></div>
         <p class="why">経費や実績などのデータを保管する場所です。</p>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-sb-1"><label for="t-sb-1"><span class="site">supabase.com</span> を開き、<span class="ui">Start your project</span> → <span class="ui">Continue with GitHub</span> を押す（手順 2 の GitHub のアカウントで登録されます）</label></li>
-          <li><input type="checkbox" id="t-sb-2"><label for="t-sb-2"><b>組織（Organization）</b>を作る。名前は会社名（例: 会社の略称）にしてください。<b>GitHub のユーザー名とは別のもの</b>です（ご記入シートには、この組織の名前を書いてください）</label></li>
+          <li><input type="checkbox" id="t-sb-1"><label for="t-sb-1"><span class="site">supabase.com</span> を開き、<span class="ui">Start your project</span> → <span class="ui">Continue with GitHub</span> を押す（手順 2 の GitHub のアカウントで登録され、パスワードは要りません）</label></li>
+          <li><input type="checkbox" id="t-sb-2"><label for="t-sb-2"><b>組織（Organization）</b>を作る（下の表）。プロジェクト（Project）は作らなくて構いません。導入担当者が作ります</label></li>
         </ol>
+        <div class="tablewrap"><table class="qa">
+          <thead><tr><th>画面で聞かれること</th><th>入れるもの・選ぶもの</th></tr></thead>
+          <tbody>
+            <tr><td>Name（組織の名前）</td><td>会社名（例: Tanaka Shoji）。<b>GitHub のユーザー名とは別のもの</b>です。<b>ご記入シートに書いてください</b></td></tr>
+            <tr><td>Type</td><td><b class="v">Company</b></td></tr>
+            <tr><td>Plan</td><td><b class="v">Pro</b>（手順 8 の有料プラン。ここで選べばその場で済みます）。カードの登録を求められたら、会社のカードを登録</td></tr>
+            <tr><td>「Create a new project」の画面</td><td>何もせずに閉じて構いません（作らないでください）</td></tr>
+          </tbody>
+        </table></div>
         <p class="note rehearsal" data-rehearsal hidden>
-          <b>リハーサルの場合</b>: 手順 9 で招待する<b>前に</b>、組織の中で <span class="ui">New project</span> を押し、
+          <b>リハーサルの場合</b>: Plan は <b>Free</b> を選び、手順 9 で招待する<b>前に</b>、組織の中で <span class="ui">New project</span> を押し、
           Region に <b>Northeast Asia (Tokyo)</b> を選んでプロジェクトを 1 つ作ってください（名前は「rehearsal」など。パスワードは自動で作られたままで構いません）。
-          無料のプランのままで構いません。
         </p>
         <figure class="shot">画面の例（準備中）</figure>
       </div>
@@ -219,12 +269,24 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
         <div class="step-head"><h2>Vercel（ヴァーセル）に登録する</h2><span class="tag must">必ず</span></div>
         <p class="why">システムを動かす場所です。ここで、社員の皆さまが開く画面のアドレスが決まります。</p>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-vc-1"><label for="t-vc-1"><span class="site">vercel.com</span> を開き、<span class="ui">Sign Up</span> → <span class="ui">Continue with GitHub</span> を押す</label></li>
-          <li><input type="checkbox" id="t-vc-2"><label for="t-vc-2">会社用の<b>チーム（Team）</b>を新しく作る。名前は会社名にしてください。登録したときに自動でできる「名前-数字」の形の個人用のチームは使いません（ご記入シートには、新しく作ったチームの名前を書いてください）</label></li>
-          <li><input type="checkbox" id="t-vc-3"><label for="t-vc-3">「GitHub とつなぐ」画面が出たら、手順 2 で作った<b>会社用の組織</b>を選び、<span class="ui">All repositories</span>（すべて）を許可する。GitHub から確認のメールが届いたら、届いたコードを早めに入力する</label></li>
+          <li><input type="checkbox" id="t-vc-1"><label for="t-vc-1"><span class="site">vercel.com</span> を開き、<span class="ui">Sign Up</span> → <span class="ui">Continue with GitHub</span> を押す（下の表）</label></li>
+          <li><input type="checkbox" id="t-vc-2"><label for="t-vc-2">左上の名前（チームの切り替え）→ <span class="ui">Create Team</span> で、会社用の<b>チーム</b>を新しく作る（下の表）</label></li>
+          <li><input type="checkbox" id="t-vc-3"><label for="t-vc-3">「GitHub とつなぐ」画面（<span class="ui">Install</span> や <span class="ui">Connect GitHub</span>）が出たら、手順 2 の<b>会社用の組織</b>を選び、<span class="ui">All repositories</span>（すべて）を選んで <span class="ui">Install</span>。GitHub から確認のコードがメールで届いたら、早めに入力する</label></li>
         </ol>
+        <div class="tablewrap"><table class="qa">
+          <thead><tr><th>画面で聞かれること</th><th>入れるもの・選ぶもの</th></tr></thead>
+          <tbody>
+            <tr><td>Plan Type（個人用か仕事用か）</td><td><b class="v">Hobby</b>（個人用）でいったん登録して構いません。仕事用のチームは次で作ります</td></tr>
+            <tr><td>Your Name</td><td>オーナーの方のお名前、または会社名</td></tr>
+            <tr><td>「Import Git Repository」「Deploy」などの画面</td><td>何もせずに進まないでください。プロジェクトは導入担当者が作ります</td></tr>
+            <tr><td colspan="2"><b>チームを作る画面</b></td></tr>
+            <tr><td>Team Name</td><td>会社名（例: Tanaka Shoji）。<b>ご記入シートに書いてください</b>。登録したときに自動でできる「名前-数字」の形の個人用のチームとは別のものです</td></tr>
+            <tr><td>プラン</td><td><b class="v">Pro</b>（手順 8 の有料プラン）。会社のカードを登録</td></tr>
+            <tr><td>メンバーの招待（Invite Team Members）</td><td>その場は飛ばす（手順 9 でまとめて行います）</td></tr>
+          </tbody>
+        </table></div>
         <p class="note rehearsal" data-rehearsal hidden>
-          <b>リハーサルの場合</b>: チームを作るときに <span class="ui">Pro Trial</span>（14 日間の無料のお試し）を選んでください。
+          <b>リハーサルの場合</b>: チームのプランは <span class="ui">Pro Trial</span>（14 日間の無料のお試し）を選んでください。
           <b>支払い方法（カード）は登録しないでください。</b>登録しなければ料金はかかりません。
         </p>
         <figure class="shot">画面の例（準備中）</figure>
@@ -235,11 +297,12 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
       <div class="num">5</div>
       <div class="step-body">
         <div class="step-head"><h2>Google Cloud（グーグル クラウド）を開く</h2><span class="tag must">必ず</span></div>
-        <p class="why">「Google でログイン」の窓口です。細かい設定は、導入の当日に画面を見ながら一緒に行います。</p>
+        <p class="why">「Google でログイン」の窓口です。細かい設定は、導入の当日に画面を見ながら一緒に行います。今日は開いて同意するだけです。</p>
         <ol class="tasks">
           <li><input type="checkbox" id="t-gc-1"><label for="t-gc-1">オーナーになる方の Google アカウントで <span class="site">console.cloud.google.com</span> を開く</label></li>
-          <li><input type="checkbox" id="t-gc-2"><label for="t-gc-2">利用規約に同意する（2 回出ます）。<span class="ui">無料で利用開始</span>（カードの登録）は<b>押さなくて構いません</b></label></li>
+          <li><input type="checkbox" id="t-gc-2"><label for="t-gc-2">最初に出る画面で、国は <b>日本</b>、利用規約の同意にチェックを入れて <span class="ui">同意して続行</span>（もう一度同意を求められたら同じように）</label></li>
         </ol>
+        <p class="note info"><span class="ui">無料で利用開始</span>・<span class="ui">無料トライアル</span>（カードの登録）は<b>押さないでください</b>。お知らせのメールを受け取るかの質問は、どちらでも構いません。</p>
       </div>
     </section>
 
@@ -247,16 +310,47 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
       <div class="num">6</div>
       <div class="step-body">
         <div class="step-head"><h2>LINE 公式アカウントを作る</h2><span class="tag">LINE へのお知らせを使う場合</span></div>
-        <p class="why">社員の皆さまの LINE に「経費が承認されました」などのお知らせを送るための、貴社専用のアカウントです。</p>
+        <p class="why">
+          <b>社員の皆さま向けの、社内の連絡用</b>のアカウントです。社員の LINE に「経費が承認されました」「今日の実績がまだです」などのお知らせを送ります。
+          お客様向けの宣伝の配信には使いません。お客様向けの公式アカウントをすでにお持ちでも、<b>それとは別に新しく作ってください</b>（社員の情報とお客様の情報を混ぜないためです）。
+        </p>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-ln-1"><label for="t-ln-1"><span class="site">manager.line.biz</span> で、<b>このシステム専用の公式アカウント</b>を新しく作る（アカウント名はあとから変えられます）</label></li>
-          <li><input type="checkbox" id="t-ln-2"><label for="t-ln-2">公式アカウントの <span class="ui">設定</span> → <span class="ui">Messaging API</span> → <span class="ui">Messaging API を利用する</span> を押し、「プロバイダー」の名前に<b>会社名</b>を入れて作る（画面の表記どおりに押してください。システムと LINE をつなぐための設定です）</label></li>
+          <li><input type="checkbox" id="t-ln-1"><label for="t-ln-1"><span class="site">manager.line.biz</span> を開き、<span class="ui">LINE公式アカウントを開設</span>（または <span class="ui">アカウントを作成</span>）から作る（下の表）</label></li>
+          <li><input type="checkbox" id="t-ln-2"><label for="t-ln-2">作ったアカウントの <span class="ui">設定</span> → <span class="ui">Messaging API</span> → <span class="ui">Messaging API を利用する</span> を押す（下の表）</label></li>
+          <li><input type="checkbox" id="t-ln-3"><label for="t-ln-3">アカウントの名前と、名前の下に出ている「@」から始まる ID を、<b>ご記入シートに書く</b></label></li>
         </ol>
+        <div class="tablewrap"><table class="qa">
+          <thead><tr><th>画面で聞かれること</th><th>入れるもの・選ぶもの</th></tr></thead>
+          <tbody>
+            <tr><td>ログインの方法（LINEヤフー Business ID）</td><td><b class="v">LINE アカウントで登録</b>（オーナーの方のスマホの LINE で確認します）。LINE を使っていない場合は「メールアドレスで登録」</td></tr>
+            <tr><td>アカウント名</td><td>社員の LINE のトーク一覧に出る名前です。<b>「会社名＋社内連絡」</b>のように、社員が見て会社からの連絡だと分かる名前（例: 田中商事 社内連絡）。あとから変えられます</td></tr>
+            <tr><td>メールアドレス</td><td>会社で管理するメールアドレス</td></tr>
+            <tr><td>会社・事業者の所在国・地域</td><td>日本</td></tr>
+            <tr><td>会社・事業者名</td><td>会社名（登記上の名前）</td></tr>
+            <tr><td>業種（大業種・小業種）</td><td>貴社の実際の業種。どれを選んでも動きは変わりません</td></tr>
+            <tr><td>運用目的・主な使い方など、そのほかの質問</td><td>「社内連絡」「情報発信」など、いちばん近いものを選ぶ。どれを選んでも動きは変わりません</td></tr>
+            <tr><td>ビジネスマネージャーとの接続</td><td>案内が出たら、画面のとおりに接続（または「あとで」）</td></tr>
+            <tr><td>認証済みアカウントの申請</td><td><b>申請しなくて構いません</b>（社内連絡用なので不要です）</td></tr>
+            <tr><td colspan="2"><b>「Messaging API を利用する」の画面</b></td></tr>
+            <tr><td>プロバイダーの選択・作成</td><td>「新規作成」で、名前は<b>会社名</b>（例: 株式会社田中商事）。すでに会社名のプロバイダーがあれば、それを選ぶ</td></tr>
+            <tr><td>プライバシーポリシー・利用規約の URL</td><td><b>空けたまま</b>で構いません（任意の項目です）</td></tr>
+            <tr><td>確認の画面</td><td><span class="ui">OK</span></td></tr>
+          </tbody>
+        </table></div>
+        <details class="faq">
+          <summary>よくある質問（名前・料金・友だち）</summary>
+          <dl>
+            <dt>アカウント名は社員に見えますか？</dt><dd>はい。社員が友だち追加したとき、トークの一覧に出る名前です。会社からの連絡だと分かる名前にしてください。</dd>
+            <dt>お客様向けの配信に使ってもいいですか？</dt><dd>使わないでください。送れる数の上限（下の表）を社内連絡とお客様向けで取り合うことになり、社内のお知らせが届かなくなることがあります。</dd>
+            <dt>あいさつメッセージや自動応答は？</dt><dd>導入担当者が、システムに合わせて設定します。貴社で変える必要はありません。</dd>
+            <dt>友だち追加はいつ？</dt><dd>導入が済んでから、社員の皆さまにご案内します（システムの画面に QR コードが出ます）。準備の段階では不要です。</dd>
+          </dl>
+        </details>
         <div class="limit">
           <h3>LINE で送れる数と料金</h3>
           <p class="why" style="margin:0">
             LINE 公式アカウントは、<b>送ったお知らせの数</b>で料金が決まります（社員の人数ではありません）。
-            1 人に 1 回送ると 1 通、10 人に 1 回送ると 10 通と数えます。
+            1 人に 1 回送ると 1 通、10 人に 1 回送ると 10 通と数えます。<b>最初は無料のプランのままで構いません。</b>
           </p>
           <div class="tablewrap">
             <table>
@@ -282,7 +376,7 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
             <b>送れる数を超えても、LINE からは何の知らせもなく、お知らせが届かなくなります。</b>
             このシステムには「1 か月に送ってよい数」の設定があり（はじめは 200 通）、その数に達すると送るのを止めて、画面に警告を出します。
             <b>プランを上げたときは、この設定も同じ数に上げてください</b>（上げないと、契約した数が残っていても 200 通で止まります）。
-            料金は変わることがあります。申し込む前に、LINE 公式アカウントの料金のページでご確認ください。
+            料金は変わることがあります。プランを変える前に、LINE 公式アカウントの料金のページでご確認ください。
           </p>
         </div>
         <figure class="shot">画面の例（準備中）</figure>
@@ -294,9 +388,24 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
       <div class="step-body">
         <div class="step-head"><h2>そのほかのサービス</h2><span class="tag">使う場合だけ</span></div>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-ex-1"><label for="t-ex-1"><b>請求書をメールで送る場合</b>: <span class="site">resend.com</span> で <span class="ui">Get Started</span> を押し、会社のメールアドレスで登録する（Resend（リセンド）はメールの送信と受け取りのサービスです）</label></li>
-          <li><input type="checkbox" id="t-ex-2"><label for="t-ex-2"><b>領収書を自動で読み取る場合</b>: OpenAI（<span class="site">platform.openai.com</span>）か Anthropic（<span class="site">console.anthropic.com</span>）のどちらかに登録し、支払い方法を登録する（使った分だけの料金です）</label></li>
+          <li><input type="checkbox" id="t-ex-1"><label for="t-ex-1"><b>請求書をメールで送る・届いた請求書を取り込む場合</b>: <span class="site">resend.com</span> に登録する（下の表）。Resend（リセンド）は、システムからメールを送ったり受け取ったりするサービスです</label></li>
+          <li><input type="checkbox" id="t-ex-2"><label for="t-ex-2"><b>領収書を自動で読み取る場合</b>: OpenAI（<span class="site">platform.openai.com</span>）か Anthropic（<span class="site">console.anthropic.com</span>）の<b>どちらか一方</b>に登録し、支払い方法を登録する（下の表）</label></li>
         </ol>
+        <div class="tablewrap"><table class="qa">
+          <thead><tr><th>画面で聞かれること</th><th>入れるもの・選ぶもの</th></tr></thead>
+          <tbody>
+            <tr><td colspan="2"><b>Resend</b></td></tr>
+            <tr><td>登録の方法</td><td><span class="ui">Get Started</span> → 会社で管理するメールアドレスで登録（GitHub や Google での登録でも構いません）</td></tr>
+            <tr><td>名前・チーム名（Team name）</td><td>会社名</td></tr>
+            <tr><td>Add a domain・API Key・Send email などの案内</td><td><b>何もしないでください。</b>導入担当者が導入の当日に設定します</td></tr>
+            <tr><td>プラン</td><td><b class="v">Free</b>（無料）のままで構いません。手順 9 の招待のときに有料プランを求められた場合だけ、Pro（月 20 ドル程度）にしてください</td></tr>
+            <tr><td colspan="2"><b>OpenAI または Anthropic（どちらか一方）</b></td></tr>
+            <tr><td>Organization name（組織の名前）</td><td>会社名</td></tr>
+            <tr><td>使い道・役職などの質問</td><td>近いもの（Business・Other など）。スキップできれば飛ばして構いません</td></tr>
+            <tr><td>API キーを作る案内</td><td><b>作らないでください。</b>導入担当者が作ります</td></tr>
+            <tr><td>Billing（支払い）</td><td>会社のカードを登録し、前払いのクレジットを <b>10 ドル</b>ほど入れる（領収書 1 枚の読み取りは数円程度です）。「自動で追加購入」はオフで構いません</td></tr>
+          </tbody>
+        </table></div>
       </div>
     </section>
 
@@ -304,24 +413,24 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
       <div class="num">8</div>
       <div class="step-body">
         <div class="step-head"><h2>有料プランを申し込む</h2><span class="tag must">必ず</span></div>
-        <p class="why"><b>手順 9 の招待より先に</b>行ってください（Vercel は、無料のプランのままでは導入担当者を招待できません）。業務でお使いいただくため、次の 2 つは有料プランが必要です。料金はサービスの都合で変わることがあります。お申し込みの前に、各サービスの料金のページでご確認ください。</p>
+        <p class="why"><b>手順 9 の招待より先に</b>済ませてください（Vercel は、無料のプランのままでは招待ができません）。手順 3・4 のときに Pro を選んでいれば、ここは確認だけです。</p>
         <div class="tablewrap">
           <table>
             <thead><tr><th>サービス</th><th>プラン</th><th>料金の目安（税別）</th><th>必要な理由</th></tr></thead>
             <tbody>
               <tr><td>Supabase</td><td>Pro</td><td>月 25 ドル〜</td><td>無料のプランは、1 週間使わないと止まり、データの自動の控え（バックアップ）もありません</td></tr>
-              <tr><td>Vercel</td><td>Pro</td><td>作業する人 1 人あたり月 20 ドル</td><td>無料のプランは、規約で個人の利用に限られています</td></tr>
+              <tr><td>Vercel</td><td>Pro</td><td>作業する人 1 人あたり月 20 ドル</td><td>無料のプランは、規約で個人の利用に限られ、メンバーの招待もできません</td></tr>
             </tbody>
           </table>
         </div>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-pl-1"><label for="t-pl-1">Supabase: 組織の <span class="ui">Billing</span> → Pro を選ぶ</label></li>
-          <li><input type="checkbox" id="t-pl-2"><label for="t-pl-2">Vercel: チームの <span class="ui">Settings</span> → <span class="ui">Billing</span> → Pro を選ぶ（導入担当者を招待している間は、その分の料金がかかることがあります）</label></li>
+          <li><input type="checkbox" id="t-pl-1"><label for="t-pl-1">Supabase: 手順 3 の組織が Pro になっている（なっていなければ、組織の <span class="ui">Billing</span> → Pro）</label></li>
+          <li><input type="checkbox" id="t-pl-2"><label for="t-pl-2">Vercel: 手順 4 のチームが Pro になっている（なっていなければ、チームの <span class="ui">Settings</span> → <span class="ui">Billing</span> → Pro）</label></li>
         </ol>
+        <p class="note info">導入担当者を招待している間（導入からおよそ 1 週間）は、Vercel でその分の料金がかかることがあります。料金はサービスの都合で変わることがあります。</p>
         <p class="note rehearsal" data-rehearsal hidden>
           <b>リハーサルの場合</b>: この手順は行いません。Supabase は手順 3 の扱い、Vercel は手順 4 の Pro Trial で代わりにします。
         </p>
-        <p class="note info">LINE 公式アカウントは、月 200 通まで無料です。社員が多い場合は、導入担当者が送る通数の目安をお伝えします。</p>
       </div>
     </section>
 
@@ -332,7 +441,6 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
         <p class="why">
           導入担当者は、招待された範囲で設定の作業を行い、用が済んだものから自分で招待から外れます。
           招待は 1 週間ほどで期限が切れるものがあるので、<b>導入の日が決まってから、1 週間前から前日まで</b>の間に行ってください。
-          手順 8 の有料プランが済んでいることを確かめてから行ってください。
         </p>
         <div class="contact">
           <h3>導入担当者（招待する相手）</h3>
@@ -340,25 +448,24 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
             <dt>GitHub のユーザー名</dt><dd><span class="copy" id="c-gh">kaihonda0704</span> <button type="button" class="copybtn" data-copy="c-gh">コピー</button></dd>
             <dt>メールアドレス</dt><dd><span class="copy" id="c-mail">kaihonda@kaizencorejp.com</span> <button type="button" class="copybtn" data-copy="c-mail">コピー</button></dd>
           </dl>
-          <p class="why" style="margin:0">GitHub はユーザー名で、Supabase・Vercel・LINE Developers・Resend はメールアドレスで招待します。LINE 公式アカウントは、発行した招待の URL をこのメールアドレスに送ってください。</p>
         </div>
         <div class="tablewrap">
           <table>
             <thead><tr><th>サービス</th><th>招待のしかた</th><th>付ける権限</th><th>導入担当者が外れる時期</th></tr></thead>
             <tbody>
-              <tr><td>GitHub</td><td>会社用の組織 → <span class="ui">People</span> → <span class="ui">Invite member</span> → 導入担当者の <b>GitHub のユーザー名</b>を入れる</td><td>Member</td><td>保証期間（1 か月）の最終日</td></tr>
-              <tr><td>Supabase</td><td>組織 → <span class="ui">Team</span> → <span class="ui">Invite</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Administrator</td><td>保証期間の最終日</td></tr>
-              <tr><td>Vercel</td><td>チーム → <span class="ui">Settings</span> → <span class="ui">Members</span> → 導入担当者の<b>メールアドレス</b>を入れて <span class="ui">Invite</span></td><td>Member</td><td>導入からおよそ 1 週間</td></tr>
-              <tr><td>LINE 公式アカウント（使う場合）</td><td><span class="ui">設定</span> → <span class="ui">権限</span> → <span class="ui">メンバーを追加</span> → 権限を選んで <span class="ui">URLを発行</span> → <b>出てきた URL を導入担当者のメールアドレスに送る</b>（メールアドレスでの招待ではありません。URL は <b>24 時間で切れる</b>ので、発行したらすぐに送ってください）</td><td>管理者</td><td>導入からおよそ 1 週間</td></tr>
-              <tr><td>LINE Developers（使う場合）</td><td><span class="site">developers.line.biz</span> → 手順 6 のプロバイダー → <span class="ui">権限設定</span> → <span class="ui">メールで招待</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
-              <tr><td>Resend（使う場合）</td><td><span class="ui">Settings</span> → <span class="ui">Team</span> → <span class="ui">Invite</span> → 導入担当者の<b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>GitHub</td><td>手順 2 の組織 → <span class="ui">People</span> → <span class="ui">Invite member</span> → <b>GitHub のユーザー名</b>を入れる</td><td>Member</td><td>保証期間（1 か月）の最終日</td></tr>
+              <tr><td>Supabase</td><td>手順 3 の組織 → <span class="ui">Team</span> → <span class="ui">Invite</span> → <b>メールアドレス</b>を入れる</td><td>Administrator</td><td>保証期間の最終日</td></tr>
+              <tr><td>Vercel</td><td>手順 4 のチーム → <span class="ui">Settings</span> → <span class="ui">Members</span> → <b>メールアドレス</b>を入れて <span class="ui">Invite</span></td><td>Member</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>LINE 公式アカウント（使う場合）</td><td><span class="ui">設定</span> → <span class="ui">権限</span> → <span class="ui">メンバーを追加</span> → 権限を選んで <span class="ui">URLを発行</span> → <b>出てきた URL を上のメールアドレスに送る</b>（メールアドレスでの招待ではありません。URL は <b>24 時間で切れる</b>ので、発行したらすぐに送ってください）</td><td>管理者</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>LINE Developers（使う場合）</td><td><span class="site">developers.line.biz</span> に手順 6 と同じ方法でログイン → 手順 6 のプロバイダー → <span class="ui">権限設定</span> → <span class="ui">メールで招待</span> → <b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>Resend（使う場合）</td><td><span class="ui">Settings</span> → <span class="ui">Team</span> → <span class="ui">Invite</span> → <b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
             </tbody>
           </table>
         </div>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-iv-1"><label for="t-iv-1">上の表のサービスすべてで、導入担当者を招待した</label></li>
+          <li><input type="checkbox" id="t-iv-1"><label for="t-iv-1">使うサービスすべてで、導入担当者を招待した</label></li>
         </ol>
-        <p class="note info">Google Cloud への招待は要りません（導入の当日に、画面を見ながら一緒に設定します）。</p>
+        <p class="note info">Google Cloud・OpenAI・Anthropic への招待は要りません。</p>
       </div>
     </section>
 
@@ -366,10 +473,10 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
       <div class="num">10</div>
       <div class="step-body">
         <div class="step-head"><h2>導入の当日の準備</h2><span class="tag must">必ず</span></div>
-        <p class="why">当日はオンライン会議（Zoom・Google Meet・Teams）でつなぎ、約 1 時間で使い始められる状態にします。</p>
+        <p class="why">当日はオンライン会議でつなぎ、約 1 時間で使い始められる状態にします。</p>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-dy-1"><label for="t-dy-1">オンライン会議の日時を、営業担当と決めた</label></li>
-          <li><input type="checkbox" id="t-dy-2"><label for="t-dy-2">当日は、<b>オーナーになる方ご本人</b>が、画面を共有できるパソコンで参加する</label></li>
+          <li><input type="checkbox" id="t-dy-1"><label for="t-dy-1">オンライン会議（Zoom・Google Meet・Teams のどれか）の日時を決め、ご記入シートに書いた</label></li>
+          <li><input type="checkbox" id="t-dy-2"><label for="t-dy-2">当日は、<b>オーナーになる方ご本人</b>が、画面を共有できるパソコンで参加する（「Google でログイン」の設定を、オーナーの方の画面で行うため）</label></li>
           <li><input type="checkbox" id="t-dy-3"><label for="t-dy-3">Zoom の場合: Zoom の Web サイトにサインイン → <span class="ui">設定</span> → <span class="ui">ミーティング</span> → <b>リモート制御をオン</b>にした（分かりにくい操作を、許可をいただいたときだけ導入担当者が代わるためです）</label></li>
           <li><input type="checkbox" id="t-dy-4"><label for="t-dy-4">Mac の場合: <span class="ui">システム設定</span> → <span class="ui">プライバシーとセキュリティ</span> → <b>画面収録</b>と<b>アクセシビリティ</b>で、使う会議のアプリをオンにした</label></li>
         </ol>
@@ -384,17 +491,17 @@ button.reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
       <div class="num">11</div>
       <div class="step-body">
         <div class="step-head"><h2>ご記入シートを返信する</h2><span class="tag must">必ず</span></div>
-        <p class="why">登録が済んだら、「ご記入シート」を営業担当に返信してください。導入担当者が、当日までに招待と内容を確かめます。</p>
+        <p class="why">ここまで済んだら、「ご記入シート」を<b>1 回</b>返信してください。導入担当者が、当日までに招待と内容を確かめます。</p>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-sd-1"><label for="t-sd-1">ご記入シートの「1」と「2」を記入した（パスワードは書かないでください）</label></li>
-          <li><input type="checkbox" id="t-sd-2"><label for="t-sd-2">営業担当に返信した</label></li>
+          <li><input type="checkbox" id="t-sd-1"><label for="t-sd-1">ご記入シートの「1」〜「3」を記入した。<b>★必須</b>の欄はすべて埋めた。使わない機能の欄は空けたまま（空欄のものは、使わないものとして導入します）</label></li>
+          <li><input type="checkbox" id="t-sd-2"><label for="t-sd-2">営業担当に返信した（パスワードは書かないでください）</label></li>
         </ol>
       </div>
     </section>
 
     <div class="finish" id="finish">
       <h2 id="finish-title">残りの項目を進めてください</h2>
-      <p class="lead" id="finish-text" style="margin:0 auto">使わないサービスの項目（6・7）は、チェックしなくて構いません。</p>
+      <p class="lead" id="finish-text" style="margin:0 auto">使わないサービスの項目は、チェックしなくて構いません。</p>
     </div>
   </main>
 
