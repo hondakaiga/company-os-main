@@ -112,7 +112,7 @@
 | 場所 | 何があるか | 使い道 |
 |---|---|---|
 | クラウドの作業環境 | リポジトリの複製（git 管理外） | 編集・`npm run verify`・ローカル DB での検証 |
-| 利用者の Mac `~/Documents/company-os` | **本物の作業コピー（git リポジトリ）** | commit する場所 |
+| 利用者の Mac `~/Developer/company-os` | **本物の作業コピー（git リポジトリ）** | commit する場所 |
 | GitHub（Private） | 正本 | push すると Vercel が自動デプロイ |
 
 **流れ**: クラウドで編集 → `npm run verify` → Mac へ書き戻す → Mac で `git commit`
