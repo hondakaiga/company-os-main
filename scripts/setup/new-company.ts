@@ -495,7 +495,11 @@ async function buildEverything(
     ['payslip_enabled', state.features.payslip],
     ['line_enabled', state.features.line],
   ]
-  if (optional.mailFrom !== undefined) settings.push(['mail_from_address', optional.mailFrom])
+  if (optional.mailFrom !== undefined) {
+    settings.push(['mail_from_address', optional.mailFrom])
+    // 差出人の表示名が空だとアドレスだけが出て、迷惑メールと見られやすく、受け取った人も誰からか分かりにくい
+    settings.push(['mail_from_name', state.companyName])
+  }
   if (optional.inboundAddress !== undefined) settings.push(['inbound_address', optional.inboundAddress])
   await runSql(tokens.supabase, ref, settings.map(([k, v]) => upsertSettingSql(state.slug, k, v)).join('\n'), '会社設定の保存')
   state.organizationCreated = true

@@ -273,9 +273,25 @@ export interface DnsRecord {
 
 /** Resend が返した DNS レコードを、導入先に渡せる表の行にする。 */
 export function formatDnsRecords(domain: string, records: readonly DnsRecord[]): string[] {
-  return records.map((r) => {
+  return withDmarc(records).map((r) => {
     const host = r.name === '' || r.name === '@' ? domain : r.name
     const priority = r.priority === undefined || r.priority === null ? '' : `（優先度 ${r.priority}）`
     return `${r.type.padEnd(5)} ${host}  →  ${r.value}${priority}`
   })
+}
+
+/**
+ * Resend が返すレコードに、送信元のサブドメイン用の DMARC（_dmarc.<サブドメイン>、p=none）を足す。
+ *
+ * 【なぜ足すか】DMARC が無いと Gmail などで迷惑メールに入りやすい（試験の構築で、最初の請求書が迷惑メールに入った。
+ *   Resend の Insights も「Include valid DMARC record」を指摘した）。
+ * 【なぜサブドメインに置くか】会社のドメイン（_dmarc.<会社のドメイン>）に置くと、導入先が普段使っているメールにも
+ *   方針がかかる。送信元のサブドメインに置けば、このシステムのメールだけに効く。p=none は監視だけで、届く・届かないは変えない。
+ */
+export function withDmarc(records: readonly DnsRecord[]): DnsRecord[] {
+  if (records.some((r) => r.name.startsWith('_dmarc'))) return [...records]
+  const dkim = records.find((r) => r.name.startsWith('resend._domainkey'))
+  if (dkim === undefined) return [...records]
+  const sub = dkim.name.slice('resend._domainkey'.length) // 例: ".mail"（会社のドメインそのものなら ""）
+  return [...records, { type: 'TXT', name: `_dmarc${sub}`, value: 'v=DMARC1; p=none;' }]
 }

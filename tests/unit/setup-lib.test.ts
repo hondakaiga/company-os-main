@@ -15,6 +15,7 @@ import {
   fillOrganizationSql,
   fillScheduledSendingSql,
   formatDnsRecords,
+  withDmarc,
   inspectBundle,
   isValidSlug,
   lineFriendUrl,
@@ -251,5 +252,25 @@ describe('自動化の部品', () => {
     ])
     expect(rows[0]).toContain('MX')
     expect(rows[0]).toContain('（優先度 10）')
+  })
+})
+
+describe('withDmarc', () => {
+  it('送信元のサブドメインに DMARC（p=none）を足す', () => {
+    const out = withDmarc([
+      { type: 'TXT', name: 'resend._domainkey.mail', value: 'p=abc' },
+      { type: 'MX', name: 'send.mail', value: 'feedback-smtp.ap-northeast-1.amazonses.com', priority: 10 },
+    ])
+    expect(out.at(-1)).toEqual({ type: 'TXT', name: '_dmarc.mail', value: 'v=DMARC1; p=none;' })
+  })
+  it('会社のドメインそのものから送る場合は _dmarc', () => {
+    expect(withDmarc([{ type: 'TXT', name: 'resend._domainkey', value: 'p=abc' }]).at(-1)?.name).toBe('_dmarc')
+  })
+  it('すでに DMARC があれば足さない', () => {
+    const recs = [
+      { type: 'TXT', name: 'resend._domainkey.mail', value: 'p=abc' },
+      { type: 'TXT', name: '_dmarc', value: 'v=DMARC1; p=none;' },
+    ]
+    expect(withDmarc(recs)).toHaveLength(2)
   })
 })
