@@ -37,21 +37,21 @@ async function main() {
   const failed = failedChecks(rows)
   console.log(failed.length === 0 ? `✔ 確認 ${rows.length} 項目` : `✘ 確認で問題: ${failed.join(' / ')}`)
   const org = fillOrganizationSql(await read('supabase/deploy/create-organization.sql'), {
-    slug: 'vertex', name: '株式会社Vertex', legalName: null, ownerEmail: 'vertex11company@gmail.com',
+    slug: 'rehearsal', name: '株式会社サンプル', legalName: null, ownerEmail: 'owner@example.com',
   })
   await run(org)
-  const [found] = await run("select id from public.organizations where slug = 'vertex'")
+  const [found] = await run("select id from public.organizations where slug = 'rehearsal'")
   console.log(found ? '✔ 会社の登録' : '✘ 会社が無い')
   const settings: Array<[string, unknown]> = [
-    ['alert_recipients', ['vertex11company@gmail.com']],
+    ['alert_recipients', ['owner@example.com']],
     ['performance_enabled', true],
     ['payslip_enabled', true],
     ['line_enabled', false],
     ['mail_from_address', 'invoice@mail.example.com'],
   ]
-  await run(settings.map(([k, v]) => upsertSettingSql('vertex', k, v)).join('\n'))
-  await run(settings.map(([k, v]) => upsertSettingSql('vertex', k, v)).join('\n')) // 2 回目（再実行）でも壊れない
-  const saved = await run("select key, value from public.organization_settings s join public.organizations o on o.id = s.organization_id where o.slug = 'vertex' order by key")
+  await run(settings.map(([k, v]) => upsertSettingSql('rehearsal', k, v)).join('\n'))
+  await run(settings.map(([k, v]) => upsertSettingSql('rehearsal', k, v)).join('\n')) // 2 回目（再実行）でも壊れない
+  const saved = await run("select key, value from public.organization_settings s join public.organizations o on o.id = s.organization_id where o.slug = 'rehearsal' order by key")
   console.log('✔ 会社設定:', saved.map((r) => `${r.key}=${JSON.stringify(r.value)}`).join(', '))
   const again = await run(await read('supabase/deploy/verify-setup.sql'))
   console.log('再実行時の確認:', failedChecks(again).length === 0 ? '問題なし' : failedChecks(again).join(' / '))
