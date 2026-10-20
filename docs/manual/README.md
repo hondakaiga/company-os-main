@@ -25,6 +25,7 @@
 | `管理者用 使い方ガイド.docx` | `admin-guide.md` | 導入先の管理者・オーナー（引き渡しのとき） |
 | `メンバー用 使い方ガイド.docx` | `member-guide.md` | 導入先の社員（引き渡しのとき） |
 | `自分用 構築手順書.docx` | `setup-guide.md` | 構築する人だけ（導入先には渡さない） |
+| `自分用 構築手順書（スライド）.pptx` | `setup-guide.md` の要点 | 構築する人だけ。手順書を直したら、スライドも合わせて直す |
 
 **作り方**（Word 版。`pandoc`・`python-docx`・LibreOffice が要ります）
 
