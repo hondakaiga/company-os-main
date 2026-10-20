@@ -590,8 +590,9 @@ async function buildEverything(
 
   step('公開した画面を確かめる')
   const secretValue = keys.kind === 'new' ? keys.secret : keys.serviceRole
+  // 新しい形式のキー（sb_secret_）は JWT ではないので apikey の見出しだけで送る（Authorization に入れると弾かれる）
   const rest = await fetch(`${state.supabaseUrl}/rest/v1/organizations?select=slug`, {
-    headers: { apikey: secretValue, Authorization: `Bearer ${secretValue}` },
+    headers: keys.kind === 'new' ? { apikey: secretValue } : { apikey: secretValue, Authorization: `Bearer ${secretValue}` },
   })
   if (!rest.ok) throw new SetupError(`秘密キーでデータベースに入れませんでした（${rest.status}）`)
   const loginHtml = await (await fetch(`${appUrl}/login`)).text()

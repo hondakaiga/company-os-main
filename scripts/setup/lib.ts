@@ -196,8 +196,12 @@ export function pickProductionDomain(domains: readonly string[]): string | null 
 
 /** verify-setup.sql の結果がすべて OK か。OK でない行の説明を返す。 */
 export function failedChecks(rows: ReadonlyArray<Record<string, unknown>>): string[] {
+  // 「参考」の行は数を見せるだけで、良し悪しの判定ではない（例: 登録済みの会社の数）
   return rows
-    .filter((row) => String(row['判定'] ?? '') !== 'OK')
+    .filter((row) => {
+      const verdict = String(row['判定'] ?? '')
+      return verdict !== 'OK' && !verdict.startsWith('参考')
+    })
     .map((row) => `${String(row['確認する項目'] ?? '?')}: ${String(row['結果'] ?? '')}（${String(row['判定'] ?? '')}）`)
 }
 

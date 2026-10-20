@@ -190,6 +190,15 @@ describe('その他の部品', () => {
     ).toEqual(['RLS: 1 個漏れ（不足）'])
   })
 
+  it('確認の「参考」の行は問題として扱わない（構築直後の会社 0 社など）', () => {
+    expect(
+      failedChecks([
+        { 確認する項目: 'テーブル', 結果: '30 個', 判定: 'OK' },
+        { 確認する項目: '登録済みの会社', 結果: '0 社', 判定: '参考（構築の直後は 0 社）' },
+      ]),
+    ).toEqual([])
+  })
+
   it('画面のプログラムの検査', () => {
     expect(inspectBundle('x sb_publishable_abc y')).toEqual({ hasPublicKey: true, secretLeaked: false })
     expect(inspectBundle('sb_secret_abcdefghijkl').secretLeaked).toBe(true)

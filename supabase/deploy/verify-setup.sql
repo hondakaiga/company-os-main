@@ -99,7 +99,7 @@ from (
   select 7,
     '登録済みの会社',
     (select count(*)::text || ' 社' from public.organizations),
-    'この時点では 0 社が正しい'
+    '参考（構築の直後は 0 社）'
 
 ) as checks
 order by sort;
