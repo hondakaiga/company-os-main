@@ -26,7 +26,35 @@
 | `メンバー用 使い方ガイド.docx` | `member-guide.md` | 導入先の社員（引き渡しのとき） |
 | `自分用 構築手順書.docx` | `setup-guide.md` | 構築する人だけ（導入先には渡さない） |
 
+**作り方**（Word 版。`pandoc`・`python-docx`・LibreOffice が要ります）
+
+```bash
+python3 scripts/manual/build-docx.py docs/manual/member-guide.md /tmp/m.docx member '使い方ガイド（社員向け）' '社員の皆さま向け'
+python3 scripts/manual/update-toc.py /tmp/m.docx 'docs/manual/word/メンバー用 使い方ガイド.docx'
+python3 scripts/manual/build-docx.py docs/manual/admin-guide.md /tmp/a.docx admin '使い方ガイド（管理者向け）' '管理者・オーナー向け'
+python3 scripts/manual/update-toc.py /tmp/a.docx 'docs/manual/word/管理者用 使い方ガイド.docx'
+```
+
+ご記入シートは、作ったあとに `scripts/manual/fix-entry-sheet.py` で表紙を外して整えます。
+
 **Word のファイルを直接直さないでください。** 元は同じフォルダの `.md` で、Word 版はそこから作ります。直接直しても、次に作り直したときに消えます。
+
+## 画面の画像（`images/` フォルダ）
+
+説明書の画面の画像は `images/` に置きます。`M` で始まるものは社員向け、`A` で始まるものは管理者向けです。
+
+- 見本の会社（株式会社サンプル）の画面を、**スマホの幅**で撮ります。名前・メールアドレス・住所・電話番号・店舗名は、撮る前に画面の上で架空のものに置き換えます。**実在の会社や人の情報が写った画像を置かないでください。**
+- 押す場所・見る場所に**赤い枠と番号**を付け、Markdown では次の形で、画像の下に番号と同じ順の説明を書きます（Word 版では左に画像・右に説明が並びます）。
+
+  ```
+  <!-- shot -->
+  ![画面の名前](images/A19_approvals.jpg)
+
+  1. 赤枠 1 の説明
+  2. 赤枠 2 の説明
+  <!-- /shot -->
+  ```
+- 画面の文言やボタンの位置を変えたら、その画面の画像も撮り直してください。
 
 ## 書くときの決まり
 
