@@ -130,7 +130,7 @@ async function main(): Promise<void> {
   }
 
   // ── 1. 会社の情報
-  step('会社の情報（導入先のご記入シート A を見ながら答えてください）')
+  step('会社の情報（導入先のご記入シート 1 を見ながら答えてください）')
   const slug = await ask('会社の識別子（ご記入シートの「会社の略称」。英小文字・数字・ハイフン。あとから変えられません）', {
     validate: (v) => (isValidSlug(v) ? null : '英小文字・数字・ハイフンで 2〜63 文字にしてください'),
   })
@@ -267,7 +267,7 @@ async function main(): Promise<void> {
 
   let google: { clientId: string; secret: string } | null = null
   if (asksGoogle) {
-    const clientId = await askOptional('Google のクライアント ID（…apps.googleusercontent.com。後で行うなら Enter）', (v) =>
+    const clientId = await askOptional('Google のクライアント ID（…apps.googleusercontent.com。後で行うなら）', (v) =>
       v.endsWith('.apps.googleusercontent.com') ? null : '「.apps.googleusercontent.com」で終わる値です',
     )
     if (clientId !== null) {

@@ -108,7 +108,7 @@ export function supa<T>(token: string, method: string, p: string, what: string, 
 }
 
 export function runSql<T = Record<string, unknown>>(token: string, ref: string, query: string, what: string) {
-  return supa<T[]>(token, 'POST', `/projects/${ref}/database/query`, what, { query })
+  return supa<T[]>(token, 'POST', `/projects/${ref}/database/query`, what, { query, read_only: false })
 }
 
 // ── Vercel（teamId が空なら個人のアカウント）
