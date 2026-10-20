@@ -36,6 +36,7 @@ import {
   green,
   holdOutput,
   info,
+  loadPresets,
   ok,
   releaseOutput,
   reportFailure,
@@ -120,6 +121,13 @@ async function main(): Promise<void> {
   console.log(bold('\nCompany OS 構築ツール'))
   info('質問はすべて最初にまとめて聞きます。答え終わったら、あとは待つだけです。')
   info('途中で止まっても、もう一度実行すれば続きから進みます。')
+  const answersAt = process.argv.indexOf('--answers')
+  if (answersAt !== -1) {
+    const file = process.argv[answersAt + 1]
+    if (file === undefined) throw new SetupError('--answers のあとに答えのファイルを書いてください')
+    const n = loadPresets(path.resolve(file))
+    ok(`答えのファイルを読みました（${n} 件）。書いてある質問は飛ばし、秘密の値だけを聞きます`)
+  }
 
   // ── 1. 会社の情報
   step('会社の情報（導入先のご記入シート A を見ながら答えてください）')

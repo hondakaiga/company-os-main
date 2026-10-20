@@ -138,12 +138,19 @@ LINE 公式アカウントの URL は 24 時間で切れるので、届いたら
 
 | サービス | 届く招待 | あなたの権限 | 外す時期 |
 |---|---|---|---|
-| GitHub | 組織（Organization）への招待 | Member | 保証期間の最終日（13-5） |
+| GitHub | 組織（Organization）への招待 | **Owner**（Member だとリポジトリを作れない組織がある。Vertex のリハーサルで実際に作れなかった） | 保証期間の最終日（13-5） |
 | Supabase | 組織への招待 | Administrator | 保証期間の最終日（13-5） |
 | Vercel | チームへの招待 | Member | 構築から 1 週間ほど（13-4） |
 | Resend（使う場合） | チームへの招待 | Admin | 構築から 1 週間ほど（13-4） |
 | LINE 公式アカウント（使う場合） | アカウントの権限への招待 | 管理者 | 構築から 1 週間ほど（13-4） |
 | LINE Developers（使う場合） | プロバイダーのメンバーへの招待 | Admin | 構築から 1 週間ほど（13-4） |
+
+**受け入れたら、その場で次の 4 つを確かめます。** どれかが欠けていると当日に止まるので、欠けていたら当日より前に導入先へまとめて 1 回で連絡します。
+
+1. GitHub: `github.com/new` を開き、Owner の欄で導入先の組織を選んでも「You don't appear to have permission to create repositories」と出ないこと
+2. Supabase: 組織の一覧に導入先の組織が出て、Plan が Pro であること
+3. Vercel: チームの切り替えに導入先のチームが出ること
+4. LINE（使う場合）: `developers.line.biz/console/` に導入先のプロバイダーが出ること。LINE 公式アカウントの管理者になっているだけでは、トークンを発行できない
 
 > **毎日のように導入すると、あなたのアカウントには常に何十社もの組織が並びます。**
 > あなたのアカウントが乗っ取られると、その全社に入られることになるため、招待は必要な間だけにし、
@@ -335,8 +342,8 @@ gh を入れていない場合は、ツールを動かす前に画面で作り�
 2. Owner: **導入先の組織** ／ Repository name: `company-os` ／ **Private** にして「Create repository」
 3. 「組織名/company-os」をツールの質問に答える
 
-> 導入先の組織が選べない・作れないときは、導入先の組織の「Settings」→「Member privileges」で、
-> メンバーがリポジトリを作れるようになっているかを導入先に確かめてもらいます。
+> 「You don't appear to have permission to create repositories for this organization」と出たら、
+> 招待の権限が Member のままです。導入先に、組織の「People」→ 自分の行の「…」→「Change role」→「Owner」に変えてもらいます。
 
 ## 9. 構築ツールを動かす
 
@@ -344,10 +351,14 @@ gh を入れていない場合は、ツールを動かす前に画面で作り�
 
 ```
 cd ~/Developer/company-os
-npm run setup:company
+npm run setup:company -- --answers .setup/<識別子>-answers.json
 ```
 
-### 9-2. 最初にまとめて出る質問
+**答えのファイル（`.setup/<識別子>-answers.json`）は、ご記入シートを Claude に渡すと Claude が作って置きます。**
+書いてある質問はツールが自動で答えるので、あなたが入れるのは**トークンを 2 つ貼ることだけ**です（秘密の値はファイルに書きません）。
+ファイルの値が使えない質問（候補が見つからないなど）だけ、普段どおり聞かれます。ファイル無しで `npm run setup:company` だけでも動きます。
+
+### 9-2. 最初にまとめて出る質問（答えのファイルが無い場合）
 
 | 質問 | 答え方 |
 |---|---|

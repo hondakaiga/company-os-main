@@ -7,6 +7,7 @@
  *   holdOutput() を呼ぶと表示をためておき、releaseOutput() でまとめて出す。
  */
 
+import { readFileSync } from 'node:fs'
 import readline from 'node:readline'
 
 export class SetupError extends Error {}
@@ -87,7 +88,50 @@ function question(prompt: string): Promise<string> {
   return new Promise((resolve, reject) => waiting.push({ resolve, reject }))
 }
 
+// ────────────────────────────────────────────── 先に書いておいた答え
+//
+// ご記入シートから分かる答え（秘密でないものだけ）を JSON に書いておき、
+//   npm run setup:company -- --answers .setup/<識別子>-answers.json
+// で渡すと、その質問は聞かずに進む。キーは質問の文の書き出し（例: "会社名"）。
+// 合わない値（形が違う・候補にない）は、その質問だけ普段どおり聞く。
+// 秘密の値（トークン・キー）は、ファイルからは決して読まない（askSecret は対象外）。
+
+let presets: Array<[string, string]> = []
+
+/** 先に書いておいた答えを読み込む。 */
+export function loadPresets(file: string): number {
+  let raw: unknown
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf8'))
+  } catch (e) {
+    throw new SetupError(`答えのファイル（${file}）を読めませんでした: ${String(e)}`)
+  }
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new SetupError(`答えのファイル（${file}）は { "質問の書き出し": "答え" } の形にしてください`)
+  }
+  presets = Object.entries(raw as Record<string, unknown>)
+    .filter(([k]) => !k.startsWith('_'))
+    .map(([k, v]) => [k, typeof v === 'boolean' ? (v ? 'y' : 'n') : String(v)])
+  // 長いキーを先に見る（「会社名」が「会社名（正式）」より先に当たらないように）
+  presets.sort((a, b) => b[0].length - a[0].length)
+  return presets.length
+}
+
+function presetFor(label: string): string | undefined {
+  return presets.find(([key]) => label.startsWith(key))?.[1]
+}
+
 export async function ask(label: string, opts: { def?: string; validate?: (v: string) => string | null } = {}) {
+  const preset = presetFor(label)
+  if (preset !== undefined) {
+    const value = preset === '' ? opts.def || '' : preset
+    const problem = opts.validate?.(value) ?? (value === '' ? '空です' : null)
+    if (problem === null) {
+      console.log(`  ${label}: ${value === '-' ? '（なし）' : value} ${green('← 答えのファイルから')}`)
+      return value
+    }
+    console.log(`    ${yellow(`答えのファイルの「${preset}」は使えません（${problem}）。入力してください`)}`)
+  }
   for (;;) {
     const suffix = opts.def !== undefined && opts.def !== '' && opts.def !== '-' ? `（Enter で「${opts.def}」）` : ''
     const answer = (await question(`  ${label}${suffix}: `)) || opts.def || ''
@@ -144,6 +188,15 @@ export async function choose<T>(label: string, items: readonly T[], show: (item:
   if (items.length === 1) {
     info(`${label}: ${show(items[0] as T)}`)
     return items[0] as T
+  }
+  const preset = presetFor(label)
+  if (preset !== undefined && preset !== '') {
+    const hits = items.filter((item) => show(item) === preset || show(item).startsWith(`${preset}（`))
+    if (hits.length === 1) {
+      console.log(`  ${label}: ${show(hits[0] as T)} ${green('← 答えのファイルから')}`)
+      return hits[0] as T
+    }
+    console.log(`    ${yellow(`答えのファイルの「${preset}」に合う候補が ${hits.length} 件でした。番号で選んでください`)}`)
   }
   items.forEach((item, i) => info(`  ${i + 1}. ${show(item)}`))
   const answer = await ask(`${label}の番号`, {

@@ -70,6 +70,9 @@ header.intro h1 { font-size: clamp(26px, 5vw, 34px); }
 .note.info { background: var(--accent-tint); }
 .note.warn { background: var(--warn-tint); }
 .note.rehearsal { background: var(--warn-tint); border: 1px dashed var(--warn); }
+.note ul { margin: 6px 0 6px 1.2em; padding: 0; }
+.intro .note { margin-top: 16px; }
+.step-body > .note { margin: 8px 0 12px; }
 
 main { display: grid; gap: 18px; padding-block: 24px 64px; }
 section.step {
@@ -168,6 +171,15 @@ details.faq dd { margin: 0; color: var(--fg); }
       <div class="fact"><b>オーナーの方</b><span>このシステムの責任者になる方が進めてください</span></div>
       <div class="fact"><b>当日 1 時間</b><span>オンライン会議で導入します</span></div>
     </div>
+    <div class="note info">
+      <b>お支払いが必要なのは、次の 2 つだけです。</b>
+      <ul>
+        <li>Supabase の Pro（月 25 ドル〜）</li>
+        <li>Vercel の Pro（作業する人 1 人あたり月 20 ドル）</li>
+      </ul>
+      それ以外（GitHub・Google Cloud・LINE 公式アカウント・Resend・OpenAI・Anthropic）は、<b>お支払いの登録も申し込みも要りません。</b>
+      OpenAI・Anthropic は、ご記入シートで「領収書の自動読み取り」を<b>使う</b>に〇を付けた場合だけ、手順 7 で登録します。〇を付けていなければ、登録もしないでください。
+    </div>
     <p class="note rehearsal" id="rehearsal-note" hidden>
       <b>リハーサルの方へ</b>: このページは本番の導入先と同じものです。リハーサルでは、手順 3・4・8 だけ、
       それぞれの手順の中の「リハーサルの場合」の説明に従ってください。料金はかかりません。
@@ -200,7 +212,7 @@ details.faq dd { margin: 0; color: var(--fg); }
           <li><input type="checkbox" id="t-prep-mail"><label for="t-prep-mail">会社で管理するメールアドレス（すべてのサービスで、<b>同じアドレス</b>を使ってください）</label></li>
           <li><input type="checkbox" id="t-prep-phone"><label for="t-prep-phone">SMS（ショートメッセージ）を受け取れるスマホ（本人確認に使います）</label></li>
           <li><input type="checkbox" id="t-prep-google"><label for="t-prep-google">オーナーになる方の Google アカウント（会社の Google アカウント、または Gmail）。このアドレスで、システムにログインします</label></li>
-          <li><input type="checkbox" id="t-prep-card"><label for="t-prep-card">会社のクレジットカード（手順 8 の有料プランで使います）</label></li>
+          <li><input type="checkbox" id="t-prep-card"><label for="t-prep-card">会社のクレジットカード（手順 8 の Supabase・Vercel の有料プランだけに使います）</label></li>
           <li><input type="checkbox" id="t-prep-sheet"><label for="t-prep-sheet">別にお渡しした<b>「ご記入シート」</b>（登録しながら書き込めます）</label></li>
         </ol>
       </div>
@@ -387,23 +399,25 @@ details.faq dd { margin: 0; color: var(--fg); }
       <div class="num">7</div>
       <div class="step-body">
         <div class="step-head"><h2>そのほかのサービス</h2><span class="tag">使う場合だけ</span></div>
+        <p class="note warn"><b>この手順は、ほとんどの会社では何もしません。</b>
+          ご記入シートの「使う機能」で、下の機能に〇を付けていない場合は、<b>この手順をまるごと飛ばしてください。</b>登録も、お支払いの登録も要りません。あとから使いたくなったときに足せます。</p>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-ex-1"><label for="t-ex-1"><b>請求書をメールで送る・届いた請求書を取り込む場合</b>: <span class="site">resend.com</span> に登録する（下の表）。Resend（リセンド）は、システムからメールを送ったり受け取ったりするサービスです</label></li>
-          <li><input type="checkbox" id="t-ex-2"><label for="t-ex-2"><b>領収書を自動で読み取る場合</b>: OpenAI（<span class="site">platform.openai.com</span>）か Anthropic（<span class="site">console.anthropic.com</span>）の<b>どちらか一方</b>に登録し、支払い方法を登録する（下の表）</label></li>
+          <li><input type="checkbox" id="t-ex-1"><label for="t-ex-1"><b>「請求書のメール送信」か「届いた請求書の取り込み」に〇を付けた場合だけ</b>: <span class="site">resend.com</span> に無料で登録する（下の表）。Resend（リセンド）は、システムからメールを送ったり受け取ったりするサービスです</label></li>
+          <li><input type="checkbox" id="t-ex-2"><label for="t-ex-2"><b>「領収書の自動読み取り」に〇を付けた場合だけ</b>: OpenAI（<span class="site">platform.openai.com</span>）か Anthropic（<span class="site">console.anthropic.com</span>）の<b>どちらか一方</b>に登録する（下の表）。〇を付けていなければ、<b>登録もお支払いもしないでください</b></label></li>
         </ol>
         <div class="tablewrap"><table class="qa">
           <thead><tr><th>画面で聞かれること</th><th>入れるもの・選ぶもの</th></tr></thead>
           <tbody>
-            <tr><td colspan="2"><b>Resend</b></td></tr>
+            <tr><td colspan="2"><b>Resend</b>（メールの機能を使う場合だけ）</td></tr>
             <tr><td>登録の方法</td><td><span class="ui">Get Started</span> → 会社で管理するメールアドレスで登録（GitHub や Google での登録でも構いません）</td></tr>
             <tr><td>名前・チーム名（Team name）</td><td>会社名</td></tr>
             <tr><td>Add a domain・API Key・Send email などの案内</td><td><b>何もしないでください。</b>導入担当者が導入の当日に設定します</td></tr>
             <tr><td>プラン</td><td><b class="v">Free</b>（無料）のままで構いません。手順 9 の招待のときに有料プランを求められた場合だけ、Pro（月 20 ドル程度）にしてください</td></tr>
-            <tr><td colspan="2"><b>OpenAI または Anthropic（どちらか一方）</b></td></tr>
+            <tr><td colspan="2"><b>OpenAI または Anthropic（どちらか一方）</b>（「領収書の自動読み取り」を使う場合だけ。使わない場合は登録しない）</td></tr>
             <tr><td>Organization name（組織の名前）</td><td>会社名</td></tr>
             <tr><td>使い道・役職などの質問</td><td>近いもの（Business・Other など）。スキップできれば飛ばして構いません</td></tr>
             <tr><td>API キーを作る案内</td><td><b>作らないでください。</b>導入担当者が作ります</td></tr>
-            <tr><td>Billing（支払い）</td><td>会社のカードを登録し、前払いのクレジットを <b>10 ドル</b>ほど入れる（領収書 1 枚の読み取りは数円程度です）。「自動で追加購入」はオフで構いません</td></tr>
+            <tr><td>Billing（支払い）</td><td>読み取りを使う場合だけ: 会社のカードを登録し、前払いのクレジットを <b>10 ドル</b>ほど入れる（領収書 1 枚の読み取りは数円程度です）。「自動で追加購入」はオフで構いません</td></tr>
           </tbody>
         </table></div>
       </div>
@@ -453,11 +467,11 @@ details.faq dd { margin: 0; color: var(--fg); }
           <table>
             <thead><tr><th>サービス</th><th>招待のしかた</th><th>付ける権限</th><th>導入担当者が外れる時期</th></tr></thead>
             <tbody>
-              <tr><td>GitHub</td><td>手順 2 の組織 → <span class="ui">People</span> → <span class="ui">Invite member</span> → <b>GitHub のユーザー名</b>を入れる</td><td>Member</td><td>保証期間（1 か月）の最終日</td></tr>
+              <tr><td>GitHub</td><td>手順 2 の組織 → <span class="ui">People</span> → <span class="ui">Invite member</span> → <b>GitHub のユーザー名</b>を入れる → Role（権限）で <b>Owner</b> を選ぶ</td><td><b>Owner</b>（Member のままだと、導入担当者がプログラムの置き場所を作れず、当日の作業が止まります。保証期間の最終日に外れます）</td><td>保証期間（1 か月）の最終日</td></tr>
               <tr><td>Supabase</td><td>手順 3 の組織 → <span class="ui">Team</span> → <span class="ui">Invite</span> → <b>メールアドレス</b>を入れる</td><td>Administrator</td><td>保証期間の最終日</td></tr>
               <tr><td>Vercel</td><td>手順 4 のチーム → <span class="ui">Settings</span> → <span class="ui">Members</span> → <b>メールアドレス</b>を入れて <span class="ui">Invite</span></td><td>Member</td><td>導入からおよそ 1 週間</td></tr>
               <tr><td>LINE 公式アカウント（使う場合）</td><td><span class="ui">設定</span> → <span class="ui">権限</span> → <span class="ui">メンバーを追加</span> → 権限を選んで <span class="ui">URLを発行</span> → <b>出てきた URL を上のメールアドレスに送る</b>（メールアドレスでの招待ではありません。URL は <b>24 時間で切れる</b>ので、発行したらすぐに送ってください）</td><td>管理者</td><td>導入からおよそ 1 週間</td></tr>
-              <tr><td>LINE Developers（使う場合）</td><td><span class="site">developers.line.biz</span> に手順 6 と同じ方法でログイン → 手順 6 のプロバイダー → <span class="ui">権限設定</span> → <span class="ui">メールで招待</span> → <b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
+              <tr><td>LINE Developers（使う場合）</td><td><span class="site">developers.line.biz</span> に手順 6 と同じ方法でログイン → 手順 6 のプロバイダー → <span class="ui">権限設定</span> → <span class="ui">メールで招待</span> → <b>メールアドレス</b>を入れる（<b>上の LINE 公式アカウントの招待とは別に必要です。</b>こちらがないと、導入担当者が LINE とシステムをつなげません）</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
               <tr><td>Resend（使う場合）</td><td><span class="ui">Settings</span> → <span class="ui">Team</span> → <span class="ui">Invite</span> → <b>メールアドレス</b>を入れる</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
             </tbody>
           </table>
