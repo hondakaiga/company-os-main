@@ -32,12 +32,19 @@ async function main(): Promise<void> {
   const vercelToken = await askSecret('Vercel のトークン')
 
   step(`ドメインの認証を確かめる（${state.mailDomain}）`)
-  await resend(resendKey, 'POST', `/domains/${state.resendDomainId}/verify`, '認証の確認の依頼').catch(() => undefined)
-  let domain: ResendDomain | null = null
-  for (let i = 0; i < 6; i++) {
-    domain = await resend<ResendDomain>(resendKey, 'GET', `/domains/${state.resendDomainId}`, 'ドメインの取得')
-    if (domain.status === 'verified') break
-    await sleep(10000)
+  // 認証の確認の依頼（POST /verify）は、認証済みのドメインに送ると状態が pending に戻り、確認がやり直しになる。
+  // そのため、まず今の状態を見て、認証済みならそのまま進む。未認証のときだけ依頼し、最大 5 分待つ。
+  let domain: ResendDomain | null = await resend<ResendDomain>(resendKey, 'GET', `/domains/${state.resendDomainId}`, 'ドメインの取得')
+  if (domain.status !== 'verified') {
+    if (domain.status !== 'pending') {
+      await resend(resendKey, 'POST', `/domains/${state.resendDomainId}/verify`, '認証の確認の依頼').catch(() => undefined)
+    }
+    info('認証の確認を待っています（最大 5 分）…')
+    for (let i = 0; i < 30; i++) {
+      await sleep(10000)
+      domain = await resend<ResendDomain>(resendKey, 'GET', `/domains/${state.resendDomainId}`, 'ドメインの取得')
+      if (domain.status === 'verified') break
+    }
   }
   if (domain?.status !== 'verified') {
     warn(`まだ認証が済んでいません（状態: ${domain?.status ?? '不明'}）。DNS の反映には数時間〜1 日かかります`)
