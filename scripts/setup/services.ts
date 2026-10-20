@@ -140,6 +140,9 @@ export async function vercelTeams(token: string) {
 
 /** 本番に公開し、終わるまで待つ。公開 URL（https://…vercel.app）を返す。 */
 export async function deployProduction(token: string, teamId: string, projectId: string): Promise<string> {
+  // 環境変数を書き換えた直後に作り始めると、古い値のまま作られることがある（試験の構築で、
+  // MAIL_SAFE_MODE を false にした 4 秒後の作り直しが true のまま動いた）。反映を待ってから作る。
+  await sleep(20000)
   const project = await vercel<{ name: string; link?: { repoId?: number | string; productionBranch?: string } }>(
     token,
     teamId,
