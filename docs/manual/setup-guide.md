@@ -154,7 +154,7 @@ LINE 公式アカウントの URL は 24 時間で切れるので、届いたら
 1. GitHub: `github.com/new` を開き、Owner の欄で導入先の組織を選んでも「You don't appear to have permission to create repositories」と出ないこと
 2. Supabase: 組織の一覧に導入先の組織が出て、Plan が Pro であること
 3. Vercel: チームの切り替えに導入先のチームが出ること
-4. LINE（使う場合）: `developers.line.biz/console/` に導入先のプロバイダーが出ること。LINE 公式アカウントの管理者になっているだけでは、トークンを発行できない
+4. LINE（使う場合）: `developers.line.biz/console/` に導入先のプロバイダーが出ること。LINE 公式アカウントの管理者になっているだけでは、トークンを発行できない。さらに、プロバイダーの中の Messaging API のチャネルを**開けること**（「権限なし」と出たら、チャネルの「権限設定」での招待が別に要る。公式アカウントの画面から Messaging API を始めたチャネルは、プロバイダーの Admin でも開けない。Vertex の試験で発生）
 5. Google Cloud: `console.cloud.google.com` で導入先のプロジェクト（`company-os-login`）が選べ、「Google Auth Platform」の「ブランディング」にアプリ名とサポートメールが入っていること
 6. Vercel と GitHub の連携: GitHub の組織の「Settings」→「GitHub Apps」→ Vercel の「Configure」で、「Repository access」が **All repositories** であること。導入先がすでに別のサイトで Vercel を使っていると「Only select repositories」のままのことがある（Vertex の試験で発生）。Owner のあなたが自分で直せる（GitHub のパスワードの確認が出る）
 
