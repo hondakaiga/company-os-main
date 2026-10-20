@@ -160,6 +160,10 @@ async function main(): Promise<void> {
     const payslip = await yesNo('給与明細を使いますか', false)
     const mail = await yesNo('請求書などのメール送信（Resend）を使いますか', false)
     const line = await yesNo('LINE 通知を使いますか', false)
+    if (payslip && !mail) {
+      warn('給与明細はメールで送ります。メール送信（Resend）を「使わない」にしたので、給与明細を送ろうとすると止まります。')
+      warn('導入先に会社のドメインがあれば、Resend の登録と招待を頼み、メール送信を使う形でやり直してください（構築手順書 2-2）')
+    }
     state = {
       slug,
       companyName,
@@ -253,7 +257,7 @@ async function main(): Promise<void> {
   }
 
   // ── 6. 裏で残りを進めながら、Google のログイン用のクライアントを作る
-  //   導入先は事前準備で Google Cloud のプロジェクトと同意画面を作り、あなたをオーナーに招待している。
+  //   導入先は事前準備で Google Cloud のプロジェクトと同意画面を作り、あなたを編集者に招待している。
   //   クライアントはあなたが作り、ID とシークレットをここに貼る（導入先の当日の作業はない）。
   const asksGoogle = state.googleConfigured !== true
   if (asksGoogle) {
@@ -697,7 +701,7 @@ async function setUpLine(state: State, tokens: Tokens, optional: Optional, appUr
 
 function printGoogleFirst(state: State): void {
   step('Google のログイン用のクライアントを作る（構築手順書 第 10 章。導入先の操作は要りません）')
-  info('導入先の Google Cloud のプロジェクト（事前準備であなたがオーナーに招待されている）で、次のとおり作ってください。')
+  info('導入先の Google Cloud のプロジェクト（事前準備であなたが編集者に招待されている）で、次のとおり作ってください。')
   info('その間に、このツールが裏で残りの作業を進めます。')
   info('  Google Auth Platform →「クライアント」→「クライアントを作成」→ 種類「ウェブ アプリケーション」')
   info(`  承認済みのリダイレクト URI : ${state.supabaseUrl}/auth/v1/callback`)
