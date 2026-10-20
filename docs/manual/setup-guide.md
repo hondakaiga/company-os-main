@@ -138,7 +138,7 @@ LINE 公式アカウントの URL は 24 時間で切れるので、届いたら
 
 | サービス | 届く招待 | あなたの権限 | 外す時期 |
 |---|---|---|---|
-| GitHub | 組織（Organization）への招待 | **Owner**（Member だとリポジトリを作れない組織がある。Vertex のリハーサルで実際に作れなかった） | 保証期間の最終日（13-5） |
+| GitHub | 組織（Organization）への招待 | **Owner**（Member だとリポジトリを作れない。以前は Member と書いていたのは誤り） | 保証期間の最終日（13-5） |
 | Supabase | 組織への招待 | Administrator | 保証期間の最終日（13-5） |
 | Vercel | チームへの招待 | Member | 構築から 1 週間ほど（13-4） |
 | Resend（使う場合） | チームへの招待 | Admin | 構築から 1 週間ほど（13-4） |
@@ -209,15 +209,27 @@ LINE 公式アカウントの URL は 24 時間で切れるので、届いたら
 
 ## 4. 作業用のトークンを作る（1 社ごと）
 
+> **Claude と一緒に構築するときの決まり**: トークンの画面は、Claude が **Google Chrome** で開き、名前・期限・範囲まで入れて、
+> 最後のボタン（Supabase は「Create token」、Vercel は「Create」）を押す直前で止めておきます。
+> あなたはボタンを押し、出た値をコピーしてターミナルに貼るだけです（Claude は秘密の値を見ない・作らないため、最後のボタンは押しません）。
+> Chrome でそのサービスにログインしていない場合は、ログインの画面で止めておきます。ログインはあなたが行います。
+
 構築ツールは、**あなたのアカウントのトークン**を使って、招待された範囲で Supabase と Vercel を操作します。
 トークンは 1 社ごとに作り、**使い終わったら必ず削除します**（Vercel は 13-4、Supabase は 13-5）。
 ツールは、トークンを画面に表示せず、ファイルにも保存しません（実行のたびに貼ります）。
 
 ### 4-1. Supabase のアクセストークン
 
-1. Supabase の右上のアイコン →「Account preferences」→ **「Access Tokens」**
-2. 「Generate new token」→ 名前に `<会社の略称>-構築` などと入れる
-3. 表示された値（`sbp_` で始まる）を、**パスワード管理アプリに保存**する（この画面を閉じると二度と表示されません）
+1. Supabase の右上のアイコン →「Account preferences」→ **「Access Tokens」**（`supabase.com/dashboard/account/tokens`）
+2. 「Generate new token」→ 次のとおり入れて「Review access」
+   | 項目 | 値 |
+   |---|---|
+   | Name | `company-os-setup-<会社の略称>` |
+   | Expires in | **7 days** |
+   | Resource access | **Organization** → 導入先の組織だけを選ぶ |
+   | Permissions | **Full access**（プロジェクトの作成・SQL・キーの取得・ログイン設定の変更に要る） |
+3. 確認の画面で「Organization Settings … requires Owner」と出るのは問題ありません（構築ツールは組織の設定を変えません）。「Create token」を押す
+4. 表示された値（`sbp_` で始まる）を、**パスワード管理アプリに保存**する（この画面を閉じると二度と表示されません）
 
 ### 4-2. Vercel のトークン
 
