@@ -21,7 +21,7 @@
 | ファイル | 元の説明書 | 渡す相手 |
 |---|---|---|
 | `導入先用 ご記入シート.docx` | `entry-sheet.md` | 導入先（記入して営業に返信） |
-| `導入先用 導入前のご準備のお願い.docx` | `preparation-guide.md` | 導入先（構築の前）（Web 版 `web/preparation.html` が元。`preparation-guide.md` と Word 版は、Web 版から印刷用に作り直す。Web 版を直したら一緒に作り直す） |
+| `導入先用 導入前のご準備のお願い.docx` | `preparation-guide.md` | 導入先（構築の前）（Web 版 `web/preparation.html` が元。`preparation-guide.md` は `python3 scripts/manual/prep-to-md.py` で Web 版から作り、そこから Word 版を作る。Web 版を直したら一緒に作り直す） |
 | `管理者用 使い方ガイド.docx` | `admin-guide.md` | 導入先の管理者・オーナー（引き渡しのとき） |
 | `メンバー用 使い方ガイド.docx` | `member-guide.md` | 導入先の社員（引き渡しのとき） |
 | `自分用 構築手順書.docx` | `setup-guide.md` | 構築する人だけ（導入先には渡さない） |

@@ -162,14 +162,15 @@ details.faq dd { margin: 0; color: var(--fg); }
     <h1>導入前のご準備のお願い</h1>
     <p class="lead">
       このシステムは、貴社の名義で登録したサービスの上で動き、システムもデータもすべて貴社のものになります。
-      そのため、動かすために必要なサービスへの登録を、導入の日より前に貴社で済ませていただくようお願いしています。
+      そのため、動かすために必要なサービスへの登録と、導入担当者の招待を、貴社で済ませていただくようお願いしています。
       上から順に進め、済んだ項目にチェックを付けてください（チェックはこの端末に残ります）。
-      <b>最後に「ご記入シート」を 1 回返信していただければ、導入の日を迎えられます。</b>
+      <b>最後に「ご記入シート」を 1 回返信していただければ、貴社でのご準備は終わりです。</b>
+      導入の作業はすべて導入担当者が行います。<b>導入の当日に、貴社で操作していただくことはありません。</b>
     </p>
     <div class="facts">
       <div class="fact"><b>1〜2 時間</b><span>準備にかかる時間の目安</span></div>
       <div class="fact"><b>オーナーの方</b><span>このシステムの責任者になる方が進めてください</span></div>
-      <div class="fact"><b>当日 1 時間</b><span>オンライン会議で導入します</span></div>
+      <div class="fact"><b>当日のご対応なし</b><span>導入担当者が進め、終わったらご連絡します</span></div>
     </div>
     <div class="note info">
       <b>お支払いが必要なのは、次の 2 つだけです。</b>
@@ -308,13 +309,33 @@ details.faq dd { margin: 0; color: var(--fg); }
     <section class="step" data-step="google">
       <div class="num">5</div>
       <div class="step-body">
-        <div class="step-head"><h2>Google Cloud（グーグル クラウド）を開く</h2><span class="tag must">必ず</span></div>
-        <p class="why">「Google でログイン」の窓口です。細かい設定は、導入の当日に画面を見ながら一緒に行います。今日は開いて同意するだけです。</p>
+        <div class="step-head"><h2>Google Cloud（グーグル クラウド）で「Google でログイン」の窓口を作る</h2><span class="tag must">必ず</span></div>
+        <p class="why">
+          社員の皆さまが、普段の Google アカウントでこのシステムにログインするための窓口です。
+          ここでは<b>名前と問い合わせ先だけ</b>を決めていただきます。ログインのしくみの設定は、手順 9 で招待した導入担当者が行います。
+          ログインの画面に、ここで決めた名前とメールアドレスが出ます。
+        </p>
         <ol class="tasks">
-          <li><input type="checkbox" id="t-gc-1"><label for="t-gc-1">オーナーになる方の Google アカウントで <span class="site">console.cloud.google.com</span> を開く</label></li>
-          <li><input type="checkbox" id="t-gc-2"><label for="t-gc-2">最初に出る画面で、国は <b>日本</b>、利用規約の同意にチェックを入れて <span class="ui">同意して続行</span>（もう一度同意を求められたら同じように）</label></li>
+          <li><input type="checkbox" id="t-gc-1"><label for="t-gc-1">オーナーになる方の Google アカウントで <span class="site">console.cloud.google.com</span> を開き、最初の画面で国は <b>日本</b>、利用規約の同意にチェックを入れて <span class="ui">同意して続行</span></label></li>
+          <li><input type="checkbox" id="t-gc-2"><label for="t-gc-2">画面の上の <span class="ui">プロジェクトを選択</span>（またはプロジェクト名）→ <span class="ui">新しいプロジェクト</span> → 名前を入れて <span class="ui">作成</span>（下の表）</label></li>
+          <li><input type="checkbox" id="t-gc-3"><label for="t-gc-3">画面の上の検索欄に「<b>Google Auth Platform</b>」と入れて開く → <span class="ui">開始</span>（または <span class="ui">使ってみる</span>）→ 4 つの項目を入れて <span class="ui">作成</span>（下の表）</label></li>
         </ol>
-        <p class="note info"><span class="ui">無料で利用開始</span>・<span class="ui">無料トライアル</span>（カードの登録）は<b>押さないでください</b>。お知らせのメールを受け取るかの質問は、どちらでも構いません。</p>
+        <div class="tablewrap"><table class="qa">
+          <thead><tr><th>画面で聞かれること</th><th>入れるもの・選ぶもの</th></tr></thead>
+          <tbody>
+            <tr><td colspan="2"><b>新しいプロジェクト</b></td></tr>
+            <tr><td>プロジェクト名</td><td><b class="v">company-os-login</b>（社員の方には見えません）</td></tr>
+            <tr><td>場所（組織・フォルダ）</td><td>最初に出ているままで構いません（「組織なし」でも構いません）</td></tr>
+            <tr><td colspan="2"><b>Google Auth Platform の「開始」</b></td></tr>
+            <tr><td>1. アプリ情報 → アプリ名</td><td><b>「会社名＋業務システム」</b>（例: 田中商事 業務システム）。社員の方が Google でログインするときの画面に出ます</td></tr>
+            <tr><td>1. アプリ情報 → ユーザー サポートメール</td><td>選べるアドレス（オーナーの方のアドレス）。ログインの画面に問い合わせ先として出ます</td></tr>
+            <tr><td>2. 対象</td><td><b class="v">外部</b>（社員の方が Gmail でも会社のアカウントでもログインできます。登録していない人はシステム側で入れないので、外部でも安全です）。「内部」が選べる場合も、<b>外部</b>を選んでください</td></tr>
+            <tr><td>3. 連絡先情報</td><td>会社で管理するメールアドレス（Google からのお知らせが届きます）</td></tr>
+            <tr><td>4. 終了 → ポリシーへの同意</td><td>チェックを入れて <span class="ui">続行</span> → <span class="ui">作成</span></td></tr>
+            <tr><td>「OAuth クライアントを作成」などの案内</td><td><b>何もしないでください。</b>導入担当者が行います</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note info"><span class="ui">無料で利用開始</span>・<span class="ui">無料トライアル</span>（カードの登録）は<b>押さないでください</b>。お支払いの登録は要りません。お知らせのメールを受け取るかの質問は、どちらでも構いません。</p>
       </div>
     </section>
 
@@ -411,7 +432,7 @@ details.faq dd { margin: 0; color: var(--fg); }
             <tr><td colspan="2"><b>Resend</b>（メールの機能を使う場合だけ）</td></tr>
             <tr><td>登録の方法</td><td><span class="ui">Get Started</span> → 会社で管理するメールアドレスで登録（GitHub や Google での登録でも構いません）</td></tr>
             <tr><td>名前・チーム名（Team name）</td><td>会社名</td></tr>
-            <tr><td>Add a domain・API Key・Send email などの案内</td><td><b>何もしないでください。</b>導入担当者が導入の当日に設定します</td></tr>
+            <tr><td>Add a domain・API Key・Send email などの案内</td><td><b>何もしないでください。</b>導入担当者が設定します</td></tr>
             <tr><td>プラン</td><td><b class="v">Free</b>（無料）のままで構いません。手順 9 の招待のときに有料プランを求められた場合だけ、Pro（月 20 ドル程度）にしてください</td></tr>
             <tr><td colspan="2"><b>OpenAI または Anthropic（どちらか一方）</b>（「領収書の自動読み取り」を使う場合だけ。使わない場合は登録しない）</td></tr>
             <tr><td>Organization name（組織の名前）</td><td>会社名</td></tr>
@@ -454,7 +475,7 @@ details.faq dd { margin: 0; color: var(--fg); }
         <div class="step-head"><h2>導入担当者を招待する</h2><span class="tag must">必ず</span></div>
         <p class="why">
           導入担当者は、招待された範囲で設定の作業を行い、用が済んだものから自分で招待から外れます。
-          招待は 1 週間ほどで期限が切れるものがあるので、<b>導入の日が決まってから、1 週間前から前日まで</b>の間に行ってください。
+          招待は 1 週間ほどで期限が切れるものがあるので、<b>ご記入シートを返信する直前</b>に行ってください。導入担当者は、返信を受け取った日に招待を受け取ります。
         </p>
         <div class="contact">
           <h3>導入担当者（招待する相手）</h3>
@@ -467,8 +488,9 @@ details.faq dd { margin: 0; color: var(--fg); }
           <table>
             <thead><tr><th>サービス</th><th>招待のしかた</th><th>付ける権限</th><th>導入担当者が外れる時期</th></tr></thead>
             <tbody>
-              <tr><td>GitHub</td><td>手順 2 の組織 → <span class="ui">People</span> → <span class="ui">Invite member</span> → <b>GitHub のユーザー名</b>を入れる → Role（権限）で <b>Owner</b> を選ぶ</td><td><b>Owner</b>（Member のままだと、導入担当者がプログラムの置き場所を作れず、当日の作業が止まります。保証期間の最終日に外れます）</td><td>保証期間（1 か月）の最終日</td></tr>
+              <tr><td>GitHub</td><td>手順 2 の組織 → <span class="ui">People</span> → <span class="ui">Invite member</span> → <b>GitHub のユーザー名</b>を入れる → Role（権限）で <b>Owner</b> を選ぶ</td><td><b>Owner</b>（Member のままだと、導入担当者がプログラムの置き場所を作れず、作業が止まります。保証期間の最終日に外れます）</td><td>保証期間（1 か月）の最終日</td></tr>
               <tr><td>Supabase</td><td>手順 3 の組織 → <span class="ui">Team</span> → <span class="ui">Invite</span> → <b>メールアドレス</b>を入れる</td><td>Administrator</td><td>保証期間の最終日</td></tr>
+              <tr><td>Google Cloud</td><td>手順 5 のプロジェクト（company-os-login）を選んだ状態で、左上の <span class="ui">≡</span> → <span class="ui">IAM と管理</span> → <span class="ui">IAM</span> → <span class="ui">アクセス権を付与</span> → 「新しいプリンシパル」に<b>メールアドレス</b>を入れる → 「ロールを選択」で <span class="ui">基本</span> → <span class="ui">オーナー</span> → <span class="ui">保存</span></td><td><b>オーナー</b>（ログインのしくみの設定に要ります）</td><td>導入からおよそ 1 週間</td></tr>
               <tr><td>Vercel</td><td>手順 4 のチーム → <span class="ui">Settings</span> → <span class="ui">Members</span> → <b>メールアドレス</b>を入れて <span class="ui">Invite</span></td><td>Member</td><td>導入からおよそ 1 週間</td></tr>
               <tr><td>LINE 公式アカウント（使う場合）</td><td><span class="ui">設定</span> → <span class="ui">権限</span> → <span class="ui">メンバーを追加</span> → 権限を選んで <span class="ui">URLを発行</span> → <b>出てきた URL を上のメールアドレスに送る</b>（メールアドレスでの招待ではありません。URL は <b>24 時間で切れる</b>ので、発行したらすぐに送ってください）</td><td>管理者</td><td>導入からおよそ 1 週間</td></tr>
               <tr><td>LINE Developers（使う場合）</td><td><span class="site">developers.line.biz</span> に手順 6 と同じ方法でログイン → 手順 6 のプロバイダー → <span class="ui">権限設定</span> → <span class="ui">メールで招待</span> → <b>メールアドレス</b>を入れる（<b>上の LINE 公式アカウントの招待とは別に必要です。</b>こちらがないと、導入担当者が LINE とシステムをつなげません）</td><td>Admin</td><td>導入からおよそ 1 週間</td></tr>
@@ -479,25 +501,24 @@ details.faq dd { margin: 0; color: var(--fg); }
         <ol class="tasks">
           <li><input type="checkbox" id="t-iv-1"><label for="t-iv-1">使うサービスすべてで、導入担当者を招待した</label></li>
         </ol>
-        <p class="note info">Google Cloud・OpenAI・Anthropic への招待は要りません。</p>
+        <p class="note info">OpenAI・Anthropic への招待は要りません。招待の権限は、表のとおりにしてください（足りないと、導入担当者の作業が途中で止まり、もう一度ご連絡することになります）。</p>
       </div>
     </section>
 
     <section class="step" data-step="day">
       <div class="num">10</div>
       <div class="step-body">
-        <div class="step-head"><h2>導入の当日の準備</h2><span class="tag must">必ず</span></div>
-        <p class="why">当日はオンライン会議でつなぎ、約 1 時間で使い始められる状態にします。</p>
-        <ol class="tasks">
-          <li><input type="checkbox" id="t-dy-1"><label for="t-dy-1">オンライン会議（Zoom・Google Meet・Teams のどれか）の日時を決め、ご記入シートに書いた</label></li>
-          <li><input type="checkbox" id="t-dy-2"><label for="t-dy-2">当日は、<b>オーナーになる方ご本人</b>が、画面を共有できるパソコンで参加する（「Google でログイン」の設定を、オーナーの方の画面で行うため）</label></li>
-          <li><input type="checkbox" id="t-dy-3"><label for="t-dy-3">Zoom の場合: Zoom の Web サイトにサインイン → <span class="ui">設定</span> → <span class="ui">ミーティング</span> → <b>リモート制御をオン</b>にした（分かりにくい操作を、許可をいただいたときだけ導入担当者が代わるためです）</label></li>
-          <li><input type="checkbox" id="t-dy-4"><label for="t-dy-4">Mac の場合: <span class="ui">システム設定</span> → <span class="ui">プライバシーとセキュリティ</span> → <b>画面収録</b>と<b>アクセシビリティ</b>で、使う会議のアプリをオンにした</label></li>
-        </ol>
-        <p class="note info">
-          当日は、画面全体ではなく<b>ブラウザのウィンドウだけ</b>を共有してください。パスワードを入力するときは、共有を一時停止していただいて構いません。
-          会議の録画はしません。無料の Zoom は 1 回 40 分で切れますが、同じ案内から入り直せば続けられます。
+        <div class="step-head"><h2>導入の当日について</h2></div>
+        <p class="why">
+          <b>貴社でご対応いただくことはありません。</b>オンライン会議も要りません。
+          導入担当者が、手順 9 の招待を使ってすべての設定を行い、終わったら、ご記入シートに書いた連絡先にお知らせします。
+          お知らせには、システムの URL と、最初にログインする方法を書いてお送りします。
         </p>
+        <ul class="rules">
+          <li>導入のあいだに、各サービスから「メンバーが参加しました」「プロジェクトが作られました」などのメールが届くことがあります。<b>導入担当者の作業によるもので、操作は要りません。</b></li>
+          <li>使い方の説明（オンライン、約 30 分）をご希望の場合は、ご記入シートに書いてください。導入が終わったあとに行います。</li>
+          <li>請求書をメールで送る機能を使う場合だけ、導入のあとに 1 回、会社のドメイン（メールアドレスの @ の後ろ）の設定に、導入担当者がお送りする値を登録していただきます。ドメインを管理している会社・担当の方にお願いしてください。</li>
+        </ul>
       </div>
     </section>
 
@@ -505,7 +526,7 @@ details.faq dd { margin: 0; color: var(--fg); }
       <div class="num">11</div>
       <div class="step-body">
         <div class="step-head"><h2>ご記入シートを返信する</h2><span class="tag must">必ず</span></div>
-        <p class="why">ここまで済んだら、「ご記入シート」を<b>1 回</b>返信してください。導入担当者が、当日までに招待と内容を確かめます。</p>
+        <p class="why">ここまで済んだら、「ご記入シート」を<b>1 回</b>返信してください。これで貴社でのご準備は終わりです。導入担当者が招待を受け取り、そのまま導入を進めます。</p>
         <ol class="tasks">
           <li><input type="checkbox" id="t-sd-1"><label for="t-sd-1">ご記入シートの「1」〜「3」を記入した。<b>★必須</b>の欄はすべて埋めた。使わない機能の欄は空けたまま（空欄のものは、使わないものとして導入します）</label></li>
           <li><input type="checkbox" id="t-sd-2"><label for="t-sd-2">営業担当に返信した（パスワードは書かないでください）</label></li>
@@ -559,7 +580,7 @@ details.faq dd { margin: 0; color: var(--fg); }
     finish.classList.toggle('all', complete);
     document.getElementById('finish-title').textContent = complete ? 'ご準備はすべて済みました' : '残りの項目を進めてください';
     document.getElementById('finish-text').textContent = complete
-      ? 'ありがとうございます。導入の当日に、オンライン会議でお会いしましょう。'
+      ? 'ありがとうございます。ご記入シートを返信していただければ、ご準備は終わりです。導入が終わったらご連絡します。'
       : '使わないサービスの項目（6・7）は、チェックしなくて構いません。';
   }
 

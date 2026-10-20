@@ -252,7 +252,9 @@ async function main(): Promise<void> {
     ok(`作成済み（${state.supabaseRef}）`)
   }
 
-  // ── 6. 裏で残りを進めながら、導入先に Google の設定をしてもらう
+  // ── 6. 裏で残りを進めながら、Google のログイン用のクライアントを作る
+  //   導入先は事前準備で Google Cloud のプロジェクトと同意画面を作り、あなたをオーナーに招待している。
+  //   クライアントはあなたが作り、ID とシークレットをここに貼る（導入先の当日の作業はない）。
   const asksGoogle = state.googleConfigured !== true
   if (asksGoogle) {
     printGoogleFirst(state)
@@ -263,9 +265,14 @@ async function main(): Promise<void> {
     (error: unknown) => ({ ok: false as const, error }),
   )
 
-  let googleAnswered = false
+  let google: { clientId: string; secret: string } | null = null
   if (asksGoogle) {
-    googleAnswered = await yesNo('導入先の Google の設定が済んだら y（今日は行わないなら n）', true)
+    const clientId = await askOptional('Google のクライアント ID（…apps.googleusercontent.com。後で行うなら Enter）', (v) =>
+      v.endsWith('.apps.googleusercontent.com') ? null : '「.apps.googleusercontent.com」で終わる値です',
+    )
+    if (clientId !== null) {
+      google = { clientId, secret: await askSecret('Google のクライアント シークレット', { prefix: 'GOCSPX-' }) }
+    }
     console.log('  残りの作業の進み具合:')
     releaseOutput()
   }
@@ -273,28 +280,23 @@ async function main(): Promise<void> {
   if (!outcome.ok) throw outcome.error
   const { appUrl, dnsRecords } = outcome.result
 
-  // ── 7. Google ログインの確認
-  step('Google ログインの確認')
+  // ── 7. Google ログインを有効にする（Supabase の画面を開かずに、ツールが設定する）
+  step('Google ログイン')
   if (state.googleConfigured === true) {
     ok('設定済み')
-  } else if (googleAnswered) {
-    const auth = await supa<{ external_google_enabled?: boolean }>(
-      tokens.supabase,
-      'GET',
-      `/projects/${state.supabaseRef}/config/auth`,
-      'ログイン設定の確認',
-    )
-    if (auth.external_google_enabled === true) {
-      state.googleConfigured = true
-      await saveState(state)
-      ok('Google ログインが有効になっていることを確かめました')
-    } else {
-      warn('Supabase で Google が有効になっていません。導入先の画面で「Enable」と「Save」を確かめ、このツールをもう一度実行してください')
-    }
+  } else if (google !== null) {
+    await supa(tokens.supabase, 'PATCH', `/projects/${state.supabaseRef}/config/auth`, 'Google ログインの設定', {
+      external_google_enabled: true,
+      external_google_client_id: google.clientId,
+      external_google_secret: google.secret,
+    })
+    state.googleConfigured = true
+    await saveState(state)
+    ok('Google ログインを有効にしました')
   } else {
-    warn('Google ログインはまだです。済んだら、このツールをもう一度実行すると確認から続けられます')
+    warn('Google ログインはまだです。クライアントを作ったら、このツールをもう一度実行して ID とシークレットを貼ってください（構築手順書 第 10 章）')
   }
-  if (googleAnswered || state.googleConfigured !== true) printGoogleBranding(appUrl)
+  if (google !== null || state.googleConfigured !== true) printGoogleBranding(appUrl)
 
   // ── 8. LINE ログインを使えるようにする（コールバック URL は LINE の画面でしか登録できない）
   if (state.lineLiffId !== undefined && state.lineLoginEnabled !== true) {
@@ -685,20 +687,21 @@ async function setUpLine(state: State, tokens: Tokens, optional: Optional, appUr
 // ────────────────────────────────────────────── 表示
 
 function printGoogleFirst(state: State): void {
-  step('導入先に「Google でログイン」を設定してもらう（構築手順書 第 10 章）')
-  info('導入先に Google Cloud の画面を共有してもらい、10-1〜10-4 を案内してください。')
+  step('Google のログイン用のクライアントを作る（構築手順書 第 10 章。導入先の操作は要りません）')
+  info('導入先の Google Cloud のプロジェクト（事前準備であなたがオーナーに招待されている）で、次のとおり作ってください。')
   info('その間に、このツールが裏で残りの作業を進めます。')
+  info('  Google Auth Platform →「クライアント」→「クライアントを作成」→ 種類「ウェブ アプリケーション」')
   info(`  承認済みのリダイレクト URI : ${state.supabaseUrl}/auth/v1/callback`)
-  info(`  クライアント ID とシークレットを貼る場所（導入先が自分で貼る。数分後に開けるようになります）:`)
-  info(`    https://supabase.com/dashboard/project/${state.supabaseRef}/auth/providers → Google`)
-  info('  同意画面で「外部」を選ぶ場合のホームページなどの値は、公開 URL が決まってから表示します。')
+  info('  「作成」で出たクライアント ID とシークレットを、下の質問に貼ります（Supabase の画面には貼りません）')
 }
 
 function printGoogleBranding(appUrl: string): void {
-  info('同意画面で「外部」を選んだ場合だけ、「ブランディング」に次を入れて保存し、「アプリを公開」→「本番環境」にしてもらいます:')
-  info(`  アプリのホームページ       : ${appUrl}/about`)
-  info(`  プライバシーポリシー       : ${appUrl}/privacy`)
-  info(`  承認済みドメイン           : ${new URL(appUrl).host}`)
+  info('Google Auth Platform で、次の 2 つを行ってください（あなたが行います。導入先の操作は要りません）:')
+  info('  ・「ブランディング」に次を入れて保存（ロゴは載せない。載せると Google の審査が要る）')
+  info(`      アプリのホームページ : ${appUrl}/about`)
+  info(`      プライバシーポリシー : ${appUrl}/privacy`)
+  info(`      承認済みドメイン     : ${new URL(appUrl).host}`)
+  info('  ・「対象」→「アプリを公開」→「本番環境」（テスト中のままだと、テストユーザーしかログインできない）')
 }
 
 /** ツールでは済ませられない、各サービスの画面での作業を、貼る値と一緒に表示する。 */
