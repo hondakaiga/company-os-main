@@ -140,12 +140,18 @@ async function main(): Promise<void> {
     const f = state.features
     const on = (v: boolean | undefined) => (v === true ? '使う' : '使わない')
     info(`使う機能: 実績管理 ${on(f.performance)} ／ 給与明細 ${on(f.payslip)} ／ メール送信 ${on(f.mail)} ／ LINE 通知 ${on(f.line)}`)
+    // メール送信は必須（請求書・給与明細はメールで届ける前提のため）。以前「使わない」で作った会社も使う形に直す
+    if (f.mail !== true) {
+      warn('メール送信は必須になりました。今回の実行で Resend の API キーを入れて、メール送信を使う形にします（構築手順書 2-2）')
+      state.features = { ...f, mail: true }
+      await saveState(state)
+    }
     // 導入のときは使わなかった機能（LINE など）を、あとから足せるようにする
     if (await yesNo('使う機能を変えますか', false)) {
       state.features = {
         performance: await yesNo('実績管理を使いますか', f.performance),
         payslip: await yesNo('給与明細を使いますか', f.payslip),
-        mail: await yesNo('請求書などのメール送信（Resend）を使いますか', f.mail === true),
+        mail: true,
         line: await yesNo('LINE 通知を使いますか', f.line),
       }
       await saveState(state)
@@ -158,12 +164,9 @@ async function main(): Promise<void> {
     const builderEmail = await ask('試しに送るメールの届け先（あなたのメールアドレス）', { validate: emailCheck })
     const performance = await yesNo('実績管理を使いますか', false)
     const payslip = await yesNo('給与明細を使いますか', false)
-    const mail = await yesNo('請求書などのメール送信（Resend）を使いますか', false)
+    // メール送信（Resend）は必須。請求書・給与明細はメールで届ける前提のため、聞かずに「使う」にする
+    const mail = true
     const line = await yesNo('LINE 通知を使いますか', false)
-    if (payslip && !mail) {
-      warn('給与明細はメールで送ります。メール送信（Resend）を「使わない」にしたので、給与明細を送ろうとすると止まります。')
-      warn('導入先に会社のドメインがあれば、Resend の登録と招待を頼み、メール送信を使う形でやり直してください（構築手順書 2-2）')
-    }
     state = {
       slug,
       companyName,
@@ -367,6 +370,9 @@ async function askOptionalServices(state: State): Promise<Optional> {
   if (state.features.mail === true) {
     info('— メール（Resend）')
     const key = await askSecret('Resend の API キー（re_ で始まる。Full access で作る）', { optional: true, prefix: 're_' })
+    if (key === '' && entered.resend !== true) {
+      warn('メール送信は必須です。キーを入れないまま進めると、請求書・給与明細を送れません。Resend の招待が届いたら、もう一度この構築ツールを実行してキーを入れてください')
+    }
     if (key !== '') {
       out.resendApiKey = key
       if (state.mailDomain === undefined) {
