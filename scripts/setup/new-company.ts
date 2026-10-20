@@ -622,8 +622,16 @@ async function createVercelProject(token: string, teamId: string, name: string, 
         environmentVariables: env,
       })
     } catch (error) {
-      const notVisible = error instanceof SetupError && /repo|repository|github/i.test(error.message) && i < 5
+      const notVisible = error instanceof SetupError && /repo|repository|github/i.test(error.message)
+      if (notVisible && i >= 5) {
+        throw new SetupError(
+          `Vercel から GitHub のリポジトリ ${repo} が見えません。導入先の GitHub の組織で、Vercel の連携が「選んだリポジトリだけ」になっています。` +
+            '組織の Settings →「GitHub Apps」→ Vercel の「Configure」→「Repository access」で、このリポジトリを追加して Save してください' +
+            '（あなたは Owner なので、自分で変えられます。構築手順書 15 章）',
+        )
+      }
       if (!notVisible) throw error
+      info(`Vercel からリポジトリがまだ見えないので、10 秒待ってやり直します（${i + 1}/5）: ${error.message.slice(0, 160)}`)
       await sleep(10000)
     }
   }

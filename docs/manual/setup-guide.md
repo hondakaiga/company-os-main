@@ -149,13 +149,14 @@ LINE 公式アカウントの URL は 24 時間で切れるので、届いたら
 | LINE 公式アカウント（使う場合） | アカウントの権限への招待 | 管理者 | 構築から 1 週間ほど（13-4） |
 | LINE Developers（使う場合） | プロバイダーのメンバーへの招待 | Admin | 構築から 1 週間ほど（13-4） |
 
-**受け入れたら、その場で次の 5 つを確かめます。** どれかが欠けていると当日に止まるので、欠けていたら当日より前に導入先へまとめて 1 回で連絡します。
+**受け入れたら、その場で次の 6 つを確かめます。** どれかが欠けていると当日に止まるので、欠けていたら当日より前に導入先へまとめて 1 回で連絡します。
 
 1. GitHub: `github.com/new` を開き、Owner の欄で導入先の組織を選んでも「You don't appear to have permission to create repositories」と出ないこと
 2. Supabase: 組織の一覧に導入先の組織が出て、Plan が Pro であること
 3. Vercel: チームの切り替えに導入先のチームが出ること
 4. LINE（使う場合）: `developers.line.biz/console/` に導入先のプロバイダーが出ること。LINE 公式アカウントの管理者になっているだけでは、トークンを発行できない
 5. Google Cloud: `console.cloud.google.com` で導入先のプロジェクト（`company-os-login`）が選べ、「Google Auth Platform」の「ブランディング」にアプリ名とサポートメールが入っていること
+6. Vercel と GitHub の連携: GitHub の組織の「Settings」→「GitHub Apps」→ Vercel の「Configure」で、「Repository access」が **All repositories** であること。導入先がすでに別のサイトで Vercel を使っていると「Only select repositories」のままのことがある（Vertex の試験で発生）。Owner のあなたが自分で直せる（GitHub のパスワードの確認が出る）
 
 > **毎日のように導入すると、あなたのアカウントには常に何十社もの組織が並びます。**
 > あなたのアカウントが乗っ取られると、その全社に入られることになるため、招待は必要な間だけにし、

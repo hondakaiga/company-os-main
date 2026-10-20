@@ -88,14 +88,24 @@ export async function http<T>(
   init: { method: string; token: string; body?: unknown; raw?: BodyInit; contentType?: string },
   what: string,
 ): Promise<T> {
-  const res = await fetch(url, {
-    method: init.method,
-    headers: {
-      Authorization: `Bearer ${init.token}`,
-      'Content-Type': init.contentType ?? 'application/json',
-    },
-    body: init.raw ?? (init.body === undefined ? null : JSON.stringify(init.body)),
-  })
+  // 応答が返らないまま止まって見えることがないよう、2 分で打ち切る（SQL の実行やキーの作成でも 2 分あれば足りる）
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method: init.method,
+      headers: {
+        Authorization: `Bearer ${init.token}`,
+        'Content-Type': init.contentType ?? 'application/json',
+      },
+      body: init.raw ?? (init.body === undefined ? null : JSON.stringify(init.body)),
+      signal: AbortSignal.timeout(120_000),
+    })
+  } catch (error) {
+    if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+      throw new SetupError(`${what}の応答が 2 分以上ありませんでした。もう一度実行すると、続きから進みます`)
+    }
+    throw error
+  }
   const text = await res.text()
   if (!res.ok) throw new SetupError(`${what}に失敗しました（${res.status}）: ${masked(text)}`)
   return (text === '' ? {} : JSON.parse(text)) as T
