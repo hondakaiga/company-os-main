@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import {
   decideAccess,
+  loginMethodFromAmr,
   type AccessDeniedReason,
   type MembershipRecord,
 } from '@/modules/auth/domain/access'
@@ -133,6 +134,7 @@ export const resolveAuth = cache(async (): Promise<AuthResult> => {
     memberships,
     allowedEmailDomains: settings.allowed_email_domains,
     googleLoginEnabled: settings.google_login_enabled,
+    loginMethod: loginMethodFromAmr(claims['amr']),
   })
 
   if (!decision.allowed) return { ok: false, reason: decision.reason }

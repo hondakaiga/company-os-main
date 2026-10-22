@@ -978,6 +978,10 @@ main > .page-head { margin: 20px 0 12px; }
 
 .button-row .button { width: auto; min-width: 140px; }
 
+/* ログイン画面: Google とメールアドレスの間の区切り、幅いっぱいのボタン */
+.login-divider { text-align: center; margin: 20px 0 12px; }
+.stack > .button.login-full { align-self: stretch; width: 100%; }
+
 /* 一覧の絞り込みタブ。操作の主役ではないので、他のボタンより控えめにする */
 .filter-row .button {
   width: auto;

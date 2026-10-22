@@ -5,6 +5,7 @@ import {
   decideAccess,
   emailDomain,
   isEmailDomainAllowed,
+  loginMethodFromAmr,
   normaliseEmail,
   type MembershipRecord,
 } from '@/modules/auth/domain/access'
@@ -23,6 +24,7 @@ function input(overrides: Partial<Parameters<typeof decideAccess>[0]> = {}) {
     memberships: [activeMembership],
     allowedEmailDomains: [] as string[],
     googleLoginEnabled: true,
+    loginMethod: 'google' as const,
     ...overrides,
   }
 }
@@ -54,10 +56,27 @@ describe('decideAccess: 要件 4-1「未登録ユーザーはアクセスを拒�
     if (!decision.allowed) expect(decision.reason).toBe('membership_inactive')
   })
 
-  it('Google ログインが無効なら拒否する', () => {
+  it('Google ログインが無効なら、Google で作られたセッションは拒否する', () => {
     const decision = decideAccess(input({ googleLoginEnabled: false }))
     expect(decision.allowed).toBe(false)
     if (!decision.allowed) expect(decision.reason).toBe('google_login_disabled')
+  })
+
+  it('Google ログインが無効でも、メールのコード・LINE でのセッションは通す', () => {
+    const decision = decideAccess(input({ googleLoginEnabled: false, loginMethod: 'other' }))
+    expect(decision.allowed).toBe(true)
+  })
+
+  it('メールのコードでのセッションでも、メンバー登録が無ければ拒否する', () => {
+    const decision = decideAccess(input({ loginMethod: 'other', memberships: [] }))
+    expect(decision.allowed).toBe(false)
+    if (!decision.allowed) expect(decision.reason).toBe('not_a_member')
+  })
+
+  it('メールのコードでのセッションでも、許可ドメイン外なら拒否する', () => {
+    const decision = decideAccess(input({ loginMethod: 'other', allowedEmailDomains: ['other.co.jp'] }))
+    expect(decision.allowed).toBe(false)
+    if (!decision.allowed) expect(decision.reason).toBe('email_domain_not_allowed')
   })
 
   it('許可ドメイン外なら拒否する', () => {
@@ -142,5 +161,29 @@ describe('メールアドレスの正規化', () => {
   it('ドメイン部分を取り出す', () => {
     expect(emailDomain('taro@example.co.jp')).toBe('example.co.jp')
     expect(emailDomain('invalid')).toBeNull()
+  })
+})
+
+describe('loginMethodFromAmr: セッションがどの方法で作られたか', () => {
+  it('Google（oauth）は google', () => {
+    expect(loginMethodFromAmr([{ method: 'oauth', timestamp: 1 }])).toBe('google')
+    expect(loginMethodFromAmr(['oauth'])).toBe('google')
+  })
+
+  it('メールのコード（otp）と LINE（magiclink）は other', () => {
+    expect(loginMethodFromAmr([{ method: 'otp', timestamp: 1 }])).toBe('other')
+    expect(loginMethodFromAmr([{ method: 'magiclink', timestamp: 1 }])).toBe('other')
+    expect(loginMethodFromAmr(['otp'])).toBe('other')
+  })
+
+  it('判別できないときは google として扱う（Google を無効にした会社で通さないため）', () => {
+    expect(loginMethodFromAmr(undefined)).toBe('google')
+    expect(loginMethodFromAmr([])).toBe('google')
+    expect(loginMethodFromAmr([{ method: 'password', timestamp: 1 }])).toBe('google')
+    expect(loginMethodFromAmr('otp')).toBe('google')
+  })
+
+  it('oauth が含まれていれば、ほかが混ざっていても google', () => {
+    expect(loginMethodFromAmr([{ method: 'otp', timestamp: 1 }, { method: 'oauth', timestamp: 2 }])).toBe('google')
   })
 })

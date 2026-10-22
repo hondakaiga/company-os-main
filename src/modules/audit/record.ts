@@ -109,6 +109,12 @@ export const AUDIT_ACTIONS = [
   // LINE でログインした（ADR 0014）。Google 以外の入口から入ったことを後から追えるようにする。
   // after.via に入口（web: ログイン画面のボタン / liff: LINE の中）を残す
   'auth.line_login',
+  // メールアドレスとコードでのログイン（ADR 0016）。
+  // 送信と入力の記録は、送りすぎと総当たりを止めるための回数の数え元も兼ねる。
+  // どれも対象はメンバー（target_id = organization_members.id）
+  'auth.email_code_sent',
+  'auth.email_code_attempt',
+  'auth.email_login',
   // LINE の中で開くための LIFF アプリを作った。入口そのものを増やす操作なので記録する
   'line.liff_created',
 ] as const
@@ -208,13 +214,17 @@ export async function recordSystemAudit(
  *
  * ログインの処理中はまだ AuthContext が無い（セッションを作った同じリクエストでは
  * Cookie が読み直されない）ため、組織とユーザーを直接受け取る。
+ * ログイン前の操作（メールのコードを送る・入れる）は誰が操作したか分からないため、userId は null。
  * IP と端末の情報は通常の操作と同じく残す。
+ *
+ * 記録できたかを返す。メールのコードの回数制限はこの記録で数えるため、
+ * 記録できなかったときは呼び出し側が処理を止める（記録できないまま送らない・照合しない）。
  */
 export async function recordLoginAudit(
   organizationId: string,
-  userId: string,
+  userId: string | null,
   input: AuditInput,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const requestHeaders = await headers()
     const supabase = createAdminClient()
@@ -237,9 +247,12 @@ export async function recordLoginAudit(
         targetId: input.targetId,
         message: error.message,
       })
+      return false
     }
+    return true
   } catch (cause) {
     console.error('[audit] 監査ログの記録に失敗しました', cause)
+    return false
   }
 }
 

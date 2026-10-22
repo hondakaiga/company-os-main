@@ -29,6 +29,10 @@ export default function PrivacyPage() {
             Google ドライブやメールなど、それ以外のデータには、ログインを通じてアクセスしません。
           </li>
           <li>
+            <strong>メールアドレス</strong>: メールアドレスでログインするときに、入力されたアドレスへ
+            ログイン用のコードを送ります。コードを送った・入力された記録（日時と接続元）を、不正なログインを防ぐために残します。
+          </li>
+          <li>
             <strong>LINE の情報</strong>: 通知の連携や LINE でのログインを使う場合に、LINE のユーザー ID を受け取ります。
             LINE のメッセージや友だちの情報は受け取りません。
           </li>
@@ -64,7 +68,7 @@ export default function PrivacyPage() {
           <li>データの保存とログイン: Supabase</li>
           <li>アプリの実行: Vercel</li>
           <li>領収書・請求書の読み取り（運用者が有効にした場合）: Anthropic（AI による文字の読み取り）</li>
-          <li>請求書などのメール送信（運用者が有効にした場合）: Resend</li>
+          <li>ログイン用のコード・請求書などのメール送信: Resend</li>
           <li>通知とログイン（運用者が有効にした場合）: LINE</li>
           <li>スプレッドシート・ドライブへの書き出し（運用者が有効にした場合）: Google</li>
         </ul>

@@ -20,7 +20,7 @@ export default async function LoginPage({
     <main className="centered">
       <div className="card">
         <h1>Company OS</h1>
-        <p className="muted">会社の Google アカウントでログインしてください。</p>
+        <p className="muted">Google アカウントか、登録されたメールアドレスでログインしてください。</p>
 
         <LoginForm next={next ?? '/'} />
 

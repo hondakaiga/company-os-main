@@ -72,6 +72,13 @@ const config = [
       // セッションも管理用 API でしか作れない。LINE が本物と確かめた ID トークンを
       // 受け取った後だけ動き、読むのはその LINE ユーザー ID で絞った行だけ。
       'src/modules/line/login.ts',
+      // メールアドレスとコードでのログイン（ADR 0016）。ログイン前は RLS の下で何も読めない。
+      // 読むのは入力されたアドレスで絞ったメンバーと、その会社の設定・送信の記録だけ。
+      // コードの発行も管理用 API でしか行えない（Supabase からはメールを送らせず、会社のメールで送るため）。
+      'src/modules/auth/email-login.ts',
+      // 本人確認に成功した直後に、そのアドレスで招待されたメンバーへ紐付ける。
+      // まだ誰にも紐付いていないメンバーしか書き換えない。
+      'src/modules/auth/link-membership.ts',
       'src/app/api/webhooks/**/*.ts',
       'src/app/api/cron/**/*.ts',
     ],

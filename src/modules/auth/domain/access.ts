@@ -2,7 +2,7 @@
  * ログイン可否の判定（純粋関数）。
  *
  * 要件 4-1:
- *   Google 認証に成功 AND organization_members に登録済み → ログイン可
+ *   本人確認（Google・メールのコード・LINE）に成功 AND organization_members に登録済み → ログイン可
  *   未登録ユーザーは、認証に成功してもアクセスを拒否する。
  *
  * 【この判定を純粋関数にしている理由】
@@ -64,14 +64,50 @@ export type AccessDeniedReason =
   | 'membership_inactive'
   /** 許可メールドメインに含まれない */
   | 'email_domain_not_allowed'
-  /** Google ログインが会社設定で無効 */
+  /** Google でログインしたが、Google ログインが会社設定で無効 */
   | 'google_login_disabled'
+
+/**
+ * いまのセッションがどの方法で作られたか。
+ *
+ * - google: Google でログインした
+ * - other:  メールのコード・LINE でログインした（どちらも Supabase の上では使い捨てのコード）
+ *
+ * Google ログインを無効にしたとき、止めるのは Google で作られたセッションだけにする。
+ * メールのコードと LINE の可否は、それぞれの入口（コードを送る・LINE の確認）で判定している。
+ */
+export type LoginMethod = 'google' | 'other'
 
 export interface AccessInput {
   email: string
   memberships: readonly MembershipRecord[]
   allowedEmailDomains: readonly string[]
   googleLoginEnabled: boolean
+  loginMethod: LoginMethod
+}
+
+/**
+ * セッションの amr（どの方法で本人確認したか）から、ログインの方法を決める。
+ *
+ * Supabase は Google でのログインを 'oauth'、メールのコード・LINE（管理用 API の
+ * 使い捨ての値）を 'otp' / 'magiclink' として記録する。
+ * amr が読めないときは Google として扱う（Google ログインを無効にした会社で、
+ * 判別できないセッションを通さないため。従来と同じ厳しさ）。
+ */
+export function loginMethodFromAmr(amr: unknown): LoginMethod {
+  if (!Array.isArray(amr) || amr.length === 0) return 'google'
+
+  const methods = amr.map((entry: unknown) =>
+    typeof entry === 'string'
+      ? entry
+      : typeof entry === 'object' && entry !== null && typeof (entry as { method?: unknown }).method === 'string'
+        ? (entry as { method: string }).method
+        : '',
+  )
+
+  if (methods.includes('oauth')) return 'google'
+  if (methods.some((method) => method === 'otp' || method === 'magiclink')) return 'other'
+  return 'google'
 }
 
 /**
@@ -81,7 +117,7 @@ export interface AccessInput {
  * （1 環境 1 組織の運用では常に 1 件だが、設計としては複数を前提にする）
  */
 export function decideAccess(input: AccessInput): AccessDecision {
-  if (!input.googleLoginEnabled) {
+  if (input.loginMethod === 'google' && !input.googleLoginEnabled) {
     return { allowed: false, reason: 'google_login_disabled' }
   }
 
@@ -111,6 +147,6 @@ export function accessDeniedMessage(reason: AccessDeniedReason): string {
     case 'email_domain_not_allowed':
       return 'このメールアドレスのドメインは許可されていません。会社のアカウントでログインしてください。'
     case 'google_login_disabled':
-      return 'Google ログインは現在無効になっています。管理者にお問い合わせください。'
+      return 'Google でのログインは現在無効になっています。いったんログアウトしてから、メールアドレスでログインしてください。'
   }
 }
