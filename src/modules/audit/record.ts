@@ -96,10 +96,13 @@ export const AUDIT_ACTIONS = [
   'performance_site.created',
   'performance_site.updated',
   'performance_site.deactivated',
+  // マスタの削除（029）。過去の実績の明細も消えるため、何件消えたかを残す
+  'performance_site.deleted',
   // uses_* の変更は入力欄の増減になる
   'performance_carrier.created',
   'performance_carrier.updated',
   'performance_carrier.deactivated',
+  'performance_carrier.deleted',
   // 「この人は提出対象外」という判断の記録。
   // 後から「なぜ未提出に出ていなかったのか」を追えるようにする。
   'performance_submission.changed',

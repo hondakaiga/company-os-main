@@ -79,7 +79,7 @@ export default async function PerformanceDayPage({
     : undefined
 
   const carrierName = (carrierId: string): string =>
-    allCarriers.find((carrier) => carrier.id === carrierId)?.name ?? '（不明）'
+    allCarriers.find((carrier) => carrier.id === carrierId)?.label ?? '（不明）'
   const siteName = (siteId: string): string =>
     allSites.find((site) => site.id === siteId)?.name ?? '（不明）'
   const clientName = (clientId: string): string =>
@@ -214,7 +214,7 @@ export default async function PerformanceDayPage({
           <PerformanceForm
             carriers={carriers.map((carrier) => ({
               id: carrier.id,
-              name: carrier.name,
+              name: carrier.label,
               usage: carrier.usage,
             }))}
             sites={sites.map((site) => ({

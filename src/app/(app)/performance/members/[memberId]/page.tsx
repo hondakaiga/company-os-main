@@ -135,7 +135,7 @@ export default async function PerformanceMemberPage({
   const setting = settings.find((item) => item.memberId === memberId)
 
   const carrierName = (id: string): string =>
-    carriers.find((carrier) => carrier.id === id)?.name ?? '（不明）'
+    carriers.find((carrier) => carrier.id === id)?.label ?? '（不明）'
   const siteName = (id: string): string => sites.find((site) => site.id === id)?.name ?? '（不明）'
   const clientName = (id: string): string =>
     clients.find((client) => client.id === id)?.name ?? '（不明）'

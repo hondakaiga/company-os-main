@@ -40,6 +40,7 @@ import {
 } from './domain/validate'
 import {
   deletePerformanceDay,
+  deletePerformanceMaster,
   findDayByMemberAndDate,
   getDay,
   insertCarrier,
@@ -604,7 +605,8 @@ function readUsage(formData: FormData) {
   }
 }
 
-const CODE_PATTERN = /^[a-z0-9_]{1,32}$/
+/** キャリア・会社名の長さの上限。画面と CSV で扱える長さにする */
+const MASTER_NAME_MAX = 40
 
 export async function createCarrierAction(
   _previous: ActionResult,
@@ -613,17 +615,20 @@ export async function createCarrierAction(
   const context = await requireMember()
   requireCapability(context, 'master.manage')
 
-  const code = requiredText(formData, 'code').toLowerCase()
+  // 画面の呼び名は code＝キャリア、name＝会社名（029。利用者の指示 2026-10-23）
+  const code = requiredText(formData, 'code')
   const name = requiredText(formData, 'name')
   const usage = readUsage(formData)
 
-  if (!CODE_PATTERN.test(code)) {
-    return failure('コードの形式が正しくありません。', {
-      code: '英小文字・数字・アンダースコアのみ、32 文字までで入力してください（例: docomo）。',
+  if (code === '' || code.length > MASTER_NAME_MAX) {
+    return failure('キャリアを入力してください。', {
+      code: `キャリアを ${MASTER_NAME_MAX} 文字までで入力してください（例: docomo）。`,
     })
   }
-  if (name === '') {
-    return failure('キャリア名を入力してください。', { name: 'キャリア名を入力してください。' })
+  if (name === '' || name.length > MASTER_NAME_MAX) {
+    return failure('会社名を入力してください。', {
+      name: `会社名を ${MASTER_NAME_MAX} 文字までで入力してください。`,
+    })
   }
   if (!Object.values(usage).some(Boolean)) {
     return failure('実績項目を 1 つ以上選んでください。', {
@@ -631,10 +636,11 @@ export async function createCarrierAction(
     })
   }
 
+  // キャリアと会社名が両方同じときだけ重複（どちらかが違えば別の行として登録できる）
   const existing = await listCarriers(context.organizationId)
-  if (existing.some((carrier) => carrier.code === code)) {
-    return failure('このコードは既に登録されています。', {
-      code: `「${code}」は既に使われています。別のコードにしてください。`,
+  if (existing.some((carrier) => carrier.code === code && carrier.name === name)) {
+    return failure('このキャリアと会社名の組み合わせは既に登録されています。', {
+      name: `「${code}／${name}」は既に登録されています。`,
     })
   }
 
@@ -657,7 +663,7 @@ export async function createCarrierAction(
   revalidatePath(MASTER_PATH)
   revalidatePath(`${PERFORMANCE_PATH}/new`)
 
-  return success(`キャリア「${name}」を追加しました。`)
+  return success(`「${code}／${name}」を追加しました。`)
 }
 
 export async function editCarrierAction(
@@ -671,8 +677,8 @@ export async function editCarrierAction(
   if (carrierId === '') return failure('対象のキャリアが指定されていません。')
 
   const name = requiredText(formData, 'name')
-  if (name === '') {
-    return failure('キャリア名を入力してください。', { name: 'キャリア名を入力してください。' })
+  if (name === '' || name.length > MASTER_NAME_MAX) {
+    return failure(`会社名を ${MASTER_NAME_MAX} 文字までで入力してください。`)
   }
 
   const usage = readUsage(formData)
@@ -683,6 +689,14 @@ export async function editCarrierAction(
   const existing = await listCarriers(context.organizationId)
   const before = existing.find((carrier) => carrier.id === carrierId)
   if (before === undefined) return failure('対象のキャリアが見つかりません。')
+
+  if (
+    existing.some(
+      (carrier) => carrier.id !== carrierId && carrier.code === before.code && carrier.name === name,
+    )
+  ) {
+    return failure(`「${before.code}／${name}」は既に登録されています。`)
+  }
 
   const isActive = checkbox(formData, 'is_active')
   const sortOrder = integer(formData, 'sort_order') ?? before.sortOrder
@@ -726,7 +740,13 @@ export async function createSiteAction(
 
   const carrierId = requiredText(formData, 'carrier_id')
   const name = requiredText(formData, 'name')
+  const weekStart = readWeekStart(formData)
 
+  if (weekStart === null) {
+    return failure('週のはじまりの曜日を選んでください。', {
+      week_start: '週次の集計で、この現場の週が始まる曜日を選んでください。',
+    })
+  }
   if (carrierId === '') {
     return failure('キャリアを選んでください。', { carrier_id: 'キャリアを選んでください。' })
   }
@@ -747,23 +767,27 @@ export async function createSiteAction(
   // 同名でもキャリアが違えば別の現場。同名 + 同キャリアだけを拒否する。
   if (sites.some((site) => site.name === name && site.carrierId === carrierId)) {
     return failure('この現場は既に登録されています。', {
-      name: `「${name}（${carrier.name}）」は既に登録されています。`,
+      name: `「${name}（${carrier.label}）」は既に登録されています。`,
     })
   }
 
-  const siteId = await insertSite(context.organizationId, context.userId, { carrierId, name })
+  const siteId = await insertSite(context.organizationId, context.userId, {
+    carrierId,
+    name,
+    weekStart,
+  })
 
   await recordAudit(context, {
     action: 'performance_site.created',
     targetType: 'performance_site',
     targetId: siteId,
-    after: { name, carrier_id: carrierId, carrier_name: carrier.name },
+    after: { name, carrier_id: carrierId, carrier_name: carrier.label, week_start: weekStart },
   })
 
   revalidatePath(MASTER_PATH)
   revalidatePath(`${PERFORMANCE_PATH}/new`)
 
-  return success(`現場「${name}（${carrier.name}）」を追加しました。`)
+  return success(`現場「${name}（${carrier.label}）」を追加しました。`)
 }
 
 export async function editSiteAction(
@@ -796,21 +820,104 @@ export async function editSiteAction(
   }
 
   const isActive = checkbox(formData, 'is_active')
+  const weekStart = readWeekStart(formData)
+  if (weekStart === null) return failure('週のはじまりの曜日を選んでください。')
 
-  await updateSite(context.organizationId, siteId, context.userId, { name, isActive })
+  await updateSite(context.organizationId, siteId, context.userId, { name, isActive, weekStart })
 
   await recordAudit(context, {
     action: isActive ? 'performance_site.updated' : 'performance_site.deactivated',
     targetType: 'performance_site',
     targetId: siteId,
-    before: { name: before.name, is_active: before.isActive },
-    after: { name, is_active: isActive },
+    before: { name: before.name, is_active: before.isActive, week_start: before.weekStart },
+    after: { name, is_active: isActive, week_start: weekStart },
   })
 
   revalidatePath(MASTER_PATH)
   revalidatePath(`${PERFORMANCE_PATH}/new`)
 
   return success(isActive ? `「${name}」を更新しました。` : `「${name}」を無効にしました。`)
+}
+
+/** 週のはじまりの曜日（現場の登録・変更で必須。029） */
+function readWeekStart(formData: FormData): Weekday | null {
+  const value = text(formData, 'week_start')
+  return (WEEKDAYS as readonly string[]).includes(value ?? '') ? (value as Weekday) : null
+}
+
+// =============================================================================
+// マスタの削除（029）
+//
+// 【過去の実績も消す】（利用者の選択 2026-10-23「過去の実績も削除」）
+//   削除した現場（キャリアなら、その下のすべての現場）で登録した実績の明細を消す。
+//   戻せないので、画面で「過去の実績も消える」ことへの確認を必須にする。
+//   マスタの行は論理削除（交通費＝会計の記録が参照しているため）。監査ログは残る。
+// =============================================================================
+
+async function deleteMaster(
+  formData: FormData,
+  kind: 'site' | 'carrier',
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'master.manage')
+
+  const id = requiredText(formData, kind === 'site' ? 'site_id' : 'carrier_id')
+  if (id === '') return failure('削除する対象が指定されていません。')
+  if (!checkbox(formData, 'confirm')) {
+    return failure('「過去の実績も消えることを確認しました」にチェックを入れてから削除してください。')
+  }
+
+  const [carriers, sites] = await Promise.all([
+    listCarriers(context.organizationId),
+    listSites(context.organizationId),
+  ])
+  const label =
+    kind === 'site'
+      ? (() => {
+          const site = sites.find((item) => item.id === id)
+          const carrier = carriers.find((item) => item.id === site?.carrierId)
+          return site === undefined ? null : `${site.name}（${carrier?.label ?? '—'}）`
+        })()
+      : (carriers.find((item) => item.id === id)?.label ?? null)
+  if (label === null) return failure('削除する対象が見つかりません。画面を再読み込みしてください。')
+
+  const result = await deletePerformanceMaster(kind, id)
+  if (!result.ok) {
+    return failure(
+      result.reason === 'forbidden'
+        ? '削除できるのは管理者・オーナーだけです。'
+        : '削除できませんでした。画面を再読み込みしてから、もう一度お試しください。',
+    )
+  }
+
+  const entries = typeof result['deleted_entries'] === 'number' ? result['deleted_entries'] : 0
+  await recordAudit(context, {
+    action: kind === 'site' ? 'performance_site.deleted' : 'performance_carrier.deleted',
+    targetType: kind === 'site' ? 'performance_site' : 'performance_carrier',
+    targetId: id,
+    before: { label },
+    after: { deleted_entries: entries, deleted_sites: result['deleted_sites'] ?? null },
+  })
+
+  revalidatePath(MASTER_PATH)
+  revalidatePath(PERFORMANCE_PATH)
+  revalidatePath(SUMMARY_PATH)
+
+  return success(`「${label}」を削除しました（実績の明細 ${entries} 件も削除しました）。`)
+}
+
+export async function deleteSiteAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  return deleteMaster(formData, 'site')
+}
+
+export async function deleteCarrierAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  return deleteMaster(formData, 'carrier')
 }
 
 // =============================================================================

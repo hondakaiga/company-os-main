@@ -102,7 +102,7 @@ export default async function NewPerformancePage({
       <PerformanceForm
         carriers={carriers.map((carrier) => ({
           id: carrier.id,
-          name: carrier.name,
+          name: carrier.label,
           usage: carrier.usage,
         }))}
         sites={sites.map((site) => ({ id: site.id, carrierId: site.carrierId, name: site.name }))}

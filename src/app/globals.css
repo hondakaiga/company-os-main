@@ -1648,3 +1648,8 @@ table.calendar.schedule.with-transport .sched-label { height: auto; }
   /* PDF の下見は縦に長すぎると前後が見えなくなる */
   .pdf-frame { height: 440px; }
 }
+
+/* 実績のマスタの行の「削除する」（029）。押すと確認のチェックと削除ボタンが開く */
+.row-delete { margin-top: 8px; }
+.row-delete > summary { cursor: pointer; color: var(--danger); font-size: 0.85rem; }
+.row-delete > form { margin-top: 8px; }

@@ -12,13 +12,19 @@
 import { useActionState } from 'react'
 import { useFormStatus } from 'react-dom'
 
-import { editCarrierAction, editSiteAction } from '@/modules/performance/actions'
+import {
+  deleteCarrierAction,
+  deleteSiteAction,
+  editCarrierAction,
+  editSiteAction,
+} from '@/modules/performance/actions'
 import {
   PERFORMANCE_ITEM_LABELS,
   PERFORMANCE_ITEMS,
 } from '@/modules/performance/domain/performance'
+import { WEEKDAY_LABELS, WEEKDAYS } from '@/modules/performance/domain/submission'
 import type { Carrier, Site } from '@/modules/performance/repository'
-import { IDLE } from '@/modules/shared/action-result'
+import { IDLE, type ActionResult } from '@/modules/shared/action-result'
 
 function SaveButton({ label = '更新' }: { label?: string }) {
   const { pending } = useFormStatus()
@@ -30,28 +36,82 @@ function SaveButton({ label = '更新' }: { label?: string }) {
   )
 }
 
+function DeleteButton() {
+  const { pending } = useFormStatus()
+
+  return (
+    <button type="submit" className="button danger" disabled={pending}>
+      {pending ? '削除中…' : '削除'}
+    </button>
+  )
+}
+
+/**
+ * 行の削除。過去の実績も消える（029）ので、確認のチェックを入れたときだけ送れる。
+ */
+function DeleteForm({
+  action,
+  idName,
+  id,
+  label,
+  note,
+}: {
+  action: (formData: FormData) => void
+  idName: 'site_id' | 'carrier_id'
+  id: string
+  label: string
+  note: string
+}) {
+  return (
+    <details className="row-delete">
+      <summary>削除する</summary>
+      <form action={action} className="row-actions">
+        <input type="hidden" name={idName} value={id} />
+        <p className="hint">{note}</p>
+        <label className="choice">
+          <input type="checkbox" name="confirm" value="on" required />
+          <span>「{label}」と、過去の実績も消えることを確認しました</span>
+        </label>
+        <DeleteButton />
+      </form>
+    </details>
+  )
+}
+
+function Message({ state }: { state: ActionResult }) {
+  if (state.status === 'idle' || state.message === undefined) return null
+  return (
+    <p className={state.status === 'error' ? 'notice error' : 'notice success'} role="status">
+      {state.message}
+    </p>
+  )
+}
+
 export function CarrierRows({ carriers }: { carriers: readonly Carrier[] }) {
   const [state, formAction] = useActionState(editCarrierAction, IDLE)
+  const [deleteState, deleteAction] = useActionState(deleteCarrierAction, IDLE)
 
   if (carriers.length === 0) {
-    return <p className="muted">まだキャリアを登録していません。上のフォームから追加してください。</p>
+    return (
+      <>
+        <Message state={deleteState} />
+        <p className="muted">まだ登録していません。上のフォームから追加してください。</p>
+      </>
+    )
   }
 
   return (
     <>
-      {state.status !== 'idle' && state.message !== undefined && (
-        <p className={state.status === 'error' ? 'notice error' : 'notice success'} role="status">
-          {state.message}
-        </p>
-      )}
+      <Message state={state} />
+      <Message state={deleteState} />
 
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
               <th>順</th>
-              <th>コード</th>
-              <th>表示名</th>
+              <th>キャリア</th>
+              <th>会社名</th>
               <th>使う項目</th>
               <th>状態</th>
               <th>操作</th>
@@ -80,7 +140,7 @@ export function CarrierRows({ carriers }: { carriers: readonly Carrier[] }) {
                     <input
                       name="name"
                       defaultValue={carrier.name}
-                      aria-label={`${carrier.code} の表示名`}
+                      aria-label={`${carrier.code} の会社名`}
                       style={{ width: 120 }}
                     />
                     <input
@@ -115,6 +175,13 @@ export function CarrierRows({ carriers }: { carriers: readonly Carrier[] }) {
 
                     <SaveButton />
                   </form>
+                  <DeleteForm
+                    action={deleteAction}
+                    idName="carrier_id"
+                    id={carrier.id}
+                    label={carrier.label}
+                    note="この組み合わせの下の現場と、それらで登録した過去の実績もすべて削除します。元に戻せません。"
+                  />
                 </td>
               </tr>
             ))}
@@ -133,28 +200,32 @@ export function SiteRows({
   carriers: readonly Carrier[]
 }) {
   const [state, formAction] = useActionState(editSiteAction, IDLE)
+  const [deleteState, deleteAction] = useActionState(deleteSiteAction, IDLE)
 
   const carrierName = (carrierId: string): string =>
-    carriers.find((carrier) => carrier.id === carrierId)?.name ?? '（不明なキャリア）'
+    carriers.find((carrier) => carrier.id === carrierId)?.label ?? '（不明なキャリア）'
 
   if (sites.length === 0) {
-    return <p className="muted">まだ現場を登録していません。上のフォームから追加してください。</p>
+    return (
+      <>
+        <Message state={deleteState} />
+        <p className="muted">まだ現場を登録していません。上のフォームから追加してください。</p>
+      </>
+    )
   }
 
   return (
     <>
-      {state.status !== 'idle' && state.message !== undefined && (
-        <p className={state.status === 'error' ? 'notice error' : 'notice success'} role="status">
-          {state.message}
-        </p>
-      )}
+      <Message state={state} />
+      <Message state={deleteState} />
 
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
-              <th>キャリア</th>
+              <th>キャリア（会社名）</th>
               <th>現場名</th>
+              <th>週のはじまり</th>
               <th>状態</th>
               <th>操作</th>
             </tr>
@@ -164,6 +235,13 @@ export function SiteRows({
               <tr key={site.id} className={site.isActive ? undefined : 'inactive'}>
                 <td>{carrierName(site.carrierId)}</td>
                 <td>{site.name}</td>
+                <td>
+                  {site.weekStart === null ? (
+                    <span className="warning">未設定（週次の集計に出ません）</span>
+                  ) : (
+                    `${WEEKDAY_LABELS[site.weekStart]}曜日`
+                  )}
+                </td>
                 <td>
                   <span className="badge">{site.isActive ? '有効' : '無効'}</span>
                 </td>
@@ -178,6 +256,20 @@ export function SiteRows({
                       style={{ width: 180 }}
                     />
 
+                    <select
+                      name="week_start"
+                      defaultValue={site.weekStart ?? ''}
+                      aria-label={`${site.name} の週のはじまり`}
+                      required
+                    >
+                      <option value="">週のはじまり</option>
+                      {WEEKDAYS.map((day) => (
+                        <option key={day} value={day}>
+                          {WEEKDAY_LABELS[day]}曜日
+                        </option>
+                      ))}
+                    </select>
+
                     <label className="choice">
                       <input
                         type="checkbox"
@@ -190,6 +282,13 @@ export function SiteRows({
 
                     <SaveButton />
                   </form>
+                  <DeleteForm
+                    action={deleteAction}
+                    idName="site_id"
+                    id={site.id}
+                    label={`${site.name}（${carrierName(site.carrierId)}）`}
+                    note="この現場で登録した過去の実績も削除します。元に戻せません。"
+                  />
                 </td>
               </tr>
             ))}
@@ -198,7 +297,7 @@ export function SiteRows({
       </div>
 
       <p className="muted">
-        キャリアは後から変更できません。別のキャリアの現場として扱いたい場合は、新しく追加してください。
+        キャリア（会社名）は後から変更できません。別のキャリアの現場として扱いたい場合は、新しく追加してください。
         過去の実績は「どの現場のどのキャリアで取ったか」で記録されているためです。
       </p>
     </>

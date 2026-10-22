@@ -60,7 +60,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     return member?.displayName ?? member?.invitedEmail ?? '（不明）'
   }
   const carrierName = (id: string): string =>
-    carriers.find((carrier) => carrier.id === id)?.name ?? '（不明）'
+    carriers.find((carrier) => carrier.id === id)?.label ?? '（不明）'
   const siteName = (id: string): string => sites.find((site) => site.id === id)?.name ?? '（不明）'
   // クライアントを記録しない会社の明細は空欄（列は残す。会社によって CSV の形が変わらないように）
   const clientName = (id: string): string =>

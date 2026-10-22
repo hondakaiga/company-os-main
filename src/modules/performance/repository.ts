@@ -48,8 +48,12 @@ const carrierRowSchema = z.object({
 
 export interface Carrier {
   id: string
+  /** キャリア（画面の呼び名。例 docomo） */
   code: string
+  /** 会社名（画面の呼び名）。キャリア＋会社名で 1 行（029） */
   name: string
+  /** 画面に出す名前。キャリアと会社名が同じならキャリアだけ、違えば「キャリア（会社名）」 */
+  label: string
   sortOrder: number
   isActive: boolean
   usage: CarrierItemUsage
@@ -63,6 +67,7 @@ function toCarrier(row: z.infer<typeof carrierRowSchema>): Carrier {
     id: row.id,
     code: row.code,
     name: row.name,
+    label: carrierLabel(row.code, row.name),
     sortOrder: row.sort_order,
     isActive: row.is_active,
     usage: {
@@ -76,7 +81,12 @@ function toCarrier(row: z.infer<typeof carrierRowSchema>): Carrier {
   }
 }
 
-/** キャリアの一覧。activeOnly にすると入力画面用に有効なものだけを返す。 */
+/** 画面に出すキャリアの名前。キャリアと会社名が同じならキャリアだけ。 */
+export function carrierLabel(code: string, name: string): string {
+  return code === name ? code : `${code}（${name}）`
+}
+
+/** キャリアの一覧。削除したものは返さない。activeOnly にすると入力画面用に有効なものだけを返す。 */
 export async function listCarriers(
   organizationId: string,
   options: { activeOnly?: boolean } = {},
@@ -87,6 +97,7 @@ export async function listCarriers(
     .from('performance_carriers')
     .select(CARRIER_SELECT)
     .eq('organization_id', organizationId)
+    .is('deleted_at', null)
 
   if (options.activeOnly === true) query = query.eq('is_active', true)
 
@@ -104,6 +115,7 @@ const siteRowSchema = z.object({
   carrier_id: z.string(),
   name: z.string(),
   is_active: z.boolean(),
+  week_start: z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']).nullable(),
 })
 
 export interface Site {
@@ -111,9 +123,11 @@ export interface Site {
   carrierId: string
   name: string
   isActive: boolean
+  /** 週次の集計で週が始まる曜日（029）。未設定なら null（週次の集計に出ない） */
+  weekStart: Weekday | null
 }
 
-const SITE_SELECT = 'id, carrier_id, name, is_active'
+const SITE_SELECT = 'id, carrier_id, name, is_active, week_start'
 
 /** 現場の一覧。論理削除したものは返さない。 */
 export async function listSites(
@@ -141,6 +155,7 @@ export async function listSites(
     carrierId: row.carrier_id,
     name: row.name,
     isActive: row.is_active,
+    weekStart: row.week_start,
   }))
 }
 
@@ -831,6 +846,91 @@ export async function deletePerformanceDay(dayId: string): Promise<PerformanceRp
   return parsed.data
 }
 
+/**
+ * 期間内の実績の明細（週次の集計用。029）。削除した日は含めない。
+ *
+ * 1 回の問い合わせで返る行数には上限（既定 1,000 行）があるため、1,000 行ずつ読む。
+ */
+export async function listEntriesInRange(
+  organizationId: string,
+  range: { from: string; to: string },
+): Promise<Array<{ workDate: string; siteId: string; carrierId: string; counts: PerformanceCounts }>> {
+  const supabase = await createClient()
+  const PAGE = 1000
+  const rows: Array<{ workDate: string; siteId: string; carrierId: string; counts: PerformanceCounts }> = []
+
+  const schema = z.array(
+    z.object({
+      site_id: z.string(),
+      carrier_id: z.string(),
+      mnp_count: z.number(),
+      new_count: z.number(),
+      up_count: z.number(),
+      card_count: z.number(),
+      denki_count: z.number(),
+      hikari_count: z.number(),
+      performance_days: z.object({ work_date: z.string() }),
+    }),
+  )
+
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await supabase
+      .from('performance_entries')
+      .select(
+        'site_id, carrier_id, mnp_count, new_count, up_count, card_count, denki_count, hikari_count, performance_days!inner(work_date, deleted_at)',
+      )
+      .eq('organization_id', organizationId)
+      .gte('performance_days.work_date', range.from)
+      .lte('performance_days.work_date', range.to)
+      .is('performance_days.deleted_at', null)
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE - 1)
+
+    if (error) throw new Error(`実績の取得に失敗しました: ${error.message}`)
+
+    const page = schema.parse(data ?? [])
+    for (const row of page) {
+      rows.push({
+        workDate: row.performance_days.work_date,
+        siteId: row.site_id,
+        carrierId: row.carrier_id,
+        counts: {
+          mnp: row.mnp_count,
+          new: row.new_count,
+          up: row.up_count,
+          card: row.card_count,
+          denki: row.denki_count,
+          hikari: row.hikari_count,
+        },
+      })
+    }
+    if (page.length < PAGE) break
+  }
+
+  return rows
+}
+
+/**
+ * 現場、またはキャリア（会社名の行）を削除する（029）。
+ * その現場で登録した実績の明細も消える。権限（admin 以上）の判定は DB 関数が行う。
+ */
+export async function deletePerformanceMaster(
+  kind: 'site' | 'carrier',
+  id: string,
+): Promise<PerformanceRpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('delete_performance_master', {
+    target_kind: kind,
+    target_id: id,
+  })
+  if (error) throw new Error(`マスタの削除に失敗しました: ${error.message}`)
+
+  const parsed = rpcResultSchema.safeParse(data)
+  if (!parsed.success) throw new Error('マスタの削除の結果を解釈できませんでした')
+  return parsed.data
+}
+
 export async function setSubmissionSetting(input: {
   memberId: string
   isRequired: boolean
@@ -991,7 +1091,7 @@ export async function updateCarrier(
 export async function insertSite(
   organizationId: string,
   actorUserId: string,
-  values: { carrierId: string; name: string },
+  values: { carrierId: string; name: string; weekStart: Weekday },
 ): Promise<string> {
   const supabase = await createClient()
 
@@ -1001,6 +1101,7 @@ export async function insertSite(
       organization_id: organizationId,
       carrier_id: values.carrierId,
       name: values.name,
+      week_start: values.weekStart,
       created_by: actorUserId,
       updated_by: actorUserId,
     })
@@ -1016,7 +1117,7 @@ export async function updateSite(
   organizationId: string,
   siteId: string,
   actorUserId: string,
-  values: { name: string; isActive: boolean },
+  values: { name: string; isActive: boolean; weekStart: Weekday },
 ): Promise<void> {
   const supabase = await createClient()
 
@@ -1028,6 +1129,7 @@ export async function updateSite(
     .update({
       name: values.name,
       is_active: values.isActive,
+      week_start: values.weekStart,
       updated_by: actorUserId,
     })
     .eq('id', siteId)

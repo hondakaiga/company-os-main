@@ -33,6 +33,7 @@ echo "== 実績管理 =="
 # 010 の検証データには owner / admin / member / viewer の 4 ロールが揃っているため、
 # ロールごとの出し分けをここで確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/025_assert_performance.sql
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/026_assert_performance_master.sql
 
 echo "== LINE 連携 =="
 # 連携コードの取り違え・閲覧範囲・直接書き換えの禁止を確かめる。

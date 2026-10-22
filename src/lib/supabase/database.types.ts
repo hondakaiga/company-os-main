@@ -1264,6 +1264,7 @@ export interface Database {
           name: string
           sort_order: number
           is_active: boolean
+          deleted_at: string | null
           uses_mnp: boolean
           uses_new: boolean
           uses_up: boolean
@@ -1282,6 +1283,7 @@ export interface Database {
           name: string
           sort_order?: number
           is_active?: boolean
+          deleted_at?: string | null
           uses_mnp?: boolean
           uses_new?: boolean
           uses_up?: boolean
@@ -1300,6 +1302,7 @@ export interface Database {
           name?: string
           sort_order?: number
           is_active?: boolean
+          deleted_at?: string | null
           uses_mnp?: boolean
           uses_new?: boolean
           uses_up?: boolean
@@ -1419,6 +1422,7 @@ export interface Database {
           carrier_id: string
           name: string
           is_active: boolean
+          week_start: string | null
           deleted_at: string | null
           created_at: string
           updated_at: string
@@ -1431,6 +1435,7 @@ export interface Database {
           carrier_id: string
           name: string
           is_active?: boolean
+          week_start?: string | null
           deleted_at?: string | null
           created_at?: string
           updated_at?: string
@@ -1443,6 +1448,7 @@ export interface Database {
           carrier_id?: string
           name?: string
           is_active?: boolean
+          week_start?: string | null
           deleted_at?: string | null
           created_at?: string
           updated_at?: string
@@ -1993,6 +1999,13 @@ export interface Database {
       delete_performance_day: {
         Args: {
           target_day_id?: string | null
+        }
+        Returns: Json
+      }
+      delete_performance_master: {
+        Args: {
+          target_kind?: string | null
+          target_id?: string | null
         }
         Returns: Json
       }

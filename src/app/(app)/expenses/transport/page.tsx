@@ -136,7 +136,7 @@ export default async function TransportPage({
   }
 
   // 現場はキャリアごとに別レコードなので、どのキャリアの現場かを添えて見分けられるようにする
-  const carrierName = new Map(carriers.map((item) => [item.id, item.name]))
+  const carrierName = new Map(carriers.map((item) => [item.id, item.label]))
   const siteOptions: SiteOption[] = sites.map((site) => ({
     id: site.id,
     label: `${site.name}（${carrierName.get(site.carrierId) ?? '—'}）`,

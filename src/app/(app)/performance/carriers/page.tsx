@@ -98,7 +98,7 @@ export default async function CarrierPerformancePage({
   const current = tabs.find((item) => item.id === carrierParam) ?? tabs[0]
 
   const carrierName = (id: string): string =>
-    carriers.find((item) => item.id === id)?.name ?? '（不明）'
+    carriers.find((item) => item.id === id)?.label ?? '（不明）'
   const siteName = (id: string): string => sites.find((item) => item.id === id)?.name ?? '（不明）'
   const clientName = (id: string): string =>
     id === ''
@@ -190,7 +190,7 @@ export default async function CarrierPerformancePage({
             className={item.id === current.id ? 'button' : 'button secondary'}
             aria-current={item.id === current.id ? 'page' : undefined}
           >
-            {item.name}
+            {item.label}
           </Link>
         ))}
       </nav>
@@ -213,7 +213,7 @@ export default async function CarrierPerformancePage({
       {/* ── 当月 ─────────────────────────────────────────── */}
       <section className="panel">
         <h2>
-          {current.name} ／ {selected.year} 年 {selected.month} 月
+          {current.label} ／ {selected.year} 年 {selected.month} 月
         </h2>
 
         <div className="stat-grid">
@@ -271,7 +271,7 @@ export default async function CarrierPerformancePage({
         <LineChart
           series={[
             {
-              name: `${current.name} の案件数`,
+              name: `${current.label} の案件数`,
               points: history.map((item) => ({
                 label: item.label,
                 value: item.hasData ? caseCount(item.counts) : null,

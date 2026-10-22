@@ -102,6 +102,8 @@ const SECTIONS: SectionDefinition[] = [
       // 全体サマリーと提出状況。組織全体を見られる人だけ
       { href: '/performance/summary', label: '全体', viewAllOnly: true },
       { href: '/performance/carriers', label: 'キャリア別', viewAllOnly: true },
+      // 週次の集計（029）。キャリアごと・会社ごと・現場ごとのタブ
+      { href: '/performance/weekly', label: '週次', viewAllOnly: true },
       // 誰がどの曜日に提出するかを管理者が決める画面
       { href: '/performance/submission-settings', label: '提出設定', capability: 'performance.manage' },
     ],
