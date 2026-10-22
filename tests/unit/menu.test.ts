@@ -177,3 +177,25 @@ describe('現在地の判定', () => {
     expect(activeLink(settings, '/settings/partners')).toBe('/settings/partners')
   })
 })
+
+describe('buildMenu: タブの行き先はその人が開ける画面', () => {
+  const hrefOf = (role: Parameters<typeof buildMenu>[0], key: string, flags = {}) =>
+    buildMenu(role, flags).find((section) => section.key === key)?.href
+
+  it('オーナーの設定タブは会社情報', () => {
+    expect(hrefOf('owner', 'settings')).toBe('/settings')
+  })
+
+  it('管理者の設定タブは、会社情報（オーナーだけ）ではなく最初に見える項目', () => {
+    expect(hrefOf('admin', 'settings')).toBe('/settings/partners')
+  })
+
+  it('メンバーの設定タブは LINE 連携（LINE を使う会社だけタブが出る）', () => {
+    expect(hrefOf('member', 'settings', { line: true })).toBe('/settings/line')
+    expect(hrefOf('member', 'settings')).toBeUndefined()
+  })
+
+  it('ホームは常に /', () => {
+    expect(hrefOf('member', 'home')).toBe('/')
+  })
+})

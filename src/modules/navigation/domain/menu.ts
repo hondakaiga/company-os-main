@@ -194,12 +194,21 @@ function visible(link: LinkDefinition, role: MemberRole, flags: FeatureFlags): b
  */
 export function buildMenu(role: MemberRole, flags: FeatureFlags = {}): MenuSection[] {
   return SECTIONS.filter((section) => enabled(section.featureFlag, flags))
-    .map((section) => ({
-      key: section.key,
-      label: section.label,
-      href: section.href,
-      links: section.links.filter((link) => visible(link, role, flags)),
-    }))
+    .map((section) => {
+      const links = section.links.filter((link) => visible(link, role, flags))
+      return {
+        key: section.key,
+        label: section.label,
+        // タブの行き先は、その人が開ける画面にする。
+        // 例: 設定タブの既定は「会社情報」（オーナーだけ）なので、管理者・メンバーが押すと
+        // 「権限がありません」に飛んでいた。その人に見えている最初の項目へ送る
+        href:
+          section.links.length === 0 || links.some((link) => link.href === section.href)
+            ? section.href
+            : (links[0]?.href ?? section.href),
+        links,
+      }
+    })
     .filter((section) => section.key === 'home' || section.links.length > 0)
 }
 
