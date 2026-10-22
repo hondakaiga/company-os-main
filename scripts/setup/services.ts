@@ -49,6 +49,7 @@ export interface State {
   githubRepo?: string
   appUrl?: string
   deployed?: boolean
+  /** 以前の Google ログインの設定の記録。いまは使わない（古い記録ファイルを読めるように残す） */
   googleConfigured?: boolean
   scheduledSending?: boolean
   verified?: boolean

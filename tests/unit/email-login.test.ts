@@ -18,7 +18,6 @@ const candidate: EmailLoginCandidate = {
   userId: null,
   memberActive: true,
   organizationActive: true,
-  emailLoginEnabled: true,
   allowedEmailDomains: [],
 }
 
@@ -79,10 +78,6 @@ describe('chooseEmailLoginTarget: 要件 4-1「登録された人だけが入れ
   it('停止中のメンバー・無効な会社には送らない', () => {
     expect(chooseEmailLoginTarget('taro@example.jp', [{ ...candidate, memberActive: false }])).toBeNull()
     expect(chooseEmailLoginTarget('taro@example.jp', [{ ...candidate, organizationActive: false }])).toBeNull()
-  })
-
-  it('会社でメールでのログインを無効にしていれば送らない', () => {
-    expect(chooseEmailLoginTarget('taro@example.jp', [{ ...candidate, emailLoginEnabled: false }])).toBeNull()
   })
 
   it('許可ドメインの外なら送らない', () => {

@@ -5,13 +5,17 @@
  *
  * 【進め方】（構築手順書 第 9 章）
  *   1. 質問をすべて最初に済ませる（会社の情報・トークン・導入先のアカウント・使う機能のキー）
- *   2. GitHub のリポジトリと Supabase のプロジェクトを作り、Google ログインに貼る値を表示する
- *   3. 導入先が Google の設定をしている間に、裏で残りを進める
+ *   2. GitHub のリポジトリと Supabase のプロジェクトを作る
+ *   3. 残りを進める
  *        データベースの作成と確認 → 会社の登録と設定 → キーの取り出し →
  *        Vercel のプロジェクト作成と公開 → ログインの戻り先 → 予約送信 →
  *        メール（Resend のドメイン・受け取りの Webhook）→
  *        LINE（Webhook・友だち追加の URL・LIFF・リッチメニュー）→ 公開した画面の検査
- *   4. Google の設定と LINE ログインのコールバックを確かめ、記録と残りの作業を表示する
+ *   4. LINE ログインのコールバックを確かめ、記録と、メールの DNS の設定値と、残りの作業を表示する
+ *
+ * 【ログインについて】
+ *   ログインはメールアドレスに届くコード（と、使う会社は LINE）で行う（ADR 0016）。
+ *   Google のログインは使わないため、Google Cloud の設定は無い（2026-10-22 利用者の決定）。
  *
  * 【秘密の値の扱い】
  *   トークン・キーは画面に表示せず（入力も伏せ字）、ファイルにも保存しない。
@@ -34,11 +38,9 @@ import {
   choose,
   closeInput,
   green,
-  holdOutput,
   info,
   loadPresets,
   ok,
-  releaseOutput,
   reportFailure,
   SetupError,
   step,
@@ -159,7 +161,7 @@ async function main(): Promise<void> {
   } else {
     const companyName = await ask('会社名（画面や請求書に出る名前）')
     const legalName = await askOptional('登記上の正式名称（会社名と同じなら）')
-    const ownerEmail = await ask('オーナーのメールアドレス（Google でログインするアドレス）', { validate: emailCheck })
+    const ownerEmail = await ask('オーナーのメールアドレス（ログインに使うアドレス）', { validate: emailCheck })
     const alertEmail = await ask('システムの異常のお知らせを受け取るメールアドレス', { def: ownerEmail, validate: emailCheck })
     const builderEmail = await ask('試しに送るメールの届け先（あなたのメールアドレス）', { validate: emailCheck })
     const performance = await yesNo('実績管理を使いますか', false)
@@ -235,7 +237,7 @@ async function main(): Promise<void> {
   step('使う機能のキー')
   const optional = await askOptionalServices(state)
 
-  // ── 5. Supabase のプロジェクト（URL が決まれば、Google の設定を始めてもらえる）
+  // ── 5. Supabase のプロジェクト
   step('Supabase: プロジェクトを作る（東京）')
   if (state.supabaseRef === undefined) {
     const body = { name: vercelProjectName(slug), organization_slug: state.supabaseOrg, db_pass: randomSecret(24) }
@@ -259,56 +261,13 @@ async function main(): Promise<void> {
     ok(`作成済み（${state.supabaseRef}）`)
   }
 
-  // ── 6. 裏で残りを進めながら、Google のログイン用のクライアントを作る
-  //   導入先は事前準備で Google Cloud のプロジェクトと同意画面を作り、あなたを編集者に招待している。
-  //   クライアントはあなたが作り、ID とシークレットをここに貼る（導入先の当日の作業はない）。
-  const asksGoogle = state.googleConfigured !== true
-  if (asksGoogle) {
-    printGoogleFirst(state)
-    holdOutput()
-  }
-  const background = buildEverything(state, tokens, optional).then(
-    (result) => ({ ok: true as const, result }),
-    (error: unknown) => ({ ok: false as const, error }),
-  )
+  // ── 6. 残りを進める（データベース・公開・メール・LINE）
+  const { appUrl, dnsRecords } = await buildEverything(state, tokens, optional)
 
-  let google: { clientId: string; secret: string } | null = null
-  if (asksGoogle) {
-    const clientId = await askOptional('Google のクライアント ID（…apps.googleusercontent.com。後で行うなら）', (v) =>
-      v.endsWith('.apps.googleusercontent.com') ? null : '「.apps.googleusercontent.com」で終わる値です',
-    )
-    if (clientId !== null) {
-      google = { clientId, secret: await askSecret('Google のクライアント シークレット', { prefix: 'GOCSPX-' }) }
-    }
-    console.log('  残りの作業の進み具合:')
-    releaseOutput()
-  }
-  const outcome = await background
-  if (!outcome.ok) throw outcome.error
-  const { appUrl, dnsRecords } = outcome.result
-
-  // ── 7. Google ログインを有効にする（Supabase の画面を開かずに、ツールが設定する）
-  step('Google ログイン')
-  if (state.googleConfigured === true) {
-    ok('設定済み')
-  } else if (google !== null) {
-    await supa(tokens.supabase, 'PATCH', `/projects/${state.supabaseRef}/config/auth`, 'Google ログインの設定', {
-      external_google_enabled: true,
-      external_google_client_id: google.clientId,
-      external_google_secret: google.secret,
-    })
-    state.googleConfigured = true
-    await saveState(state)
-    ok('Google ログインを有効にしました')
-  } else {
-    warn('Google ログインはまだです。クライアントを作ったら、このツールをもう一度実行して ID とシークレットを貼ってください（構築手順書 第 10 章）')
-  }
-  if (google !== null || state.googleConfigured !== true) printGoogleBranding(appUrl)
-
-  // ── 8. LINE ログインを使えるようにする（コールバック URL は LINE の画面でしか登録できない）
+  // ── 7. LINE ログインを使えるようにする（コールバック URL は LINE の画面でしか登録できない）
   if (state.lineLiffId !== undefined && state.lineLoginEnabled !== true) {
     step('LINE ログイン: コールバック URL の登録')
-    info('LINE Developers の LINE ログインのチャネルで、次の 2 つを行ってください（構築手順書 12-4）:')
+    info('LINE Developers の LINE ログインのチャネルで、次の 2 つを行ってください（構築手順書 12-3）:')
     info(`  ・「LINE ログイン設定」→ コールバック URL: ${appUrl}/auth/line/callback`)
     info('  ・チャネル名の横の「開発中」を「公開」にする')
     if (await yesNo('済みましたか（後で行うなら n）', true)) {
@@ -319,12 +278,13 @@ async function main(): Promise<void> {
     }
   }
 
-  // ── 9. 記録と、残りの作業
+  // ── 8. 記録と、残りの作業
   if (dnsRecords.length > 0) {
     step('メールの送信元ドメイン: 導入先に登録してもらう DNS の設定')
     info(`ドメイン ${state.mailDomain} の管理画面に、次のレコードを登録してもらいます（秘密の値ではありません）:`)
     for (const row of formatDnsRecords(state.mailDomain as string, dnsRecords)) info(`  ${row}`)
-    info('登録して数時間〜1 日たったら、npm run setup:mail-live を実行すると、認証を確かめて本番の送信に切り替えます')
+    info('登録から 1 時間以上たち、Resend で「Verified」になったら、npm run setup:mail-live を実行すると、認証を確かめて本番の送信に切り替えます')
+    info('ログインはこのメールに届くコードで行うため、切り替えが済むまで、オーナーを含めて誰もログインできません（構築手順書 第 10 章）')
   }
   const recordFile = await writeRecord(state, appUrl)
   printRemaining(state, appUrl)
@@ -332,7 +292,7 @@ async function main(): Promise<void> {
   console.log(`\n${green(bold('構築ツールの作業が終わりました。'))}`)
   info(`公開 URL: ${bold(appUrl)}`)
   info(`記録: ${recordFile}`)
-  info('続きは構築手順書の 第 11 章（オーナーでのログインの確認）からです。')
+  info('続きは構築手順書の 第 10 章（メールの DNS の登録と切り替え）からです。完了のお知らせは、切り替えの後（第 11 章）です。')
   info('メールの切り替えが済んだら、構築から 1 週間ほどで Vercel・Resend・LINE の権限を外します（構築手順書 13-4）。')
 }
 
@@ -390,7 +350,7 @@ async function askOptionalServices(state: State): Promise<Optional> {
   }
 
   if (state.features.line) {
-    info('— LINE（先に構築手順書 12-3 の 1〜4 でチャネルを用意しておくと、Webhook・友だち追加の URL・リッチメニューまで自動で設定します）')
+    info('— LINE（先に構築手順書 12-2 の 1〜4 でチャネルを用意しておくと、Webhook・友だち追加の URL・リッチメニューまで自動で設定します）')
     const secret = await askSecret('LINE（Messaging API）のチャネルシークレット', { optional: true })
     if (secret !== '') {
       out.lineChannelSecret = secret
@@ -675,7 +635,7 @@ async function setUpLine(state: State, tokens: Tokens, optional: Optional, appUr
       ok('Webhook を登録し、LINE から届くことを確かめました')
     } catch (error) {
       state.lineWebhookSet = false
-      warn(`Webhook を自動で登録できませんでした（${error instanceof Error ? error.message : String(error)}）。構築手順書 12-3 の手作業で登録してください`)
+      warn(`Webhook を自動で登録できませんでした（${error instanceof Error ? error.message : String(error)}）。構築手順書 12-2 の手作業で登録してください`)
     }
     const friendUrl = lineFriendUrl(await lineBasicId(token))
     await runSql(tokens.supabase, ref, upsertSettingSql(state.slug, 'line_add_friend_url', friendUrl), '友だち追加の URL の保存')
@@ -709,41 +669,22 @@ async function setUpLine(state: State, tokens: Tokens, optional: Optional, appUr
 
 // ────────────────────────────────────────────── 表示
 
-function printGoogleFirst(state: State): void {
-  step('Google のログイン用のクライアントを作る（構築手順書 第 10 章。導入先の操作は要りません）')
-  info('導入先の Google Cloud のプロジェクト（事前準備であなたが編集者に招待されている）で、次のとおり作ってください。')
-  info('その間に、このツールが裏で残りの作業を進めます。')
-  info('  Google Auth Platform →「クライアント」→「クライアントを作成」→ 種類「ウェブ アプリケーション」')
-  info(`  承認済みのリダイレクト URI : ${state.supabaseUrl}/auth/v1/callback`)
-  info('  「作成」で出たクライアント ID とシークレットを、下の質問に貼ります（Supabase の画面には貼りません）')
-}
-
-function printGoogleBranding(appUrl: string): void {
-  info('Google Auth Platform で、次の 2 つを行ってください（あなたが行います。導入先の操作は要りません）:')
-  info('  ・「ブランディング」に次を入れて保存（ロゴは載せない。載せると Google の審査が要る）')
-  info(`      アプリのホームページ : ${appUrl}/about`)
-  info(`      プライバシーポリシー : ${appUrl}/privacy`)
-  info(`      承認済みドメイン     : ${new URL(appUrl).host}`)
-  info('  ・「対象」→「アプリを公開」→「本番環境」（テスト中のままだと、テストユーザーしかログインできない）')
-}
-
 /** ツールでは済ませられない、各サービスの画面での作業を、貼る値と一緒に表示する。 */
 function printRemaining(state: State, appUrl: string): void {
   const e = state.entered ?? {}
   const items: string[] = []
   if (state.features.mail === true) {
-    if (e.resend !== true) items.push('Resend の API キーを、このツールをもう一度実行して入れる（12-1）')
-    else if (state.mailLive !== true) items.push('DNS の登録が済んで数時間たったら npm run setup:mail-live（12-1）')
+    if (e.resend !== true) items.push('Resend の API キーを、このツールをもう一度実行して入れる（第 10 章）')
+    else if (state.mailLive !== true) items.push('DNS の登録が済んで 1 時間以上たったら npm run setup:mail-live（第 10 章）')
   }
   if (state.features.line) {
-    if (e.line !== true) items.push('LINE（Messaging API）のシークレットとトークンを、このツールをもう一度実行して入れる（12-3）')
-    else if (state.lineWebhookSet !== true) items.push(`LINE の Webhook URL を手で登録する（12-3）: ${appUrl}/api/webhooks/line`)
-    items.push('LINE 公式アカウントマネージャーの「応答設定」で、応答メッセージ: オフ・Webhook: オン（12-3）')
+    if (e.line !== true) items.push('LINE（Messaging API）のシークレットとトークンを、このツールをもう一度実行して入れる（12-2）')
+    else if (state.lineWebhookSet !== true) items.push(`LINE の Webhook URL を手で登録する（12-2）: ${appUrl}/api/webhooks/line`)
+    items.push('LINE 公式アカウントマネージャーの「応答設定」で、応答メッセージ: オフ・Webhook: オン（12-2）')
     if (state.lineLiffId !== undefined && state.lineLoginEnabled !== true) {
-      items.push(`LINE ログインのコールバック URL を登録して「公開」にし、このツールをもう一度実行する（12-4）: ${appUrl}/auth/line/callback`)
+      items.push(`LINE ログインのコールバック URL を登録して「公開」にし、このツールをもう一度実行する（12-3）: ${appUrl}/auth/line/callback`)
     }
   }
-  if (state.googleConfigured !== true) items.push('Google ログインの設定（第 10 章）→ このツールをもう一度実行して確認')
   if (items.length === 0) return
   step('このあと画面で行う作業')
   for (const item of items) info(`・${item}`)
@@ -771,7 +712,6 @@ async function writeRecord(state: State, appUrl: string): Promise<string> {
       `| Vercel | ${state.vercelProjectName} |`,
       `| GitHub | ${state.githubRepo ?? ''} |`,
       `| 元本の VERSION | ${version} |`,
-      `| Google ログイン | ${state.googleConfigured === true ? '設定済み' : '未設定'} |`,
       `| 使う機能 | 実績管理: ${yes(state.features.performance)} ／ 給与明細: ${yes(state.features.payslip)} ／ メール: ${yes(state.features.mail)} ／ LINE: ${yes(state.features.line)} |`,
       `| メールの送信元 | ${state.mailDomain ?? ''}${state.mailLive === true ? '（本番の送信）' : ''} |`,
       `| LINE 友だち追加 | ${state.lineFriendUrl ?? ''} |`,

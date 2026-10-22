@@ -173,7 +173,10 @@ Supabase でキーを再発行してください。
 
 ## 6. Google Cloud を設定する
 
-### 6-1. ログイン用の OAuth クライアント
+### 6-1. ログイン用の OAuth クライアント（使っていない。ADR 0016）
+
+> **2026-10-22 から、ログインはメールアドレスに届くコードと LINE だけです。この 6-1 は行いません。**
+> 以下は以前の方式の記録です。
 
 1. Google Cloud Console で**顧客名義**のプロジェクトを作成
 2. APIs & Services → OAuth consent screen

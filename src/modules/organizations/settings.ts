@@ -237,12 +237,6 @@ export const organizationSettingsSchema = z.object({
   /** 許可するメールドメイン。空配列なら制限しない（メンバー登録は別途必要）。 */
   allowed_email_domains: z.array(z.string()).default([]),
   google_login_enabled: z.boolean().default(true),
-  /**
-   * メールアドレスと、そのアドレスに届くコードでのログイン（ADR 0016）。
-   * Google アカウントを持たない人も、登録したアドレスで入れるようにする。
-   * コードは会社のメール（mail_from_address）から送るため、メールの設定が済んでいることが前提。
-   */
-  email_login_enabled: z.boolean().default(true),
   google_workspace_connected: z.boolean().default(false),
 
   // ── 表示 ──────────────────────────────────────────────────

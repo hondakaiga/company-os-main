@@ -346,34 +346,11 @@ export async function updateAuthSettings(
     })
   }
 
-  const googleLoginEnabled = checkbox(formData, 'google_login_enabled')
-  const emailLoginEnabled = checkbox(formData, 'email_login_enabled')
-
-  // ログインの方法を全部止めると、誰もログインできなくなる（自分自身も締め出される）。
-  // LINE でのログインは連携済みの人しか使えないため、ここでは数えない。
-  if (!googleLoginEnabled && !emailLoginEnabled) {
-    return failure('ログインの方法を、少なくとも 1 つは有効にしてください。', {
-      google_login_enabled: 'Google かメールアドレスのどちらかは有効のままにしてください。',
-    })
-  }
-
-  // メールでのログインのコードは会社のメールから送る。差出人が無いとコードが届かず、
-  // Google まで止めると誰も入れなくなるため、その組み合わせは保存させない。
-  if (!googleLoginEnabled) {
-    const context = await requireMember()
-    if (context.settings.mail_from_address === null) {
-      return failure(
-        'メールの差出人が設定されていないため、メールアドレスでのログインのコードが届きません。Google ログインは有効のままにしてください。',
-        { google_login_enabled: '先に「メール」の差出人を設定してください。' },
-      )
-    }
-  }
-
+  // ログインの方法（メールアドレス・LINE）はこの画面では切り替えない。
+  // メールアドレスでのログインを止めると誰も入れなくなるため（ADR 0016）。
   return saveSettings(
     {
       allowed_email_domains: domains,
-      google_login_enabled: googleLoginEnabled,
-      email_login_enabled: emailLoginEnabled,
     },
     null,
     '認証の設定を保存しました。',

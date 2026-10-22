@@ -196,7 +196,7 @@ async function findCandidates(email: string): Promise<CandidateWithMail[]> {
       .from('organization_settings')
       .select('organization_id, key, value')
       .in('organization_id', organizationIds)
-      .in('key', ['email_login_enabled', 'allowed_email_domains', 'mail_from_address', 'mail_from_name']),
+      .in('key', ['allowed_email_domains', 'mail_from_address', 'mail_from_name']),
   ])
   if (organizations.error) throw new Error(`組織の取得に失敗しました: ${organizations.error.message}`)
   if (settings.error) throw new Error(`会社設定の取得に失敗しました: ${settings.error.message}`)
@@ -216,7 +216,6 @@ async function findCandidates(email: string): Promise<CandidateWithMail[]> {
         userId: row.user_id,
         memberActive: row.is_active && row.deleted_at === null,
         organizationActive: organization?.is_active === true,
-        emailLoginEnabled: parsed.email_login_enabled,
         allowedEmailDomains: parsed.allowed_email_domains,
       },
       organizationName: organization?.legal_name ?? organization?.name ?? '',

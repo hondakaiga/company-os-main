@@ -517,21 +517,6 @@ export default async function SettingsPage() {
               defaultValue={listToText(settings.allowed_email_domains)}
             />
           </Field>
-
-          <Checkbox
-            name="google_login_enabled"
-            label="Google でのログインを有効にする"
-            defaultChecked={settings.google_login_enabled}
-          />
-
-          <Checkbox
-            name="email_login_enabled"
-            label="メールアドレスでのログインを有効にする（届いたコードを入れてログイン）"
-            defaultChecked={settings.email_login_enabled}
-          />
-          <p className="hint">
-            どちらか一方は有効にしてください。Google でのログインを無効にすると、Google でログインしている人（ご自身を含む）は次に画面を開いたときにログアウトされ、メールアドレスでログインし直すことになります。
-          </p>
         </Form>
       </section>
     </main>

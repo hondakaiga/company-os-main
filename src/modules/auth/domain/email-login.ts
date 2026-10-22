@@ -67,8 +67,6 @@ export interface EmailLoginCandidate {
   /** メンバーが利用中か（停止・削除されていないか） */
   memberActive: boolean
   organizationActive: boolean
-  /** 会社設定 email_login_enabled */
-  emailLoginEnabled: boolean
   /** 会社設定 allowed_email_domains */
   allowedEmailDomains: readonly string[]
 }
@@ -95,7 +93,6 @@ export function chooseEmailLoginTarget(
     (candidate) =>
       candidate.memberActive &&
       candidate.organizationActive &&
-      candidate.emailLoginEnabled &&
       isEmailDomainAllowed(email, candidate.allowedEmailDomains),
   )
   if (usable.length === 0) return null

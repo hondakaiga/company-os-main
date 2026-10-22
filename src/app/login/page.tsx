@@ -20,15 +20,13 @@ export default async function LoginPage({
     <main className="centered">
       <div className="card">
         <h1>Company OS</h1>
-        <p className="muted">Google アカウントか、登録されたメールアドレスでログインしてください。</p>
+        <p className="muted">会社に登録されたメールアドレスでログインしてください。</p>
 
         <LoginForm next={next ?? '/'} />
 
         {lineAvailable && (
           <>
-            <p className="muted" style={{ margin: '16px 0 8px' }}>
-              LINE を連携済みの方は、LINE でもログインできます。
-            </p>
+            <p className="muted login-divider">LINE を連携済みの方は</p>
             <a href={lineHref} className="button secondary">
               LINE でログイン
             </a>

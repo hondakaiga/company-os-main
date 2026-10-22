@@ -5,7 +5,7 @@ export const metadata = { title: 'プライバシーポリシー | Company OS' }
 /**
  * プライバシーポリシー（ログイン前に誰でも開ける）。
  *
- * Google のログイン設定を「外部・本番環境」にするために必要（ADR 0015）。
+ * 以前は Google のログイン設定のために置いた（ADR 0015）。いまのログインはメールのコードと LINE（ADR 0016）。
  * 会社名は書かない。運用者は「このアプリを導入した会社」とし、どの会社の環境でも正しい内容にする。
  * アプリが扱うデータや送り先を変えたら、ここも直すこと。
  */
@@ -14,7 +14,7 @@ export default function PrivacyPage() {
     <main className="centered">
       <div className="card" style={{ maxWidth: 720 }}>
         <h1>プライバシーポリシー</h1>
-        <p className="muted">最終更新: 2026 年 10 月 11 日</p>
+        <p className="muted">最終更新: 2026 年 10 月 22 日</p>
 
         <p>
           Company OS（以下「本アプリ」）は、本アプリを導入した会社（以下「運用者」）が、
@@ -23,11 +23,6 @@ export default function PrivacyPage() {
 
         <h2>1. 取得する情報</h2>
         <ul>
-          <li>
-            <strong>Google アカウントの情報</strong>: Google でログインしたときに、
-            氏名・メールアドレス・Google のユーザー ID を受け取ります。
-            Google ドライブやメールなど、それ以外のデータには、ログインを通じてアクセスしません。
-          </li>
           <li>
             <strong>メールアドレス</strong>: メールアドレスでログインするときに、入力されたアドレスへ
             ログイン用のコードを送ります。コードを送った・入力された記録（日時と接続元）を、不正なログインを防ぐために残します。
@@ -52,15 +47,6 @@ export default function PrivacyPage() {
           <li>承認や差し戻しなどのお知らせ（LINE の通知）</li>
           <li>法令（電子帳簿保存法など）に基づく記録の保存</li>
         </ul>
-        <p>
-          Google から受け取った情報は、上の目的のためだけに使います。
-          広告に使うこと、第三者に販売すること、機械学習の学習データに使うことはありません。
-          本アプリによる Google API から受け取った情報の利用は、
-          <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noreferrer">
-            Google API サービスのユーザーデータに関するポリシー
-          </a>
-          （限定使用の要件を含む）に従います。
-        </p>
 
         <h2>3. 外部のサービスへの預け先</h2>
         <p>本アプリは、次のサービスを使って動いています。情報は業務処理に必要な範囲でのみ渡します。</p>
@@ -88,7 +74,6 @@ export default function PrivacyPage() {
         <h2>6. 開示・訂正・利用停止のご依頼</h2>
         <p>
           ご自身の情報の開示・訂正・利用停止は、ご所属の会社（運用者）の管理者にご依頼ください。
-          Google アカウントとの連携は、Google アカウントの「サードパーティ製のアプリとサービス」からいつでも解除できます。
         </p>
 
         <h2>7. 変更</h2>

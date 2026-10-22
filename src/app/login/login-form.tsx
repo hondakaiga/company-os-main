@@ -2,8 +2,6 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 
-import { createClient } from '@/lib/supabase/client'
-
 import { requestLoginCode, signInWithLoginCode } from './actions'
 
 /** 送り直せるまでの秒数。サーバー側の決まり（1 分に 1 回）と合わせる */
@@ -14,65 +12,14 @@ function safePath(next: string): string {
   return next.startsWith('/') && !next.startsWith('//') ? next : '/'
 }
 
+/**
+ * ログイン画面のフォーム。ログインはメールアドレス（届いたコード）で行う。
+ * LINE でのログインは page.tsx がボタンを出す（使う会社だけ）。
+ *
+ * Google のボタンは置かない（2026-10-22 利用者の指示「メール入力と LINE の二つに絞る」）。
+ */
 export function LoginForm({ next }: { next: string }) {
-  return (
-    <>
-      <GoogleLogin next={next} />
-
-      <p className="muted login-divider">または</p>
-
-      <EmailLogin next={next} />
-    </>
-  )
-}
-
-function GoogleLogin({ next }: { next: string }) {
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function signIn() {
-    setPending(true)
-    setError(null)
-
-    try {
-      const supabase = createClient()
-      const callback = new URL('/auth/callback', window.location.origin)
-      callback.searchParams.set('next', next)
-
-      const { error: signInError } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: callback.toString(),
-          // アカウント選択画面を毎回出す。
-          // 個人と会社の Google アカウントを併用している人が
-          // 意図せず個人アカウントでログインするのを防ぐ。
-          queryParams: { prompt: 'select_account' },
-        },
-      })
-
-      if (signInError) {
-        setError(signInError.message)
-        setPending(false)
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'ログインを開始できませんでした')
-      setPending(false)
-    }
-  }
-
-  return (
-    <>
-      {error !== null && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
-      )}
-
-      <button type="button" className="button" onClick={signIn} disabled={pending}>
-        {pending ? 'ログイン画面へ移動しています…' : 'Google でログイン'}
-      </button>
-    </>
-  )
+  return <EmailLogin next={next} />
 }
 
 /**
@@ -153,7 +100,7 @@ function EmailLogin({ next }: { next: string }) {
             placeholder="例: taro@example.co.jp"
           />
         </div>
-        <button type="submit" className="button secondary login-full" disabled={pending || email.trim() === ''}>
+        <button type="submit" className="button login-full" disabled={pending || email.trim() === ''}>
           {pending ? '送っています…' : 'メールにコードを送る'}
         </button>
       </form>
