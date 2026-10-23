@@ -240,10 +240,18 @@ describe('自動化の部品', () => {
     for (const performance of [true, false]) {
       const spec = richMenuSpec({ appUrl: 'https://a.vercel.app', liffId: null, performance })
       const areas = spec.body.areas
-      expect(areas).toHaveLength(performance ? 3 : 2)
+      expect(areas).toHaveLength(2)
       expect(areas.reduce((sum, a) => sum + a.bounds.width, 0)).toBe(2500)
-      expect(spec.image).toBe(performance ? 'richmenu-3.png' : 'richmenu-2.png')
+      expect(spec.image).toBe(performance ? 'richmenu-2-performance.png' : 'richmenu-2.png')
     }
+  })
+
+  it('実績を使う会社は「経費を申請」「実績を登録」の 2 つ（交通費は実績の登録画面で入れる）', () => {
+    const withPerformance = richMenuSpec({ appUrl: 'https://a.vercel.app', liffId: '123-abc', performance: true })
+    expect(withPerformance.body.areas.map((a) => a.action.label)).toEqual(['経費を申請', '実績を登録'])
+    expect(withPerformance.body.areas[1]!.action.uri).toBe('https://liff.line.me/123-abc/performance/new')
+    const without = richMenuSpec({ appUrl: 'https://a.vercel.app', liffId: '123-abc', performance: false })
+    expect(without.body.areas.map((a) => a.action.label)).toEqual(['経費を申請', '交通費'])
   })
 
   it('DNS レコードを表の行にする', () => {

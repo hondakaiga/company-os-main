@@ -238,18 +238,26 @@ export function lineMenuLink(path: string, appUrl: string, liffId: string | null
   return liffId ? `https://liff.line.me/${liffId}${path}` : `${appUrl}${path}?openExternalBrowser=1`
 }
 
-/** リッチメニューの定義と、使う画像（assets/line/ の中のファイル名）。 */
+/**
+ * リッチメニューの定義と、使う画像（assets/line/ の中のファイル名）。
+ *
+ * 【ボタンは 2 つ】（2026-10-23 利用者の指示）
+ *   実績を使う会社: 「経費を申請」「実績を登録」。交通費は実績の登録画面（明細の下）で一緒に入れるため、
+ *     交通費だけのボタンは置かない（同じ入力の入口を 2 つにしない）。
+ *   実績を使わない会社: 「経費を申請」「交通費」。
+ */
 export function richMenuSpec(input: { appUrl: string; liffId: string | null; performance: boolean }) {
   const width = 2500
   const height = 843
   const buttons = [
     { label: '経費を申請', path: '/expenses/new' },
-    { label: '交通費', path: '/expenses/transport' },
-    ...(input.performance ? [{ label: '実績を登録', path: '/performance/new' }] : []),
+    input.performance
+      ? { label: '実績を登録', path: '/performance/new' }
+      : { label: '交通費', path: '/expenses/transport' },
   ]
   const each = Math.floor(width / buttons.length)
   return {
-    image: input.performance ? 'richmenu-3.png' : 'richmenu-2.png',
+    image: input.performance ? 'richmenu-2-performance.png' : 'richmenu-2.png',
     body: {
       size: { width, height },
       selected: true,
