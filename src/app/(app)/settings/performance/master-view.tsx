@@ -1,6 +1,12 @@
 import { Field, Form, Select, TextInput } from '@/components/form'
+import { updatePerformanceItems } from '@/modules/organizations/actions'
 import { createCarrierAction, createSiteAction } from '@/modules/performance/actions'
-import { PERFORMANCE_ITEM_LABELS, PERFORMANCE_ITEMS } from '@/modules/performance/domain/performance'
+import {
+  EXTRA_ITEMS,
+  PERFORMANCE_ITEM_LABELS,
+  PERFORMANCE_ITEMS,
+  type ItemSettings,
+} from '@/modules/performance/domain/performance'
 import { WEEKDAY_LABELS, WEEKDAYS } from '@/modules/performance/domain/submission'
 import type { Carrier, Site } from '@/modules/performance/repository'
 
@@ -10,9 +16,14 @@ import { CarrierRows, SiteRows } from './master-lists'
 export function PerformanceMasterView({
   carriers,
   sites,
+  itemSet,
+  canEditItems,
 }: {
   carriers: readonly Carrier[]
   sites: readonly Site[]
+  itemSet: ItemSettings
+  /** 実績項目を変えられるか（会社設定なのでオーナーのみ） */
+  canEditItems: boolean
 }) {
   const activeCarriers = carriers.filter((carrier) => carrier.isActive)
 
@@ -35,6 +46,73 @@ export function PerformanceMasterView({
         スタッフはここで登録したものから選ぶだけなので、名前の表記がばらつきません。
         この画面を使えるのは管理者とオーナーだけです。
       </p>
+
+      {/* ── 実績項目（030） ─────────────────────────────── */}
+      <section className="panel">
+        <h2>実績項目</h2>
+        <p className="muted">
+          社員が件数を入れる項目です。名前を変える・使わないようにする・追加する（最大 10 項目）ことができます。
+          使わないようにした項目は、入力画面・集計・CSV に出なくなります（それまでの件数は残り、使うに戻すとまた出ます）。
+          「生産性」は 1 番目と 2 番目の項目、「案件数」は 1〜3 番目の項目で数えます。
+        </p>
+        {canEditItems ? (
+          <Form action={updatePerformanceItems} submitLabel="実績項目を保存する">
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>使う</th>
+                    <th>名前</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PERFORMANCE_ITEMS.map((item, index) => {
+                    const isExtra = EXTRA_ITEMS.includes(item)
+                    return (
+                      <tr key={item}>
+                        <td>
+                          <label className="choice">
+                            <input
+                              type="checkbox"
+                              name={`use_${item}`}
+                              value="on"
+                              defaultChecked={itemSet.visible.includes(item)}
+                            />
+                            <span>{isExtra ? `追加 ${index - 5}` : `${index + 1}`}</span>
+                          </label>
+                        </td>
+                        <td>
+                          <input
+                            name={`label_${item}`}
+                            defaultValue={
+                              isExtra && !itemSet.visible.includes(item) &&
+                              itemSet.labels[item] === PERFORMANCE_ITEM_LABELS[item]
+                                ? ''
+                                : itemSet.labels[item]
+                            }
+                            placeholder={isExtra ? '例: 機種変更' : PERFORMANCE_ITEM_LABELS[item]}
+                            aria-label={`${index + 1} 番目の項目の名前`}
+                            maxLength={20}
+                          />
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="hint">
+              項目を追加するときは、「追加」の行に名前を入れて「使う」にチェックを入れます。
+              追加した項目は、下の「キャリアと会社名」で、その項目を扱う組み合わせにチェックを入れると入力画面に出ます。
+            </p>
+          </Form>
+        ) : (
+          <p className="notice" role="status">
+            いまの項目: {itemSet.visible.map((item) => itemSet.labels[item]).join('・')}。
+            項目の名前や追加は、オーナーが行います。
+          </p>
+        )}
+      </section>
 
       {/* ── キャリア ─────────────────────────────────────── */}
       <section className="panel">
@@ -70,7 +148,7 @@ export function PerformanceMasterView({
               このキャリアで使う実績項目<span className="required"> ※必須</span>
             </legend>
             <div className="choice-group">
-              {PERFORMANCE_ITEMS.map((item) => (
+              {itemSet.visible.map((item) => (
                 <label key={item} className="choice">
                   {/* 追加時の既定は MNP・新規・UP（どのキャリアでも扱う 3 つ） */}
                   <input
@@ -79,7 +157,7 @@ export function PerformanceMasterView({
                     value="on"
                     defaultChecked={item === 'mnp' || item === 'new' || item === 'up'}
                   />
-                  <span>{PERFORMANCE_ITEM_LABELS[item]}</span>
+                  <span>{itemSet.labels[item]}</span>
                 </label>
               ))}
             </div>
@@ -93,7 +171,7 @@ export function PerformanceMasterView({
         <h3 style={{ fontSize: '1rem', marginTop: 28 }}>
           登録済みのキャリアと会社名（{carriers.length} 件）
         </h3>
-        <CarrierRows carriers={carriers} />
+        <CarrierRows carriers={carriers} itemSet={itemSet} />
 
         <p className="muted">
           「有効」のチェックを外すと、入力画面の選択肢から外れます（過去の実績は残ります）。

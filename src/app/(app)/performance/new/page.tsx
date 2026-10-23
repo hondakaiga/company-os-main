@@ -12,6 +12,7 @@ import {
 } from '@/modules/performance/repository'
 
 import { transportFieldFor } from '../transport-field'
+import { resolveItemSettings } from '@/modules/performance/domain/performance'
 import { PerformanceForm, type RecentCombination } from './performance-form'
 
 export const metadata = { title: '実績を登録 | Company OS' }
@@ -100,6 +101,10 @@ export default async function NewPerformancePage({
       </p>
 
       <PerformanceForm
+        itemSet={resolveItemSettings(
+          context.settings.performance_item_labels,
+          context.settings.performance_items_hidden,
+        )}
         carriers={carriers.map((carrier) => ({
           id: carrier.id,
           name: carrier.label,

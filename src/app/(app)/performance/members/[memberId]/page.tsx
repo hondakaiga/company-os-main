@@ -16,7 +16,7 @@ import {
 } from '@/modules/performance/domain/month-over-month'
 import {
   PERFORMANCE_ITEMS,
-  PERFORMANCE_ITEM_LABELS,
+  resolveItemSettings, ZERO_COUNTS, addCounts
 } from '@/modules/performance/domain/performance'
 import {
   PRODUCTIVITY_MODES,
@@ -66,6 +66,10 @@ export default async function PerformanceMemberPage({
   searchParams: Promise<{ month?: string; mode?: string }>
 }) {
   const context = await requireMember()
+  const itemSet = resolveItemSettings(
+    context.settings.performance_item_labels,
+    context.settings.performance_items_hidden,
+  )
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
   if (!canViewAll(context.role)) redirect('/settings/no-permission')
 
@@ -189,15 +193,8 @@ export default async function PerformanceMemberPage({
       dayId: day.id,
       caseCount: caseCount(
         day.entries.reduce(
-          (acc, entry) => ({
-            mnp: acc.mnp + entry.counts.mnp,
-            new: acc.new + entry.counts.new,
-            up: acc.up + entry.counts.up,
-            card: acc.card + entry.counts.card,
-            denki: acc.denki + entry.counts.denki,
-            hikari: acc.hikari + entry.counts.hikari,
-          }),
-          { mnp: 0, new: 0, up: 0, card: 0, denki: 0, hikari: 0 },
+          (acc, entry) => addCounts(acc, entry.counts),
+          { ...ZERO_COUNTS },
         ),
       ),
       entryCount: day.entries.length,
@@ -276,7 +273,9 @@ export default async function PerformanceMemberPage({
             <div className="stat-label">生産性（{PRODUCTIVITY_MODE_LABELS[mode]}）</div>
             <div className="stat-value">{formatProductivity(currentProductivity)}</div>
             <div className="stat-hint">
-              {mode === 'mnp' ? 'MNP ÷ 稼働人日' : '(MNP + 新規) ÷ 稼働人日'}
+              {mode === 'mnp'
+                ? `${itemSet.labels.mnp} ÷ 稼働人日`
+                : `(${itemSet.labels.mnp} + ${itemSet.labels.new}) ÷ 稼働人日`}
             </div>
           </div>
 
@@ -305,12 +304,12 @@ export default async function PerformanceMemberPage({
           <div className="stat">
             <div className="stat-label">案件数</div>
             <div className="stat-value">{caseCount(currentRange.counts)}</div>
-            <div className="stat-hint">MNP + 新規 + UP</div>
+            <div className="stat-hint">{`${itemSet.labels.mnp} + ${itemSet.labels.new} + ${itemSet.labels.up}`}</div>
           </div>
 
-          {PERFORMANCE_ITEMS.map((item) => (
+          {itemSet.visible.map((item) => (
             <div className="stat" key={item}>
-              <div className="stat-label">{PERFORMANCE_ITEM_LABELS[item]}</div>
+              <div className="stat-label">{itemSet.labels[item]}</div>
               <div className="stat-value">{currentRange.counts[item]}</div>
             </div>
           ))}
@@ -359,9 +358,9 @@ export default async function PerformanceMemberPage({
                 <th className="amount">稼働日数</th>
                 <th className="amount">生産性</th>
                 <th className="amount">案件数</th>
-                {PERFORMANCE_ITEMS.map((item) => (
+                {itemSet.visible.map((item) => (
                   <th key={item} className="amount">
-                    {PERFORMANCE_ITEM_LABELS[item]}
+                    {itemSet.labels[item]}
                   </th>
                 ))}
               </tr>
@@ -384,7 +383,7 @@ export default async function PerformanceMemberPage({
                       {formatProductivity(productivity(totals.counts, totals.workedDays, mode))}
                     </td>
                     <td className="amount">{caseCount(totals.counts)}</td>
-                    {PERFORMANCE_ITEMS.map((item) => (
+                    {itemSet.visible.map((item) => (
                       <td key={item} className="amount">
                         {totals.counts[item]}
                       </td>
@@ -417,9 +416,9 @@ export default async function PerformanceMemberPage({
                   <th>使用日</th>
                   <th>稼働</th>
                   <th>内訳</th>
-                  {PERFORMANCE_ITEMS.map((item) => (
+                  {itemSet.visible.map((item) => (
                     <th key={item} className="amount">
-                      {PERFORMANCE_ITEM_LABELS[item]}
+                      {itemSet.labels[item]}
                     </th>
                   ))}
                   <th>操作</th>
@@ -432,7 +431,7 @@ export default async function PerformanceMemberPage({
                       for (const item of PERFORMANCE_ITEMS) acc[item] += entry.counts[item]
                       return acc
                     },
-                    { mnp: 0, new: 0, up: 0, card: 0, denki: 0, hikari: 0 },
+                    { ...ZERO_COUNTS },
                   )
 
                   return (
@@ -462,7 +461,7 @@ export default async function PerformanceMemberPage({
                           </span>
                         )}
                       </td>
-                      {PERFORMANCE_ITEMS.map((item) => (
+                      {itemSet.visible.map((item) => (
                         <td key={item} className="amount">
                           {dayTotals[item]}
                         </td>

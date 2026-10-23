@@ -15,8 +15,7 @@ import {
   monthOverMonthTone,
 } from '@/modules/performance/domain/month-over-month'
 import {
-  PERFORMANCE_ITEMS,
-  PERFORMANCE_ITEM_LABELS,
+  resolveItemSettings,
 } from '@/modules/performance/domain/performance'
 import {
   PRODUCTIVITY_MODES,
@@ -82,6 +81,10 @@ export default async function PerformanceSummaryPage({
   searchParams: Promise<{ month?: string; mode?: string }>
 }) {
   const context = await requireMember()
+  const itemSet = resolveItemSettings(
+    context.settings.performance_item_labels,
+    context.settings.performance_items_hidden,
+  )
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
   if (!canViewAll(context.role)) redirect('/settings/no-permission')
 
@@ -448,12 +451,12 @@ export default async function PerformanceSummaryPage({
           <div className="stat">
             <div className="stat-label">案件数</div>
             <div className="stat-value">{caseCount(totals.counts)}</div>
-            <div className="stat-hint">MNP + 新規 + UP</div>
+            <div className="stat-hint">{`${itemSet.labels.mnp} + ${itemSet.labels.new} + ${itemSet.labels.up}`}</div>
           </div>
 
-          {PERFORMANCE_ITEMS.map((item) => (
+          {itemSet.visible.map((item) => (
             <div className="stat" key={item}>
-              <div className="stat-label">{PERFORMANCE_ITEM_LABELS[item]}</div>
+              <div className="stat-label">{itemSet.labels[item]}</div>
               <div className="stat-value">{totals.counts[item]}</div>
             </div>
           ))}
@@ -517,9 +520,9 @@ export default async function PerformanceSummaryPage({
                   <th className="amount">提出日数</th>
                   <th className="amount">生産性</th>
                   <th className="amount">案件数</th>
-                  {PERFORMANCE_ITEMS.map((item) => (
+                  {itemSet.visible.map((item) => (
                     <th key={item} className="amount">
-                      {PERFORMANCE_ITEM_LABELS[item]}
+                      {itemSet.labels[item]}
                     </th>
                   ))}
                   <th className="amount">交通費（月の累計）</th>
@@ -546,7 +549,7 @@ export default async function PerformanceSummaryPage({
                         {formatProductivity(productivity(row.counts, row.workedDays, mode))}
                       </td>
                       <td className="amount">{caseCount(row.counts)}</td>
-                      {PERFORMANCE_ITEMS.map((item) => (
+                      {itemSet.visible.map((item) => (
                         <td key={item} className="amount">
                           {row.counts[item]}
                         </td>
@@ -584,7 +587,7 @@ export default async function PerformanceSummaryPage({
                     {formatProductivity(productivity(totals.counts, totals.workedDays, mode))}
                   </td>
                   <td className="amount">{caseCount(totals.counts)}</td>
-                  {PERFORMANCE_ITEMS.map((item) => (
+                  {itemSet.visible.map((item) => (
                     <td key={item} className="amount">
                       {totals.counts[item]}
                     </td>

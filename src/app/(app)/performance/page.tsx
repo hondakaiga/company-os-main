@@ -6,7 +6,7 @@ import { can } from '@/modules/auth/domain/roles'
 import { formatDate } from '@/modules/invoices/domain/invoice'
 import {
   PERFORMANCE_ITEMS,
-  PERFORMANCE_ITEM_LABELS,
+  resolveItemSettings, ZERO_COUNTS
 } from '@/modules/performance/domain/performance'
 import {
   caseCount,
@@ -47,6 +47,10 @@ export default async function PerformancePage({
   searchParams: Promise<{ month?: string; mode?: string; deleted?: string }>
 }) {
   const context = await requireMember()
+  const itemSet = resolveItemSettings(
+    context.settings.performance_item_labels,
+    context.settings.performance_items_hidden,
+  )
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
 
   const { month, mode: modeParam, deleted } = await searchParams
@@ -158,7 +162,9 @@ export default async function PerformancePage({
               {formatProductivity(productivity(totals.counts, totals.workedDays, mode))}
             </div>
             <div className="stat-hint">
-              {mode === 'mnp' ? 'MNP ÷ 稼働人日' : '(MNP + 新規) ÷ 稼働人日'}
+              {mode === 'mnp'
+                ? `${itemSet.labels.mnp} ÷ 稼働人日`
+                : `(${itemSet.labels.mnp} + ${itemSet.labels.new}) ÷ 稼働人日`}
             </div>
           </div>
 
@@ -171,12 +177,12 @@ export default async function PerformancePage({
           <div className="stat">
             <div className="stat-label">案件数</div>
             <div className="stat-value">{caseCount(totals.counts)}</div>
-            <div className="stat-hint">MNP + 新規 + UP</div>
+            <div className="stat-hint">{`${itemSet.labels.mnp} + ${itemSet.labels.new} + ${itemSet.labels.up}`}</div>
           </div>
 
-          {PERFORMANCE_ITEMS.map((item) => (
+          {itemSet.visible.map((item) => (
             <div className="stat" key={item}>
-              <div className="stat-label">{PERFORMANCE_ITEM_LABELS[item]}</div>
+              <div className="stat-label">{itemSet.labels[item]}</div>
               <div className="stat-value">{totals.counts[item]}</div>
             </div>
           ))}
@@ -211,9 +217,9 @@ export default async function PerformancePage({
                   <th>使用日</th>
                   <th>稼働</th>
                   <th>内訳</th>
-                  {PERFORMANCE_ITEMS.map((item) => (
+                  {itemSet.visible.map((item) => (
                     <th key={item} className="amount">
-                      {PERFORMANCE_ITEM_LABELS[item]}
+                      {itemSet.labels[item]}
                     </th>
                   ))}
                   <th>操作</th>
@@ -226,7 +232,7 @@ export default async function PerformancePage({
                       for (const item of PERFORMANCE_ITEMS) acc[item] += entry.counts[item]
                       return acc
                     },
-                    { mnp: 0, new: 0, up: 0, card: 0, denki: 0, hikari: 0 },
+                    { ...ZERO_COUNTS },
                   )
 
                   return (
@@ -256,7 +262,7 @@ export default async function PerformancePage({
                           </span>
                         )}
                       </td>
-                      {PERFORMANCE_ITEMS.map((item) => (
+                      {itemSet.visible.map((item) => (
                         <td key={item} className="amount">
                           {dayTotals[item]}
                         </td>

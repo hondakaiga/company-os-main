@@ -29,7 +29,7 @@ import { saveTransportExpenses } from '@/modules/expenses/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { checkbox, integer, requiredText, text } from '@/modules/shared/form-data'
 
-import { PERFORMANCE_ITEMS, performanceReasonMessage } from './domain/performance'
+import { PERFORMANCE_ITEMS, performanceReasonMessage, ZERO_COUNTS } from './domain/performance'
 import { WEEKDAYS, type Weekday } from './domain/submission'
 import {
   MAX_ENTRIES_PER_DAY,
@@ -102,14 +102,7 @@ function readEntries(formData: FormData): EntryInput[] {
     // 3 つすべて空の行は「画面に出ていない行」なので飛ばす
     if (carrierId === null && siteId === null && clientId === null) continue
 
-    const counts = {
-      mnp: 0,
-      new: 0,
-      up: 0,
-      card: 0,
-      denki: 0,
-      hikari: 0,
-    }
+    const counts = { ...ZERO_COUNTS }
 
     for (const item of PERFORMANCE_ITEMS) {
       // integer() は全角数字とカンマを正規化する（スマホの入力で混ざる）
@@ -602,6 +595,10 @@ function readUsage(formData: FormData) {
     card: checkbox(formData, 'uses_card'),
     denki: checkbox(formData, 'uses_denki'),
     hikari: checkbox(formData, 'uses_hikari'),
+    extra1: checkbox(formData, 'uses_extra1'),
+    extra2: checkbox(formData, 'uses_extra2'),
+    extra3: checkbox(formData, 'uses_extra3'),
+    extra4: checkbox(formData, 'uses_extra4'),
   }
 }
 

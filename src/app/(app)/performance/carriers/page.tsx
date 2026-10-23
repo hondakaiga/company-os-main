@@ -18,7 +18,7 @@ import {
   monthOverMonthTone,
 } from '@/modules/performance/domain/month-over-month'
 import {
-  PERFORMANCE_ITEM_LABELS,
+  resolveItemSettings,
   usedItems,
   type PerformanceItem,
 } from '@/modules/performance/domain/performance'
@@ -66,6 +66,10 @@ export default async function CarrierPerformancePage({
   searchParams: Promise<{ month?: string; carrier?: string }>
 }) {
   const context = await requireMember()
+  const itemSet = resolveItemSettings(
+    context.settings.performance_item_labels,
+    context.settings.performance_items_hidden,
+  )
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
   if (!canViewAll(context.role)) redirect('/settings/no-permission')
 
@@ -143,7 +147,7 @@ export default async function CarrierPerformancePage({
   const totals = sumCounts(currentRows)
   const previousTotals = sumCounts(previousRows)
 
-  const items: PerformanceItem[] = usedItems(current.usage)
+  const items: PerformanceItem[] = usedItems(current.usage).filter((item) => itemSet.visible.includes(item))
 
   // 前月比は「案件数（MNP + 新規 + UP）」で見る。
   // 月の途中は同じ日数どうしで比べる（1 日と 30 日を比べない）。
@@ -220,7 +224,7 @@ export default async function CarrierPerformancePage({
           <div className="stat emphasise">
             <div className="stat-label">案件数</div>
             <div className="stat-value">{caseCount(totals)}</div>
-            <div className="stat-hint">MNP + 新規 + UP</div>
+            <div className="stat-hint">{`${itemSet.labels.mnp} + ${itemSet.labels.new} + ${itemSet.labels.up}`}</div>
           </div>
 
           <div className="stat">
@@ -242,7 +246,7 @@ export default async function CarrierPerformancePage({
           {/* 扱う項目はキャリアの設定から決める（会社ごとに違うため） */}
           {items.map((item) => (
             <div className="stat" key={item}>
-              <div className="stat-label">{PERFORMANCE_ITEM_LABELS[item]}</div>
+              <div className="stat-label">{itemSet.labels[item]}</div>
               <div className="stat-value">{totals[item]}</div>
             </div>
           ))}
@@ -278,7 +282,7 @@ export default async function CarrierPerformancePage({
               })),
             },
           ]}
-          valueLabel="案件数（MNP + 新規 + UP）"
+          valueLabel={`案件数（${itemSet.labels.mnp} + ${itemSet.labels.new} + ${itemSet.labels.up}）`}
         />
 
         <div className="table-scroll">
@@ -289,7 +293,7 @@ export default async function CarrierPerformancePage({
                 <th className="amount">案件数</th>
                 {items.map((item) => (
                   <th key={item} className="amount">
-                    {PERFORMANCE_ITEM_LABELS[item]}
+                    {itemSet.labels[item]}
                   </th>
                 ))}
               </tr>
@@ -337,7 +341,7 @@ export default async function CarrierPerformancePage({
                     <th className="amount">案件数</th>
                     {items.map((item) => (
                       <th key={item} className="amount">
-                        {PERFORMANCE_ITEM_LABELS[item]}
+                        {itemSet.labels[item]}
                       </th>
                     ))}
                     <th className="amount">明細</th>
@@ -392,7 +396,7 @@ export default async function CarrierPerformancePage({
                   <th className="amount">案件数</th>
                   {items.map((item) => (
                     <th key={item} className="amount">
-                      {PERFORMANCE_ITEM_LABELS[item]}
+                      {itemSet.labels[item]}
                     </th>
                   ))}
                   <th className="amount">明細</th>

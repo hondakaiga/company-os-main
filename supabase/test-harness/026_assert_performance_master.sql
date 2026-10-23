@@ -100,6 +100,26 @@ begin
   insert into public.performance_carriers (organization_id, code, name)
     values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'docomo', 'docomo');
   perform pg_temp.assert(true, '削除したキャリア＋会社名は登録し直せる');
+
+  -- 030: キャリアは日本語でも登録でき、追加の枠だけを使うキャリアも作れる
+  insert into public.performance_carriers
+    (organization_id, code, name, uses_mnp, uses_new, uses_up, uses_extra1)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'ドコモ', '見本商事', false, false, false, true);
+  perform pg_temp.assert(true, '日本語のキャリアと、追加の枠だけを使うキャリアを登録できる');
+
+  blocked := false;
+  begin
+    insert into public.performance_carriers
+      (organization_id, code, name, uses_mnp, uses_new, uses_up)
+      values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'x', 'y', false, false, false);
+  exception when check_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '項目を 1 つも使わないキャリアは登録できない');
+
+  perform pg_temp.assert(
+    (select count(*) from information_schema.columns
+      where table_name = 'v_performance_monthly_breakdown' and column_name = 'extra4_total') = 1,
+    '集計のビューに追加の枠の合計がある');
 end;
 $$;
 

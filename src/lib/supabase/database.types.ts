@@ -1271,6 +1271,10 @@ export interface Database {
           uses_card: boolean
           uses_denki: boolean
           uses_hikari: boolean
+          uses_extra1: boolean
+          uses_extra2: boolean
+          uses_extra3: boolean
+          uses_extra4: boolean
           created_at: string
           updated_at: string
           created_by: string | null
@@ -1290,6 +1294,10 @@ export interface Database {
           uses_card?: boolean
           uses_denki?: boolean
           uses_hikari?: boolean
+          uses_extra1?: boolean
+          uses_extra2?: boolean
+          uses_extra3?: boolean
+          uses_extra4?: boolean
           created_at?: string
           updated_at?: string
           created_by?: string | null
@@ -1309,6 +1317,10 @@ export interface Database {
           uses_card?: boolean
           uses_denki?: boolean
           uses_hikari?: boolean
+          uses_extra1?: boolean
+          uses_extra2?: boolean
+          uses_extra3?: boolean
+          uses_extra4?: boolean
           created_at?: string
           updated_at?: string
           created_by?: string | null
@@ -1372,6 +1384,10 @@ export interface Database {
           card_count: number
           denki_count: number
           hikari_count: number
+          extra1_count: number
+          extra2_count: number
+          extra3_count: number
+          extra4_count: number
           created_at: string
           updated_at: string
           created_by: string | null
@@ -1390,6 +1406,10 @@ export interface Database {
           card_count?: number
           denki_count?: number
           hikari_count?: number
+          extra1_count?: number
+          extra2_count?: number
+          extra3_count?: number
+          extra4_count?: number
           created_at?: string
           updated_at?: string
           created_by?: string | null
@@ -1408,6 +1428,10 @@ export interface Database {
           card_count?: number
           denki_count?: number
           hikari_count?: number
+          extra1_count?: number
+          extra2_count?: number
+          extra3_count?: number
+          extra4_count?: number
           created_at?: string
           updated_at?: string
           created_by?: string | null
@@ -1920,6 +1944,10 @@ export interface Database {
           card_total: number | null
           denki_total: number | null
           hikari_total: number | null
+          extra1_total: number | null
+          extra2_total: number | null
+          extra3_total: number | null
+          extra4_total: number | null
           entry_count: number | null
           member_days: number | null
         }
@@ -1939,6 +1967,10 @@ export interface Database {
           card_total: number | null
           denki_total: number | null
           hikari_total: number | null
+          extra1_total: number | null
+          extra2_total: number | null
+          extra3_total: number | null
+          extra4_total: number | null
           entry_count: number | null
         }
         Relationships: []
@@ -2082,6 +2114,10 @@ export interface Database {
           card_total?: number | null
           denki_total?: number | null
           hikari_total?: number | null
+          extra1_total?: number | null
+          extra2_total?: number | null
+          extra3_total?: number | null
+          extra4_total?: number | null
           entry_count?: number | null
         }
         Returns: Json

@@ -13,7 +13,7 @@
  *   （移植元の数字と突き合わせて分母が確定したら、ここに足す）
  */
 
-import { PERFORMANCE_ITEMS, type PerformanceCounts } from './performance'
+import { PERFORMANCE_ITEMS, type PerformanceCounts, ZERO_COUNTS } from './performance'
 
 /** 集計の入力 1 行（repository の MonthlyBreakdown に対応）。 */
 export interface BreakdownRow {
@@ -26,14 +26,7 @@ export interface BreakdownRow {
   entryCount: number
 }
 
-export const ZERO: PerformanceCounts = {
-  mnp: 0,
-  new: 0,
-  up: 0,
-  card: 0,
-  denki: 0,
-  hikari: 0,
-}
+export const ZERO: PerformanceCounts = { ...ZERO_COUNTS }
 
 export function addCounts(a: PerformanceCounts, b: PerformanceCounts): PerformanceCounts {
   const result = { ...ZERO }

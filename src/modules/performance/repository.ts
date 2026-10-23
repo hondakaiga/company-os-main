@@ -25,7 +25,7 @@ import {
   type UnsetMember,
   type Weekday,
 } from './domain/submission'
-import type { CarrierItemUsage, PerformanceCounts } from './domain/performance'
+import { ZERO_COUNTS, type CarrierItemUsage, type PerformanceCounts } from './domain/performance'
 import type { MonthlyTotals } from './domain/productivity'
 
 // =============================================================================
@@ -44,6 +44,10 @@ const carrierRowSchema = z.object({
   uses_card: z.boolean(),
   uses_denki: z.boolean(),
   uses_hikari: z.boolean(),
+  uses_extra1: z.boolean(),
+  uses_extra2: z.boolean(),
+  uses_extra3: z.boolean(),
+  uses_extra4: z.boolean(),
 })
 
 export interface Carrier {
@@ -60,7 +64,7 @@ export interface Carrier {
 }
 
 const CARRIER_SELECT =
-  'id, code, name, sort_order, is_active, uses_mnp, uses_new, uses_up, uses_card, uses_denki, uses_hikari'
+  'id, code, name, sort_order, is_active, uses_mnp, uses_new, uses_up, uses_card, uses_denki, uses_hikari, uses_extra1, uses_extra2, uses_extra3, uses_extra4'
 
 function toCarrier(row: z.infer<typeof carrierRowSchema>): Carrier {
   return {
@@ -77,6 +81,10 @@ function toCarrier(row: z.infer<typeof carrierRowSchema>): Carrier {
       card: row.uses_card,
       denki: row.uses_denki,
       hikari: row.uses_hikari,
+      extra1: row.uses_extra1,
+      extra2: row.uses_extra2,
+      extra3: row.uses_extra3,
+      extra4: row.uses_extra4,
     },
   }
 }
@@ -212,6 +220,10 @@ const entryRowSchema = z.object({
   card_count: z.number(),
   denki_count: z.number(),
   hikari_count: z.number(),
+  extra1_count: z.number(),
+  extra2_count: z.number(),
+  extra3_count: z.number(),
+  extra4_count: z.number(),
 })
 
 const dayRowSchema = z.object({
@@ -252,7 +264,7 @@ const DAY_SELECT = `
   id, member_id, work_date, worked, note, created_by, created_at, updated_at,
   performance_entries (
     id, carrier_id, site_id, client_id,
-    mnp_count, new_count, up_count, card_count, denki_count, hikari_count
+    mnp_count, new_count, up_count, card_count, denki_count, hikari_count, extra1_count, extra2_count, extra3_count, extra4_count
   )
 `
 
@@ -279,6 +291,10 @@ function toDay(row: z.infer<typeof dayRowSchema>): PerformanceDay {
         card: entry.card_count,
         denki: entry.denki_count,
         hikari: entry.hikari_count,
+        extra1: entry.extra1_count,
+        extra2: entry.extra2_count,
+        extra3: entry.extra3_count,
+        extra4: entry.extra4_count,
       },
     })),
   }
@@ -432,6 +448,10 @@ const monthlyRowSchema = z.object({
   card_total: z.number().nullable(),
   denki_total: z.number().nullable(),
   hikari_total: z.number().nullable(),
+  extra1_total: z.number().nullable(),
+  extra2_total: z.number().nullable(),
+  extra3_total: z.number().nullable(),
+  extra4_total: z.number().nullable(),
   entry_count: z.number().nullable(),
 })
 
@@ -469,6 +489,10 @@ const breakdownRowSchema = z.object({
   card_total: z.number().nullable(),
   denki_total: z.number().nullable(),
   hikari_total: z.number().nullable(),
+  extra1_total: z.number().nullable(),
+  extra2_total: z.number().nullable(),
+  extra3_total: z.number().nullable(),
+  extra4_total: z.number().nullable(),
   entry_count: z.number().nullable(),
   member_days: z.number().nullable(),
 })
@@ -499,7 +523,7 @@ export async function listMonthlyBreakdown(
   const { data, error } = await supabase
     .from('v_performance_monthly_breakdown')
     .select(
-      'year, month, carrier_id, site_id, client_id, mnp_total, new_total, up_total, card_total, denki_total, hikari_total, entry_count, member_days',
+      'year, month, carrier_id, site_id, client_id, mnp_total, new_total, up_total, card_total, denki_total, hikari_total, extra1_total, extra2_total, extra3_total, extra4_total, entry_count, member_days',
     )
     .eq('organization_id', organizationId)
     .or(filter)
@@ -529,6 +553,10 @@ export async function listMonthlyBreakdown(
             card: row.card_total ?? 0,
             denki: row.denki_total ?? 0,
             hikari: row.hikari_total ?? 0,
+            extra1: row.extra1_total ?? 0,
+            extra2: row.extra2_total ?? 0,
+            extra3: row.extra3_total ?? 0,
+            extra4: row.extra4_total ?? 0,
           },
           entryCount: row.entry_count ?? 0,
           memberDays: row.member_days ?? 0,
@@ -538,7 +566,7 @@ export async function listMonthlyBreakdown(
 }
 
 const MONTHLY_SELECT =
-  'member_id, year, month, worked_days, submitted_days, mnp_total, new_total, up_total, card_total, denki_total, hikari_total, entry_count'
+  'member_id, year, month, worked_days, submitted_days, mnp_total, new_total, up_total, card_total, denki_total, hikari_total, extra1_total, extra2_total, extra3_total, extra4_total, entry_count'
 
 /**
  * 社員別の月次集計。
@@ -616,6 +644,10 @@ export async function listMonthlyByMonths(
               card: row.card_total ?? 0,
               denki: row.denki_total ?? 0,
               hikari: row.hikari_total ?? 0,
+              extra1: row.extra1_total ?? 0,
+              extra2: row.extra2_total ?? 0,
+              extra3: row.extra3_total ?? 0,
+              extra4: row.extra4_total ?? 0,
             },
           },
         },
@@ -638,6 +670,10 @@ const rangeTotalsRowSchema = z.object({
   card_total: z.number(),
   denki_total: z.number(),
   hikari_total: z.number(),
+  extra1_total: z.number(),
+  extra2_total: z.number(),
+  extra3_total: z.number(),
+  extra4_total: z.number(),
   entry_count: z.number(),
 })
 
@@ -676,7 +712,7 @@ export async function sumRange(
     return {
       workedDays: 0,
       submittedDays: 0,
-      counts: { mnp: 0, new: 0, up: 0, card: 0, denki: 0, hikari: 0 },
+      counts: { ...ZERO_COUNTS },
       entryCount: 0,
     }
   }
@@ -692,6 +728,10 @@ export async function sumRange(
       card: row.card_total,
       denki: row.denki_total,
       hikari: row.hikari_total,
+      extra1: row.extra1_total,
+      extra2: row.extra2_total,
+      extra3: row.extra3_total,
+      extra4: row.extra4_total,
     },
   }
 }
@@ -869,6 +909,10 @@ export async function listEntriesInRange(
       card_count: z.number(),
       denki_count: z.number(),
       hikari_count: z.number(),
+      extra1_count: z.number(),
+      extra2_count: z.number(),
+      extra3_count: z.number(),
+      extra4_count: z.number(),
       performance_days: z.object({ work_date: z.string() }),
     }),
   )
@@ -877,7 +921,7 @@ export async function listEntriesInRange(
     const { data, error } = await supabase
       .from('performance_entries')
       .select(
-        'site_id, carrier_id, mnp_count, new_count, up_count, card_count, denki_count, hikari_count, performance_days!inner(work_date, deleted_at)',
+        'site_id, carrier_id, mnp_count, new_count, up_count, card_count, denki_count, hikari_count, extra1_count, extra2_count, extra3_count, extra4_count, performance_days!inner(work_date, deleted_at)',
       )
       .eq('organization_id', organizationId)
       .gte('performance_days.work_date', range.from)
@@ -901,6 +945,10 @@ export async function listEntriesInRange(
           card: row.card_count,
           denki: row.denki_count,
           hikari: row.hikari_count,
+          extra1: row.extra1_count,
+          extra2: row.extra2_count,
+          extra3: row.extra3_count,
+          extra4: row.extra4_count,
         },
       })
     }
@@ -1043,6 +1091,10 @@ export async function insertCarrier(
       uses_card: values.usage.card,
       uses_denki: values.usage.denki,
       uses_hikari: values.usage.hikari,
+      uses_extra1: values.usage.extra1,
+      uses_extra2: values.usage.extra2,
+      uses_extra3: values.usage.extra3,
+      uses_extra4: values.usage.extra4,
       created_by: actorUserId,
       updated_by: actorUserId,
     })
@@ -1080,6 +1132,10 @@ export async function updateCarrier(
       uses_card: values.usage.card,
       uses_denki: values.usage.denki,
       uses_hikari: values.usage.hikari,
+      uses_extra1: values.usage.extra1,
+      uses_extra2: values.usage.extra2,
+      uses_extra3: values.usage.extra3,
+      uses_extra4: values.usage.extra4,
       updated_by: actorUserId,
     })
     .eq('id', carrierId)

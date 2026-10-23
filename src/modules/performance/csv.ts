@@ -17,8 +17,11 @@
 
 import { csvRow, toCsvFile } from '@/modules/shared/domain/csv'
 
-import { PERFORMANCE_ITEMS, PERFORMANCE_ITEM_LABELS } from './domain/performance'
-import type { PerformanceCounts } from './domain/performance'
+import { EXTRA_ITEMS, resolveItemSettings } from './domain/performance'
+import type { ItemSettings, PerformanceCounts } from './domain/performance'
+
+/** 会社設定が無いときの項目（MNP〜光の 6 つ） */
+const DEFAULT_ITEMS = resolveItemSettings({}, EXTRA_ITEMS)
 
 /** CSV に出す 1 明細。表示名はすべて呼び出し側で解決してから渡す。 */
 export interface CsvEntryRow {
@@ -40,16 +43,21 @@ export interface CsvDayOnlyRow {
   note: string | null
 }
 
-export const CSV_HEADER = [
-  '使用日',
-  '氏名',
-  '稼働',
-  'キャリア',
-  '現場',
-  'クライアント',
-  ...PERFORMANCE_ITEMS.map((item) => PERFORMANCE_ITEM_LABELS[item]),
-  '備考',
-]
+/** 見出し。項目の列は会社で使う項目だけ（名前は会社設定。030） */
+export function csvHeader(items: ItemSettings = DEFAULT_ITEMS): string[] {
+  return [
+    '使用日',
+    '氏名',
+    '稼働',
+    'キャリア',
+    '現場',
+    'クライアント',
+    ...items.visible.map((item) => items.labels[item]),
+    '備考',
+  ]
+}
+
+export const CSV_HEADER = csvHeader()
 
 function workedLabel(worked: boolean): string {
   return worked ? '稼働あり' : '稼働なし'
@@ -61,8 +69,11 @@ function workedLabel(worked: boolean): string {
  * 行は呼び出し側が日付の昇順に並べてから渡す
  * （表計算ソフトで並べ替えずに読めるようにするため）。
  */
-export function toPerformanceCsv(rows: ReadonlyArray<CsvEntryRow | CsvDayOnlyRow>): string {
-  const lines: string[] = [csvRow(CSV_HEADER)]
+export function toPerformanceCsv(
+  rows: ReadonlyArray<CsvEntryRow | CsvDayOnlyRow>,
+  items: ItemSettings = DEFAULT_ITEMS,
+): string {
+  const lines: string[] = [csvRow(csvHeader(items))]
 
   for (const row of rows) {
     if ('counts' in row) {
@@ -74,7 +85,7 @@ export function toPerformanceCsv(rows: ReadonlyArray<CsvEntryRow | CsvDayOnlyRow
           row.carrierName,
           row.siteName,
           row.clientName,
-          ...PERFORMANCE_ITEMS.map((item) => row.counts[item]),
+          ...items.visible.map((item) => row.counts[item]),
           row.note ?? '',
         ]),
       )
@@ -91,7 +102,7 @@ export function toPerformanceCsv(rows: ReadonlyArray<CsvEntryRow | CsvDayOnlyRow
         '',
         '',
         '',
-        ...PERFORMANCE_ITEMS.map(() => ''),
+        ...items.visible.map(() => ''),
         row.note ?? '',
       ]),
     )

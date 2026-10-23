@@ -1,10 +1,7 @@
 import Link from 'next/link'
 
 import { MonthSwitch } from '@/components/month-switch'
-import {
-  PERFORMANCE_ITEM_LABELS,
-  PERFORMANCE_ITEMS,
-} from '@/modules/performance/domain/performance'
+import type { ItemSettings } from '@/modules/performance/domain/performance'
 import {
   WEEKLY_GROUP_LABELS,
   type WeeklyGroupBy,
@@ -26,6 +23,7 @@ export function WeeklyView({
   selected,
   thisMonth,
   monthKey,
+  itemSet,
 }: {
   rows: readonly WeeklyRow[]
   skippedSites: readonly string[]
@@ -33,10 +31,11 @@ export function WeeklyView({
   selected: YearMonth
   thisMonth: YearMonth
   monthKey: string
+  itemSet: ItemSettings
 }) {
   const href = (target: string, groupBy: WeeklyGroupBy): string =>
     `/performance/weekly?month=${target}&by=${groupBy}`
-  const items = PERFORMANCE_ITEMS
+  const items = itemSet.visible
 
   return (
     <main>
@@ -83,7 +82,7 @@ export function WeeklyView({
                   <th>週</th>
                   {items.map((item) => (
                     <th key={item} className="amount">
-                      {PERFORMANCE_ITEM_LABELS[item]}
+                      {itemSet.labels[item]}
                     </th>
                   ))}
                   <th className="amount">合計</th>

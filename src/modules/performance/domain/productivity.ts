@@ -23,7 +23,7 @@ import {
   CASE_COUNT_ITEMS,
   MNP_PRODUCTIVITY_ITEMS,
   PRODUCTIVITY_ITEMS,
-  type PerformanceCounts,
+  type PerformanceCounts, ZERO_COUNTS, addCounts
 } from './performance'
 
 export type ProductivityMode = 'all' | 'mnp'
@@ -107,7 +107,7 @@ export interface MonthlyTotals {
 export const ZERO_TOTALS: MonthlyTotals = {
   workedDays: 0,
   submittedDays: 0,
-  counts: { mnp: 0, new: 0, up: 0, card: 0, denki: 0, hikari: 0 },
+  counts: { ...ZERO_COUNTS },
   entryCount: 0,
 }
 
@@ -126,14 +126,7 @@ export function sumTotals(rows: readonly MonthlyTotals[]): MonthlyTotals {
       workedDays: acc.workedDays + row.workedDays,
       submittedDays: acc.submittedDays + row.submittedDays,
       entryCount: acc.entryCount + row.entryCount,
-      counts: {
-        mnp: acc.counts.mnp + row.counts.mnp,
-        new: acc.counts.new + row.counts.new,
-        up: acc.counts.up + row.counts.up,
-        card: acc.counts.card + row.counts.card,
-        denki: acc.counts.denki + row.counts.denki,
-        hikari: acc.counts.hikari + row.counts.hikari,
-      },
+      counts: addCounts(acc.counts, row.counts),
     }),
     ZERO_TOTALS,
   )

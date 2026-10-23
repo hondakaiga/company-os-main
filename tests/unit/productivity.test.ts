@@ -32,6 +32,10 @@ const counts = (partial: Partial<PerformanceCounts>): PerformanceCounts => ({
   card: 0,
   denki: 0,
   hikari: 0,
+  extra1: 0,
+  extra2: 0,
+  extra3: 0,
+  extra4: 0,
   ...partial,
 })
 
@@ -180,6 +184,10 @@ describe('キャリアごとに使う項目', () => {
     card: false,
     denki: false,
     hikari: false,
+    extra1: false,
+    extra2: false,
+    extra3: false,
+    extra4: false,
     ...partial,
   })
 

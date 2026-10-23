@@ -33,3 +33,16 @@
 
 - 既存の環境では migration 029 の実行が要る（Supabase の SQL Editor）。実行してから新しいアプリを出す
 - 既存の現場は週のはじまりを入れ直すまで、週次の集計に出ない
+
+## 追記: 実績項目を会社ごとに変える（2026-10-23、migration 030）
+
+- 利用者の指示「実績のマスタで実績項目を編集可能に（項目そのものを変えたい）」
+- 項目ごとの列（`<key>_count`）の作りは変えず、追加用の枠 extra1〜4 を足した（最大 10 項目）。
+  明細・キャリアの「使う」・集計のビュー（v_performance_monthly_by_member / v_performance_monthly_breakdown）・
+  performance_range_totals・save_performance_day に枠を足した
+- 名前と使う／使わないは会社設定 `performance_item_labels` / `performance_items_hidden`（既定は追加の枠を隠す）。
+  会社設定なので変えられるのはオーナーだけ（RLS が organization_settings の書き込みをオーナーに限るため）
+- 生産性（1・2 番目）と案件数（1〜3 番目）の数え方は枠で決まり、名前を変えても変わらない
+- 029 でキャリアの入力を自由な名前にしたが、018 の `performance_carriers_code_format`（英小文字だけ）が残っていて
+  日本語のキャリアを登録できなかった。030 で長さだけの制約に置き換えた
+- 却下: 項目を行で持つ作り（項目マスタと件数の表）。集計・CSV・入力の検査をすべて作り直すことになり、影響が大きい

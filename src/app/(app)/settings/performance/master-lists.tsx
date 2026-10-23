@@ -19,8 +19,8 @@ import {
   editSiteAction,
 } from '@/modules/performance/actions'
 import {
-  PERFORMANCE_ITEM_LABELS,
   PERFORMANCE_ITEMS,
+  type ItemSettings,
 } from '@/modules/performance/domain/performance'
 import { WEEKDAY_LABELS, WEEKDAYS } from '@/modules/performance/domain/submission'
 import type { Carrier, Site } from '@/modules/performance/repository'
@@ -87,7 +87,13 @@ function Message({ state }: { state: ActionResult }) {
   )
 }
 
-export function CarrierRows({ carriers }: { carriers: readonly Carrier[] }) {
+export function CarrierRows({
+  carriers,
+  itemSet,
+}: {
+  carriers: readonly Carrier[]
+  itemSet: ItemSettings
+}) {
   const [state, formAction] = useActionState(editCarrierAction, IDLE)
   const [deleteState, deleteAction] = useActionState(deleteCarrierAction, IDLE)
 
@@ -126,8 +132,8 @@ export function CarrierRows({ carriers }: { carriers: readonly Carrier[] }) {
                 </td>
                 <td>{carrier.name}</td>
                 <td>
-                  {PERFORMANCE_ITEMS.filter((item) => carrier.usage[item])
-                    .map((item) => PERFORMANCE_ITEM_LABELS[item])
+                  {itemSet.visible.filter((item) => carrier.usage[item])
+                    .map((item) => itemSet.labels[item])
                     .join('・')}
                 </td>
                 <td>
@@ -151,17 +157,24 @@ export function CarrierRows({ carriers }: { carriers: readonly Carrier[] }) {
                       style={{ width: 72 }}
                     />
 
-                    {PERFORMANCE_ITEMS.map((item) => (
-                      <label key={item} className="choice">
-                        <input
-                          type="checkbox"
-                          name={`uses_${item}`}
-                          value="on"
-                          defaultChecked={carrier.usage[item]}
-                        />
-                        <span>{PERFORMANCE_ITEM_LABELS[item]}</span>
-                      </label>
-                    ))}
+                    {PERFORMANCE_ITEMS.map((item) =>
+                      itemSet.visible.includes(item) ? (
+                        <label key={item} className="choice">
+                          <input
+                            type="checkbox"
+                            name={`uses_${item}`}
+                            value="on"
+                            defaultChecked={carrier.usage[item]}
+                          />
+                          <span>{itemSet.labels[item]}</span>
+                        </label>
+                      ) : (
+                        // 使わない項目は画面に出さないが、チェックの状態は保ったまま送る
+                        carrier.usage[item] && (
+                          <input key={item} type="hidden" name={`uses_${item}`} value="on" />
+                        )
+                      ),
+                    )}
 
                     <label className="choice">
                       <input

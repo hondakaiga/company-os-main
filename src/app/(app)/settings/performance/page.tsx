@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
+import { resolveItemSettings } from '@/modules/performance/domain/performance'
 import { listCarriers, listSites } from '@/modules/performance/repository'
 
 import { PerformanceMasterView } from './master-view'
@@ -32,5 +33,15 @@ export default async function PerformanceMasterPage() {
     listSites(context.organizationId),
   ])
 
-  return <PerformanceMasterView carriers={carriers} sites={sites} />
+  return (
+    <PerformanceMasterView
+      carriers={carriers}
+      sites={sites}
+      itemSet={resolveItemSettings(
+        context.settings.performance_item_labels,
+        context.settings.performance_items_hidden,
+      )}
+      canEditItems={can(context.role, 'organization.manage')}
+    />
+  )
 }

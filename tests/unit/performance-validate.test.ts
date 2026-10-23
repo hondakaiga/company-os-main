@@ -33,6 +33,10 @@ const docomoUsage: CarrierItemUsage = {
   card: false,
   denki: false,
   hikari: false,
+  extra1: false,
+  extra2: false,
+  extra3: false,
+  extra4: false,
 }
 
 const kddiUsage: CarrierItemUsage = {
@@ -42,6 +46,10 @@ const kddiUsage: CarrierItemUsage = {
   card: true,
   denki: true,
   hikari: true,
+  extra1: false,
+  extra2: false,
+  extra3: false,
+  extra4: false,
 }
 
 const context = (overrides: Partial<ValidationContext> = {}): ValidationContext => ({
@@ -68,6 +76,10 @@ const counts = (partial: Partial<PerformanceCounts>): PerformanceCounts => ({
   card: 0,
   denki: 0,
   hikari: 0,
+  extra1: 0,
+  extra2: 0,
+  extra3: 0,
+  extra4: 0,
   ...partial,
 })
 
@@ -337,7 +349,7 @@ describe('エラーの変換', () => {
 })
 
 describe('DB へ渡す形', () => {
-  it('明細を jsonb の配列にする（6 項目すべてを明示的に入れる）', () => {
+  it('明細を jsonb の配列にする（追加の枠を含む全項目を明示的に入れる）', () => {
     const json = toEntriesJson([entry({ counts: counts({ mnp: 2, hikari: 1 }) })])
     expect(json).toEqual([
       {
@@ -350,6 +362,10 @@ describe('DB へ渡す形', () => {
         card: 0,
         denki: 0,
         hikari: 1,
+        extra1: 0,
+        extra2: 0,
+        extra3: 0,
+        extra4: 0,
       },
     ])
   })

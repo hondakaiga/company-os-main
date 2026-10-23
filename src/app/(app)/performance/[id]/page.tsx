@@ -7,7 +7,7 @@ import { formatDate, formatJstDateTime } from '@/modules/invoices/domain/invoice
 import { listMembers } from '@/modules/members/repository'
 import {
   PERFORMANCE_ITEMS,
-  PERFORMANCE_ITEM_LABELS,
+  resolveItemSettings, ZERO_COUNTS
 } from '@/modules/performance/domain/performance'
 import { caseCount } from '@/modules/performance/domain/productivity'
 import { getDay, listCarriers, listClients, listSites } from '@/modules/performance/repository'
@@ -29,6 +29,10 @@ export default async function PerformanceDayPage({
   searchParams: Promise<{ reason?: string }>
 }) {
   const context = await requireMember()
+  const itemSet = resolveItemSettings(
+    context.settings.performance_item_labels,
+    context.settings.performance_items_hidden,
+  )
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
 
   const { id } = await params
@@ -95,7 +99,7 @@ export default async function PerformanceDayPage({
       for (const item of PERFORMANCE_ITEMS) acc[item] += entry.counts[item]
       return acc
     },
-    { mnp: 0, new: 0, up: 0, card: 0, denki: 0, hikari: 0 },
+    { ...ZERO_COUNTS },
   )
 
   return (
@@ -167,9 +171,9 @@ export default async function PerformanceDayPage({
                   <th>キャリア</th>
                   <th>現場</th>
                   {useClients && <th>クライアント</th>}
-                  {PERFORMANCE_ITEMS.map((item) => (
+                  {itemSet.visible.map((item) => (
                     <th key={item} className="amount">
-                      {PERFORMANCE_ITEM_LABELS[item]}
+                      {itemSet.labels[item]}
                     </th>
                   ))}
                 </tr>
@@ -180,7 +184,7 @@ export default async function PerformanceDayPage({
                     <td>{carrierName(entry.carrierId)}</td>
                     <td>{siteName(entry.siteId)}</td>
                     {useClients && <td>{clientName(entry.clientId)}</td>}
-                    {PERFORMANCE_ITEMS.map((item) => (
+                    {itemSet.visible.map((item) => (
                       <td key={item} className="amount">
                         {entry.counts[item]}
                       </td>
@@ -191,7 +195,7 @@ export default async function PerformanceDayPage({
               <tfoot>
                 <tr>
                   <td colSpan={useClients ? 3 : 2}>合計</td>
-                  {PERFORMANCE_ITEMS.map((item) => (
+                  {itemSet.visible.map((item) => (
                     <td key={item} className="amount">
                       {totalCounts[item]}
                     </td>
@@ -212,6 +216,7 @@ export default async function PerformanceDayPage({
         <section className="stack">
           <h2>修正する</h2>
           <PerformanceForm
+          itemSet={itemSet}
             carriers={carriers.map((carrier) => ({
               id: carrier.id,
               name: carrier.label,

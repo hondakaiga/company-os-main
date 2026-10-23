@@ -13,6 +13,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { requireMember } from '@/modules/auth/context'
+import { resolveItemSettings } from '@/modules/performance/domain/performance'
 import { canViewAll } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import { toPerformanceCsv, type CsvDayOnlyRow, type CsvEntryRow } from '@/modules/performance/csv'
@@ -101,7 +102,13 @@ export async function GET(request: NextRequest): Promise<Response> {
   const yearMonth = formatYearMonth(selected)
   const suffix = scope === 'all' ? 'all' : 'mine'
 
-  return new NextResponse(toPerformanceCsv(rows), {
+  return new NextResponse(toPerformanceCsv(
+      rows,
+      resolveItemSettings(
+        context.settings.performance_item_labels,
+        context.settings.performance_items_hidden,
+      ),
+    ), {
     headers: {
       'content-type': 'text/csv; charset=utf-8',
       'content-disposition': `attachment; filename="performance-${yearMonth}-${suffix}.csv"`,

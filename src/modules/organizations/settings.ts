@@ -232,6 +232,16 @@ export const organizationSettingsSchema = z.object({
    * クライアントは取引先（partners）から選ぶ。
    */
   performance_client_enabled: z.boolean().default(false),
+  /**
+   * 実績項目の名前（030）。項目のキー（mnp・new・up・card・denki・hikari・extra1〜4）→ 名前。
+   * 書いていない項目は既定の名前（MNP・新規…・追加項目1…）。
+   */
+  performance_item_labels: z.record(z.string(), z.string()).default({}),
+  /**
+   * 使わない実績項目（030）。入力画面・集計・CSV に出なくなる（過去の件数は残る）。
+   * 追加用の枠（extra1〜4）は、会社が名前を付けて使うまで隠しておく。
+   */
+  performance_items_hidden: z.array(z.string()).default(['extra1', 'extra2', 'extra3', 'extra4']),
 
   // ── 認証 ──────────────────────────────────────────────────
   /** 許可するメールドメイン。空配列なら制限しない（メンバー登録は別途必要）。 */

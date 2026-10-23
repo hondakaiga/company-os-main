@@ -28,8 +28,8 @@ import { ChoiceGroup } from '@/components/choice-group'
 import { ConfirmSubmit } from '@/components/confirm-submit'
 import { deletePerformanceDayAction, savePerformanceDayAction } from '@/modules/performance/actions'
 import {
+  type ItemSettings,
   PERFORMANCE_ITEMS,
-  PERFORMANCE_ITEM_LABELS,
   type CarrierItemUsage,
   type PerformanceCounts,
   type PerformanceItem,
@@ -75,14 +75,7 @@ interface EntryRow {
   counts: CountInputs
 }
 
-const EMPTY_COUNTS: CountInputs = {
-  mnp: '',
-  new: '',
-  up: '',
-  card: '',
-  denki: '',
-  hikari: '',
-}
+const EMPTY_COUNTS: CountInputs = Object.fromEntries(PERFORMANCE_ITEMS.map((item) => [item, ''])) as CountInputs
 
 /**
  * 保存済みの件数を画面の表示に直す。
@@ -114,6 +107,8 @@ function newRow(key: number, recent: RecentCombination | null): EntryRow {
 }
 
 export interface PerformanceFormProps {
+  /** 会社で使う実績項目と名前（030） */
+  itemSet: ItemSettings
   carriers: readonly CarrierChoice[]
   sites: readonly SiteChoice[]
   clients: readonly ClientChoice[]
@@ -261,6 +256,7 @@ function PerformanceFormBody({
   memberName,
   onBehalf,
   transport,
+  itemSet,
   onStartAnother,
 }: PerformanceFormProps & {
   /** 登録後に「別の日を登録する」を押したとき。 */
@@ -452,7 +448,8 @@ function PerformanceFormBody({
                 {rows.map((row, index) => {
                   const carrier = carriers.find((item) => item.id === row.carrierId)
                   const availableSites = sites.filter((site) => site.carrierId === row.carrierId)
-                  const items = PERFORMANCE_ITEMS.filter(
+                  // 会社で使う項目のうち、選んだキャリアで扱う項目だけ（030）
+                  const items = itemSet.visible.filter(
                     (item) => carrier === undefined || carrier.usage[item],
                   )
 
@@ -552,7 +549,7 @@ function PerformanceFormBody({
                                   fontSize: '0.82rem',
                                 }}
                               >
-                                {PERFORMANCE_ITEM_LABELS[item]}
+                                {itemSet.labels[item]}
                               </label>
                               <input
                                 id={`entries.${index}.${item}`}
@@ -569,7 +566,7 @@ function PerformanceFormBody({
                           ))}
                         </div>
                         <p className="hint">空欄の項目は 0 件として登録します。</p>
-                        {carrier !== undefined && items.length < PERFORMANCE_ITEMS.length && (
+                        {carrier !== undefined && items.length < itemSet.visible.length && (
                           <p className="hint">{carrier.name} で扱わない項目は表示していません。</p>
                         )}
                       </div>

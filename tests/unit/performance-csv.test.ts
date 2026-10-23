@@ -25,6 +25,10 @@ const counts = (partial: Partial<PerformanceCounts>): PerformanceCounts => ({
   card: 0,
   denki: 0,
   hikari: 0,
+  extra1: 0,
+  extra2: 0,
+  extra3: 0,
+  extra4: 0,
   ...partial,
 })
 

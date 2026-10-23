@@ -9,6 +9,7 @@ import { redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
 import { canViewAll } from '@/modules/auth/domain/roles'
+import { resolveItemSettings } from '@/modules/performance/domain/performance'
 import {
   aggregateWeekly,
   weeklyFetchRange,
@@ -73,6 +74,10 @@ export default async function WeeklyPage({
       selected={selected}
       thisMonth={thisMonth}
       monthKey={monthKey}
+      itemSet={resolveItemSettings(
+        context.settings.performance_item_labels,
+        context.settings.performance_items_hidden,
+      )}
     />
   )
 }
