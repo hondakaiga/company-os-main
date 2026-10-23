@@ -1,0 +1,369 @@
+/**
+ * 給与計算に使う法定の料率・税額表（純粋なデータ）。ADR 0018。
+ *
+ * 【会社固有の値ではない】
+ *   ここにあるのは法令・告示・協会けんぽの公表値で、どの会社でも同じ。
+ *   会社ごとに違うのは「どの都道府県か」「健康保険組合の料率」「事業の種類」で、
+ *   それは organization_settings（payroll_*）で選ぶ。
+ *
+ * 【料率は期間つきで持つ。期間外は計算しない】
+ *   料率は毎年 3 月（健康保険・介護）・4 月（雇用保険・子ども・子育て支援金）・
+ *   1 月（所得税）に変わる。登録していない期間の明細を、古い料率で黙って
+ *   計算すると誤った控除になる。期間外は「料率が未登録」として止め、手入力に戻す。
+ *   新しい年度の公表値が出たら、ここに 1 行足す（docs/operations.md 3-10）。
+ *
+ * 【率の単位】
+ *   すべて「10 万分率」（1 = 0.001%）の整数で持つ。9.85% は 9850、5/1,000 は 500。
+ *   浮動小数点を使わずに計算するため（CLAUDE.md 2-4）。
+ *
+ * 出典（2026-10-23 に確認）
+ *   - 協会けんぽ「令和8年度 都道府県単位保険料率」
+ *     https://www.kyoukaikenpo.or.jp/about/business/insurance_rate/rate_prefectures/r08
+ *   - 協会けんぽ「令和8年3月分（4月納付分）からの保険料額表（東京都）」
+ *     https://www.kyoukaikenpo.or.jp/assets/R8_13tokyo.pdf
+ *   - 厚生労働省 労働局「令和8年度の雇用保険料率について」
+ *   - 国税庁「令和8年分 / 令和9年分 源泉徴収税額表」電子計算機等を使用して
+ *     源泉徴収税額を計算する方法を定める財務省告示（data/18.pdf）
+ */
+
+/** 'YYYY-MM' を比べやすい整数（年 × 12 + 月 − 1）にする。 */
+export function monthIndex(year: number, month: number): number {
+  return year * 12 + (month - 1)
+}
+
+// ---------------------------------------------------------------------------
+// 都道府県（協会けんぽの支部）
+// ---------------------------------------------------------------------------
+
+export const PREFECTURES = [
+  ['hokkaido', '北海道'],
+  ['aomori', '青森県'],
+  ['iwate', '岩手県'],
+  ['miyagi', '宮城県'],
+  ['akita', '秋田県'],
+  ['yamagata', '山形県'],
+  ['fukushima', '福島県'],
+  ['ibaraki', '茨城県'],
+  ['tochigi', '栃木県'],
+  ['gunma', '群馬県'],
+  ['saitama', '埼玉県'],
+  ['chiba', '千葉県'],
+  ['tokyo', '東京都'],
+  ['kanagawa', '神奈川県'],
+  ['niigata', '新潟県'],
+  ['toyama', '富山県'],
+  ['ishikawa', '石川県'],
+  ['fukui', '福井県'],
+  ['yamanashi', '山梨県'],
+  ['nagano', '長野県'],
+  ['gifu', '岐阜県'],
+  ['shizuoka', '静岡県'],
+  ['aichi', '愛知県'],
+  ['mie', '三重県'],
+  ['shiga', '滋賀県'],
+  ['kyoto', '京都府'],
+  ['osaka', '大阪府'],
+  ['hyogo', '兵庫県'],
+  ['nara', '奈良県'],
+  ['wakayama', '和歌山県'],
+  ['tottori', '鳥取県'],
+  ['shimane', '島根県'],
+  ['okayama', '岡山県'],
+  ['hiroshima', '広島県'],
+  ['yamaguchi', '山口県'],
+  ['tokushima', '徳島県'],
+  ['kagawa', '香川県'],
+  ['ehime', '愛媛県'],
+  ['kochi', '高知県'],
+  ['fukuoka', '福岡県'],
+  ['saga', '佐賀県'],
+  ['nagasaki', '長崎県'],
+  ['kumamoto', '熊本県'],
+  ['oita', '大分県'],
+  ['miyazaki', '宮崎県'],
+  ['kagoshima', '鹿児島県'],
+  ['okinawa', '沖縄県'],
+] as const
+
+export type Prefecture = (typeof PREFECTURES)[number][0]
+
+export const PREFECTURE_CODES = PREFECTURES.map(([code]) => code) as unknown as readonly [
+  Prefecture,
+  ...Prefecture[],
+]
+
+export function isPrefecture(value: unknown): value is Prefecture {
+  return typeof value === 'string' && PREFECTURES.some(([code]) => code === value)
+}
+
+export const PREFECTURE_LABELS: Record<Prefecture, string> = Object.fromEntries(
+  PREFECTURES.map(([code, label]) => [code, label]),
+) as Record<Prefecture, string>
+
+// ---------------------------------------------------------------------------
+// 健康保険・介護保険・子ども・子育て支援金（保険料の対象月で選ぶ）
+// ---------------------------------------------------------------------------
+
+interface Period {
+  /** 適用する最初の保険料の対象月 */
+  from: { year: number; month: number }
+  /** 適用する最後の保険料の対象月 */
+  to: { year: number; month: number }
+}
+
+/** 協会けんぽの健康保険料率（全額。10 万分率）。令和8年3月分〜令和9年2月分。 */
+export const KYOKAI_HEALTH_RATES: ReadonlyArray<Period & { rates: Record<Prefecture, number> }> = [
+  {
+    from: { year: 2026, month: 3 },
+    to: { year: 2027, month: 2 },
+    rates: {
+      hokkaido: 10280,
+      aomori: 9850,
+      iwate: 9510,
+      miyagi: 10100,
+      akita: 10010,
+      yamagata: 9750,
+      fukushima: 9500,
+      ibaraki: 9520,
+      tochigi: 9820,
+      gunma: 9680,
+      saitama: 9670,
+      chiba: 9730,
+      tokyo: 9850,
+      kanagawa: 9920,
+      niigata: 9210,
+      toyama: 9590,
+      ishikawa: 9700,
+      fukui: 9710,
+      yamanashi: 9550,
+      nagano: 9630,
+      gifu: 9800,
+      shizuoka: 9610,
+      aichi: 9930,
+      mie: 9770,
+      shiga: 9880,
+      kyoto: 9890,
+      osaka: 10130,
+      hyogo: 10120,
+      nara: 9910,
+      wakayama: 10060,
+      tottori: 9860,
+      shimane: 9940,
+      okayama: 10050,
+      hiroshima: 9780,
+      yamaguchi: 10150,
+      tokushima: 10240,
+      kagawa: 10020,
+      ehime: 9980,
+      kochi: 10050,
+      fukuoka: 10110,
+      saga: 10550,
+      nagasaki: 10060,
+      kumamoto: 10080,
+      oita: 10080,
+      miyazaki: 9770,
+      kagoshima: 10130,
+      okinawa: 9440,
+    },
+  },
+]
+
+/** 協会けんぽの介護保険料率（全額。全国一律）。40〜64 歳が対象。 */
+export const KYOKAI_CARE_RATES: ReadonlyArray<Period & { rate: number }> = [
+  { from: { year: 2026, month: 3 }, to: { year: 2027, month: 2 }, rate: 1620 },
+]
+
+/**
+ * 子ども・子育て支援金率（全額。全国一律）。令和8年4月分（5月納付分）から。
+ * 健康保険組合も同じ率（国が一律に定める）。
+ */
+export const CHILD_SUPPORT_RATES: ReadonlyArray<Period & { rate: number }> = [
+  { from: { year: 2026, month: 4 }, to: { year: 2027, month: 3 }, rate: 230 },
+]
+
+/** 子ども・子育て支援金が始まる前の月（この月より前は 0 として扱い、未登録扱いにしない）。 */
+export const CHILD_SUPPORT_START = { year: 2026, month: 4 } as const
+
+/** 厚生年金保険料率（全額）。平成29年9月分から 18.3% で固定。 */
+export const PENSION_RATE = 18300
+
+// ---------------------------------------------------------------------------
+// 標準報酬月額（健康保険 50 等級。厚生年金は 88,000〜650,000 に収める）
+// ---------------------------------------------------------------------------
+
+/**
+ * [標準報酬月額, 報酬月額の下限（以上）]。1 等級は下限なし。
+ * 協会けんぽの保険料額表（令和8年3月分〜）のとおり。
+ */
+export const HEALTH_GRADES: ReadonlyArray<readonly [number, number]> = [
+  [58000, 0],
+  [68000, 63000],
+  [78000, 73000],
+  [88000, 83000],
+  [98000, 93000],
+  [104000, 101000],
+  [110000, 107000],
+  [118000, 114000],
+  [126000, 122000],
+  [134000, 130000],
+  [142000, 138000],
+  [150000, 146000],
+  [160000, 155000],
+  [170000, 165000],
+  [180000, 175000],
+  [190000, 185000],
+  [200000, 195000],
+  [220000, 210000],
+  [240000, 230000],
+  [260000, 250000],
+  [280000, 270000],
+  [300000, 290000],
+  [320000, 310000],
+  [340000, 330000],
+  [360000, 350000],
+  [380000, 370000],
+  [410000, 395000],
+  [440000, 425000],
+  [470000, 455000],
+  [500000, 485000],
+  [530000, 515000],
+  [560000, 545000],
+  [590000, 575000],
+  [620000, 605000],
+  [650000, 635000],
+  [680000, 665000],
+  [710000, 695000],
+  [750000, 730000],
+  [790000, 770000],
+  [830000, 810000],
+  [880000, 855000],
+  [930000, 905000],
+  [980000, 955000],
+  [1030000, 1005000],
+  [1090000, 1055000],
+  [1150000, 1115000],
+  [1210000, 1175000],
+  [1270000, 1235000],
+  [1330000, 1295000],
+  [1390000, 1355000],
+]
+
+export const STANDARD_MONTHLY_VALUES: readonly number[] = HEALTH_GRADES.map(([value]) => value)
+
+export const PENSION_STANDARD_MIN = 88000
+export const PENSION_STANDARD_MAX = 650000
+
+// ---------------------------------------------------------------------------
+// 雇用保険（労働者負担。賃金の締めの月が属する年度で選ぶ）
+// ---------------------------------------------------------------------------
+
+export const EMPLOYMENT_BUSINESSES = ['general', 'agriculture', 'construction'] as const
+export type EmploymentBusiness = (typeof EMPLOYMENT_BUSINESSES)[number]
+
+export const EMPLOYMENT_BUSINESS_LABELS: Record<EmploymentBusiness, string> = {
+  general: '一般の事業',
+  agriculture: '農林水産・清酒製造の事業',
+  construction: '建設の事業',
+}
+
+/** 年度（4 月〜翌 3 月）ごとの労働者負担率（10 万分率）。令和8年度。 */
+export const EMPLOYMENT_RATES: ReadonlyArray<{
+  fiscalYear: number
+  rates: Record<EmploymentBusiness, number>
+}> = [{ fiscalYear: 2026, rates: { general: 500, agriculture: 600, construction: 600 } }]
+
+// ---------------------------------------------------------------------------
+// 所得税（月額表の甲欄。電子計算機等を使用して計算する方法 = 財務省告示）
+// 支払日の年で選ぶ。
+// ---------------------------------------------------------------------------
+
+export interface WithholdingTable {
+  year: number
+  /** 給与所得控除: [A の上限（以下）, 式]。最後の行は上限なし（Infinity）。 */
+  employmentDeduction: ReadonlyArray<
+    readonly [number, { fixed: number } | { percent: number; plus: number }]
+  >
+  /** 基礎控除: [A の上限（以下）, 額] */
+  basicDeduction: ReadonlyArray<readonly [number, number]>
+  /** 配偶者（特別）控除・扶養控除等の 1 人あたりの月額 */
+  perDependent: number
+  /** 税額: [B の上限（以下）, 率（10 万分率）, 差し引く額] */
+  brackets: ReadonlyArray<readonly [number, number, number]>
+}
+
+const BRACKETS_SINCE_2026: WithholdingTable['brackets'] = [
+  [162500, 5105, 0],
+  [275000, 10210, 8296],
+  [579166, 20420, 36374],
+  [750000, 23483, 54113],
+  [1500000, 33693, 130688],
+  [3333333, 40840, 237893],
+  [Infinity, 45945, 408061],
+]
+
+export const WITHHOLDING_TABLES: readonly WithholdingTable[] = [
+  {
+    year: 2026,
+    employmentDeduction: [
+      [158333, { fixed: 54167 }],
+      [299999, { percent: 30, plus: 6667 }],
+      [549999, { percent: 20, plus: 36667 }],
+      [708330, { percent: 10, plus: 91667 }],
+      [Infinity, { fixed: 162500 }],
+    ],
+    basicDeduction: [
+      [2120833, 48334],
+      [2162499, 40000],
+      [2204166, 26667],
+      [2245833, 13334],
+      [Infinity, 0],
+    ],
+    perDependent: 31667,
+    brackets: BRACKETS_SINCE_2026,
+  },
+  {
+    // 令和9年分。令和8年度税制改正（基礎控除の引上げ等）を反映。
+    // 防衛特別所得税 1% ＋ 復興特別所得税 1.1% で合計 2.1% は変わらないため、算式は同じ。
+    year: 2027,
+    employmentDeduction: [
+      [169444, { fixed: 57500 }],
+      [299999, { percent: 30, plus: 6667 }],
+      [549999, { percent: 20, plus: 36667 }],
+      [708330, { percent: 10, plus: 91667 }],
+      [Infinity, { fixed: 162500 }],
+    ],
+    basicDeduction: [
+      [2120833, 51667],
+      [2162499, 40000],
+      [2204166, 26667],
+      [2245833, 13334],
+      [Infinity, 0],
+    ],
+    perDependent: 31667,
+    brackets: BRACKETS_SINCE_2026,
+  },
+]
+
+/** 月額表の乙欄のうち、自動で出せる範囲（社会保険料等控除後の金額がこれ未満なら 3.063%）。 */
+export const OTSU_SIMPLE_LIMIT = 105000
+export const OTSU_SIMPLE_RATE = 3063
+
+// ---------------------------------------------------------------------------
+// 業務委託（報酬・料金等の源泉徴収）
+// ---------------------------------------------------------------------------
+
+export const CONTRACT_WITHHOLDINGS = ['none', 'fee', 'salesperson'] as const
+export type ContractWithholding = (typeof CONTRACT_WITHHOLDINGS)[number]
+
+export const CONTRACT_WITHHOLDING_LABELS: Record<ContractWithholding, string> = {
+  none: '源泉徴収しない',
+  fee: '報酬・料金（10.21%、100万円を超える部分は 20.42%）',
+  salesperson: '外交員報酬（12万円を引いた残りの 10.21%）',
+}
+
+/** 報酬・料金: 100 万円までの率と、超える部分の率（10 万分率） */
+export const FEE_RATE = 10210
+export const FEE_HIGH_RATE = 20420
+export const FEE_THRESHOLD = 1000000
+/** 外交員報酬: 1 か月あたり差し引く額 */
+export const SALESPERSON_DEDUCTION = 120000

@@ -887,6 +887,63 @@ export interface Database {
         }
         Relationships: []
       }
+      member_payroll_profiles: {
+        Row: {
+          organization_id: string
+          id: string
+          member_id: string
+          birth_date: string | null
+          social_insurance: boolean
+          employment_insurance: boolean
+          standard_monthly: number | null
+          withholding_column: string
+          dependents: number
+          resident_tax_june: number
+          resident_tax_monthly: number
+          contract_withholding: string
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          member_id: string
+          birth_date?: string | null
+          social_insurance?: boolean
+          employment_insurance?: boolean
+          standard_monthly?: number | null
+          withholding_column?: string
+          dependents?: number
+          resident_tax_june?: number
+          resident_tax_monthly?: number
+          contract_withholding?: string
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          member_id?: string
+          birth_date?: string | null
+          social_insurance?: boolean
+          employment_insurance?: boolean
+          standard_monthly?: number | null
+          withholding_column?: string
+          dependents?: number
+          resident_tax_june?: number
+          resident_tax_monthly?: number
+          contract_withholding?: string
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       organization_members: {
         Row: {
           organization_id: string
@@ -1264,21 +1321,21 @@ export interface Database {
           name: string
           sort_order: number
           is_active: boolean
-          deleted_at: string | null
           uses_mnp: boolean
           uses_new: boolean
           uses_up: boolean
           uses_card: boolean
           uses_denki: boolean
           uses_hikari: boolean
-          uses_extra1: boolean
-          uses_extra2: boolean
-          uses_extra3: boolean
-          uses_extra4: boolean
           created_at: string
           updated_at: string
           created_by: string | null
           updated_by: string | null
+          deleted_at: string | null
+          uses_extra1: boolean
+          uses_extra2: boolean
+          uses_extra3: boolean
+          uses_extra4: boolean
         }
         Insert: {
           organization_id: string
@@ -1287,21 +1344,21 @@ export interface Database {
           name: string
           sort_order?: number
           is_active?: boolean
-          deleted_at?: string | null
           uses_mnp?: boolean
           uses_new?: boolean
           uses_up?: boolean
           uses_card?: boolean
           uses_denki?: boolean
           uses_hikari?: boolean
-          uses_extra1?: boolean
-          uses_extra2?: boolean
-          uses_extra3?: boolean
-          uses_extra4?: boolean
           created_at?: string
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          deleted_at?: string | null
+          uses_extra1?: boolean
+          uses_extra2?: boolean
+          uses_extra3?: boolean
+          uses_extra4?: boolean
         }
         Update: {
           organization_id?: string
@@ -1310,21 +1367,21 @@ export interface Database {
           name?: string
           sort_order?: number
           is_active?: boolean
-          deleted_at?: string | null
           uses_mnp?: boolean
           uses_new?: boolean
           uses_up?: boolean
           uses_card?: boolean
           uses_denki?: boolean
           uses_hikari?: boolean
-          uses_extra1?: boolean
-          uses_extra2?: boolean
-          uses_extra3?: boolean
-          uses_extra4?: boolean
           created_at?: string
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          deleted_at?: string | null
+          uses_extra1?: boolean
+          uses_extra2?: boolean
+          uses_extra3?: boolean
+          uses_extra4?: boolean
         }
         Relationships: []
       }
@@ -1384,14 +1441,14 @@ export interface Database {
           card_count: number
           denki_count: number
           hikari_count: number
-          extra1_count: number
-          extra2_count: number
-          extra3_count: number
-          extra4_count: number
           created_at: string
           updated_at: string
           created_by: string | null
           updated_by: string | null
+          extra1_count: number
+          extra2_count: number
+          extra3_count: number
+          extra4_count: number
         }
         Insert: {
           organization_id: string
@@ -1406,14 +1463,14 @@ export interface Database {
           card_count?: number
           denki_count?: number
           hikari_count?: number
-          extra1_count?: number
-          extra2_count?: number
-          extra3_count?: number
-          extra4_count?: number
           created_at?: string
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          extra1_count?: number
+          extra2_count?: number
+          extra3_count?: number
+          extra4_count?: number
         }
         Update: {
           organization_id?: string
@@ -1428,14 +1485,14 @@ export interface Database {
           card_count?: number
           denki_count?: number
           hikari_count?: number
-          extra1_count?: number
-          extra2_count?: number
-          extra3_count?: number
-          extra4_count?: number
           created_at?: string
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          extra1_count?: number
+          extra2_count?: number
+          extra3_count?: number
+          extra4_count?: number
         }
         Relationships: []
       }
@@ -1446,12 +1503,12 @@ export interface Database {
           carrier_id: string
           name: string
           is_active: boolean
-          week_start: string | null
           deleted_at: string | null
           created_at: string
           updated_at: string
           created_by: string | null
           updated_by: string | null
+          week_start: string | null
         }
         Insert: {
           organization_id: string
@@ -1459,12 +1516,12 @@ export interface Database {
           carrier_id: string
           name: string
           is_active?: boolean
-          week_start?: string | null
           deleted_at?: string | null
           created_at?: string
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          week_start?: string | null
         }
         Update: {
           organization_id?: string
@@ -1472,12 +1529,12 @@ export interface Database {
           carrier_id?: string
           name?: string
           is_active?: boolean
-          week_start?: string | null
           deleted_at?: string | null
           created_at?: string
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          week_start?: string | null
         }
         Relationships: []
       }

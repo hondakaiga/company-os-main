@@ -43,6 +43,8 @@ import {
   PERFORMANCE_ITEMS,
 } from '@/modules/performance/domain/performance'
 
+import { isPrefecture } from '@/modules/payroll/domain/rates'
+
 import { getSettings, updateOrganization, upsertSettings } from './repository'
 import { organizationSettingsSchema, pickProvidedSettings } from './settings'
 
@@ -273,6 +275,54 @@ export async function updatePayslipSettings(
     enabled
       ? '給与明細を有効にしました。請求書のメニューに「給与明細」が出ます。'
       : '給与明細を無効にしました。発行済みの明細は残っています。',
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 給与計算（031・ADR 0018）
+// ---------------------------------------------------------------------------
+
+/** '9.85' のような % の入力を読む。空欄は null、読めなければ NaN。 */
+function percent(formData: FormData, name: string): number | null {
+  const raw = text(formData, name)
+  if (raw === null) return null
+  const normalised = raw.replace(/[％%\s]/g, '').replace(/[０-９．]/g, (char) =>
+    String.fromCharCode(char.charCodeAt(0) - 0xfee0),
+  )
+  return /^\d{1,2}(\.\d{1,3})?$/.test(normalised) ? Number(normalised) : Number.NaN
+}
+
+export async function updatePayrollSettings(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const insurer = text(formData, 'payroll_insurer')
+  const prefecture = text(formData, 'payroll_prefecture')
+  const healthRate = percent(formData, 'payroll_health_rate_percent')
+  const careRate = percent(formData, 'payroll_care_rate_percent')
+
+  if (insurer === 'kyokai' && !isPrefecture(prefecture)) {
+    return failure('協会けんぽの都道府県を選んでください。')
+  }
+  if (insurer === 'union') {
+    if (healthRate === null || Number.isNaN(healthRate)) {
+      return failure('健康保険組合の健康保険料率を % で入れてください（例: 9.2）。')
+    }
+    if (careRate === null || Number.isNaN(careRate)) {
+      return failure('健康保険組合の介護保険料率を % で入れてください（例: 1.6）。')
+    }
+  }
+
+  return saveSettings(
+    {
+      payroll_prefecture: insurer === 'kyokai' ? prefecture : null,
+      payroll_health_rate_percent: insurer === 'union' ? healthRate : null,
+      payroll_care_rate_percent: insurer === 'union' ? careRate : null,
+      payroll_employment_business: text(formData, 'payroll_employment_business') ?? 'general',
+      payroll_social_collection: text(formData, 'payroll_social_collection') ?? 'next_month',
+    },
+    null,
+    '給与計算の設定を保存しました。',
   )
 }
 

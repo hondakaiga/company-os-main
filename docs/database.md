@@ -387,6 +387,10 @@ create policy payslips_select on public.payslips
 
 番号は `invoice_counters` を `doc_type = 'payslip'` で使い、請求書とは別の連番になります。
 
+**人ごとの給与計算の設定（`member_payroll_profiles`・031・ADR 0018）も admin 以上だけ**が読み書きできます。
+生年月日・住民税額などを持つため、本人・閲覧のみには見せません。1 人 1 行（`organization_id, member_id` で一意）で、
+DELETE は作りません。料率・税額表は法定の値なので DB ではなく `src/modules/payroll/domain/rates.ts` に期間つきで持ちます。
+
 ### 4-15. LINE 連携は「本人が紐付ける」
 
 `line_accounts` はメンバーと LINE のユーザー ID を 1 対 1 で結びます。

@@ -1,0 +1,186 @@
+'use client'
+
+/**
+ * 人ごとの給与計算の設定（管理者）。031・ADR 0018。
+ *
+ * 書類（決定通知書・扶養控除等申告書・住民税の通知書）に書いてある値を、
+ * そのまま写せるように欄を並べる。分からない欄は空のままでよい
+ * （計算のときに注意が出る）。
+ */
+
+import { useActionState } from 'react'
+import { useFormStatus } from 'react-dom'
+
+import {
+  WITHHOLDING_COLUMNS,
+  WITHHOLDING_COLUMN_LABELS,
+  type PayrollProfile,
+} from '@/modules/payroll/domain/calculate'
+import {
+  CONTRACT_WITHHOLDINGS,
+  CONTRACT_WITHHOLDING_LABELS,
+  STANDARD_MONTHLY_VALUES,
+} from '@/modules/payroll/domain/rates'
+import { updatePayrollProfileAction } from '@/modules/payroll/actions'
+import { IDLE } from '@/modules/shared/action-result'
+
+const YEN = new Intl.NumberFormat('ja-JP')
+
+function Submit() {
+  const { pending } = useFormStatus()
+  return (
+    <button type="submit" className="button" disabled={pending}>
+      {pending ? '保存しています…' : '給与の設定を保存する'}
+    </button>
+  )
+}
+
+export function PayrollProfileForm({
+  memberId,
+  profile,
+}: {
+  memberId: string
+  profile: PayrollProfile
+}) {
+  const [state, action] = useActionState(updatePayrollProfileAction, IDLE)
+
+  return (
+    <form action={action} className="stack">
+      <input type="hidden" name="member_id" value={memberId} />
+      {state.status !== 'idle' && state.message !== undefined && (
+        <p className={state.status === 'error' ? 'notice error' : 'notice success'} role="status">
+          {state.message}
+        </p>
+      )}
+
+      <h3>雇用（給与明細）の方</h3>
+
+      <div className="field">
+        <label htmlFor="birth_date">生年月日</label>
+        <input id="birth_date" name="birth_date" type="date" defaultValue={profile.birthDate ?? ''} />
+        <p className="hint">
+          介護保険料（40〜64 歳）・厚生年金（70 歳まで）・健康保険（75 歳まで）の判定に使います。
+          管理者だけが見られます。
+        </p>
+      </div>
+
+      <label className="choice">
+        <input type="checkbox" name="social_insurance" defaultChecked={profile.socialInsurance} />
+        <span>社会保険（健康保険・厚生年金）に入っている</span>
+      </label>
+
+      <div className="field">
+        <label htmlFor="standard_monthly">標準報酬月額</label>
+        <select
+          id="standard_monthly"
+          name="standard_monthly"
+          defaultValue={profile.standardMonthly === null ? '' : String(profile.standardMonthly)}
+        >
+          <option value="">（未登録＝その月の総額から仮に決める）</option>
+          {STANDARD_MONTHLY_VALUES.map((value, index) => (
+            <option key={value} value={value}>
+              {index + 1} 等級　{YEN.format(value)} 円
+            </option>
+          ))}
+        </select>
+        <p className="hint">
+          年金事務所から届く「標準報酬決定通知書」（入社時の資格取得時決定、毎年 9 月の定時決定、随時改定）の
+          健康保険の額を選んでください。変わったらここを直します。
+        </p>
+      </div>
+
+      <label className="choice">
+        <input
+          type="checkbox"
+          name="employment_insurance"
+          defaultChecked={profile.employmentInsurance}
+        />
+        <span>雇用保険に入っている</span>
+      </label>
+
+      <fieldset className="field">
+        <legend>所得税の欄</legend>
+        <div className="choice-group">
+          {WITHHOLDING_COLUMNS.map((column) => (
+            <label key={column} className="choice">
+              <input
+                type="radio"
+                name="withholding_column"
+                value={column}
+                defaultChecked={profile.withholdingColumn === column}
+              />
+              <span>{WITHHOLDING_COLUMN_LABELS[column]}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="field">
+        <label htmlFor="dependents">扶養親族等の数</label>
+        <input
+          id="dependents"
+          name="dependents"
+          type="text"
+          inputMode="numeric"
+          defaultValue={profile.dependents}
+          style={{ width: '6em' }}
+        />
+        <p className="hint">
+          本人が出した「扶養控除等（異動）申告書」から、源泉徴収税額表の数え方で数えた人数です
+          （源泉控除対象配偶者・控除対象扶養親族・特定親族など。障害者・寡婦・ひとり親・勤労学生に当たる場合は、それぞれ 1 人を足します）。
+        </p>
+      </div>
+
+      <div className="button-row">
+        <div className="field" style={{ flex: 1 }}>
+          <label htmlFor="resident_tax_june">住民税　6 月分（円）</label>
+          <input
+            id="resident_tax_june"
+            name="resident_tax_june"
+            type="text"
+            inputMode="numeric"
+            defaultValue={profile.residentTaxJune}
+          />
+        </div>
+        <div className="field" style={{ flex: 1 }}>
+          <label htmlFor="resident_tax_monthly">住民税　7 月〜翌 5 月分（円）</label>
+          <input
+            id="resident_tax_monthly"
+            name="resident_tax_monthly"
+            type="text"
+            inputMode="numeric"
+            defaultValue={profile.residentTaxMonthly}
+          />
+        </div>
+      </div>
+      <p className="hint">
+        毎年 5 月ごろ市区町村から届く「特別徴収税額の決定通知書」の額です。支払日が 6 月の給与は 6 月分を、
+        それ以外は 7 月〜翌 5 月分を引きます。普通徴収（本人が自分で納める）なら 0 のままにします。
+      </p>
+
+      <h3>業務委託（支払明細書）の方</h3>
+      <fieldset className="field">
+        <legend>源泉徴収</legend>
+        <div className="choice-group">
+          {CONTRACT_WITHHOLDINGS.map((kind) => (
+            <label key={kind} className="choice">
+              <input
+                type="radio"
+                name="contract_withholding"
+                value={kind}
+                defaultChecked={profile.contractWithholding === kind}
+              />
+              <span>{CONTRACT_WITHHOLDING_LABELS[kind]}</span>
+            </label>
+          ))}
+        </div>
+        <p className="hint">
+          源泉徴収が必要かどうかは仕事の内容で決まります（原稿・デザイン・講演・士業の報酬など）。
+          販売の業務委託のように対象外のものもあるため、迷ったら税理士に確認してください。
+        </p>
+      </fieldset>
+
+      <Submit />
+    </form>
+  )
+}

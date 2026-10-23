@@ -55,13 +55,14 @@
 | 交通費（出勤日ごとに 1 行） | 完成 | — | `/expenses/transport` |
 | 未入金の可視化 | 完成 | — | `/invoices/unpaid` |
 | 給与明細・支払明細書 | 完成 | **無効** | `modules/payslips` |
+| 給与計算（総額から控除）・人ごとの PDF 一覧と ZIP | 完成（ADR 0018）。**料率は毎年更新が要る**（operations.md 3-10） | 給与明細と同じ | `modules/payroll`, `/payslips/people` |
 | 銀行口座（振込先） | 完成 | — | `modules/bank-accounts` |
 | Google Drive / Sheets 連携 | 完成 | 無効 | `modules/integrations` |
 | 監査ログ | 完成 | — | `modules/audit` |
 | **LINE 通知（段 1）** | 完成 | **無効** | `modules/line` |
 | **LINE ログイン・LIFF（段 2・段 3）** | 実装済み・**LINE 側の設定と実機確認が未了** | **無効** | `modules/line/login*.ts`, `/liff`, `/auth/line` |
 
-マイグレーションは `001` 〜 `028` まで。`027`（給与明細の閲覧ルール）・`028`（実績のクライアントを任意に）は**本番への適用は利用者が行う**（HANDOVER-LOCAL.md に適用状況を書く）。
+マイグレーションは `001` 〜 `031` まで。`027`（給与明細の閲覧ルール）・`028`（実績のクライアントを任意に）は**本番への適用は利用者が行う**（HANDOVER-LOCAL.md に適用状況を書く）。
 
 ### 1-3. LINE 通知の到達点（最後に作った機能）
 

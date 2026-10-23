@@ -137,6 +137,13 @@ const SECTIONS: SectionDefinition[] = [
         label: '給与明細',
         featureFlag: 'payslip',
       },
+      // 人ごとの給与の設定と、送った PDF の一覧・ZIP（031）。管理者だけ
+      {
+        href: '/payslips/people',
+        label: '給与（人ごと）',
+        featureFlag: 'payslip',
+        capability: 'payslip.manage',
+      },
     ],
   },
   {

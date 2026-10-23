@@ -1,0 +1,140 @@
+/**
+ * 1 人ぶんの給与のページ（管理者だけ）。031・ADR 0018。
+ *
+ *   上: 送った明細の PDF（年ごと）と、まとめてダウンロード（ZIP）
+ *   下: 給与計算の設定（社会保険・扶養・住民税など）
+ */
+
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+
+import { MonthSwitch } from '@/components/month-switch'
+import { requireMember } from '@/modules/auth/context'
+import { can } from '@/modules/auth/domain/roles'
+import { listMembers } from '@/modules/members/repository'
+import { getPayrollProfile } from '@/modules/payroll/repository'
+import { isArchivable } from '@/modules/payslips/archive'
+import { PAYSLIP_TITLES, formatPayDate } from '@/modules/payslips/domain/payslip'
+import { listPayslips } from '@/modules/payslips/repository'
+import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
+
+import { PayrollProfileForm } from './profile-form'
+
+export const metadata = { title: '給与明細（人ごと） | Company OS' }
+
+const YEN = new Intl.NumberFormat('ja-JP')
+
+export default async function PayslipPersonPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ memberId: string }>
+  searchParams: Promise<{ year?: string }>
+}) {
+  const { memberId } = await params
+  const { year } = await searchParams
+  const context = await requireMember()
+  if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
+  if (!can(context.role, 'payslip.manage')) redirect('/settings/no-permission')
+
+  const members = await listMembers(context.organizationId)
+  const member = members.find((item) => item.id === memberId)
+  if (member === undefined) notFound()
+
+  const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
+  const selectedYear = /^\d{4}$/.test(year ?? '') ? Number(year) : thisMonth.year
+
+  const [payslips, profile] = await Promise.all([
+    listPayslips(context.organizationId, { memberId, year: selectedYear, limit: 100 }),
+    getPayrollProfile(context.organizationId, memberId),
+  ])
+  const sent = payslips.filter(isArchivable).sort((a, b) => a.month - b.month)
+  const name = member.displayName ?? member.invitedEmail
+
+  return (
+    <main>
+      <div className="page-head">
+        <h1>{name} さんの給与</h1>
+        <Link href={`/payslips/people?year=${selectedYear}`} className="button secondary">
+          人ごとの一覧へ
+        </Link>
+      </div>
+
+      <MonthSwitch
+        label="year"
+        selected={{ year: selectedYear, month: 1 }}
+        latest={thisMonth}
+        hrefFor={(value) => `/payslips/people/${memberId}?year=${value}`}
+      />
+
+      <section className="panel">
+        <h2>
+          {selectedYear}年に送った明細（{sent.length} 枚）
+        </h2>
+        {sent.length === 0 ? (
+          <p className="muted">この年に送った明細はありません。</p>
+        ) : (
+          <>
+            <p>
+              <a
+                className="button"
+                href={`/payslips/archive?member=${memberId}&year=${selectedYear}`}
+              >
+                {selectedYear}年の PDF をまとめてダウンロード（ZIP）
+              </a>
+            </p>
+            <p className="hint">
+              本人に届いたものと同じ PDF です。税理士に渡すときはこの ZIP をそのまま送れます。
+            </p>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>対象月</th>
+                    <th>番号</th>
+                    <th>種類</th>
+                    <th className="amount">差引支給額</th>
+                    <th>支払日</th>
+                    <th>PDF</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sent.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.month}月</td>
+                      <td>
+                        <Link href={`/payslips/${row.id}`}>{row.slipNumber}</Link>
+                      </td>
+                      <td>{PAYSLIP_TITLES[row.kind]}</td>
+                      <td className="amount">{YEN.format(row.netTotal)} 円</td>
+                      <td>{formatPayDate(row.payDate)}</td>
+                      <td>
+                        <a href={`/payslips/${row.id}/pdf`} target="_blank" rel="noreferrer">
+                          開く
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        {payslips.length > sent.length && (
+          <p className="muted">
+            まだ送っていない明細・破棄した明細は、ここには出しません（「給与明細」の一覧で確かめられます）。
+          </p>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>給与計算の設定</h2>
+        <p className="muted">
+          明細を作る画面の「総額から計算」で「控除を計算して入れる」を押すと、ここの設定で健康保険・厚生年金・雇用保険・
+          所得税・住民税を計算して控除の欄に入れます。
+        </p>
+        <PayrollProfileForm memberId={memberId} profile={profile} />
+      </section>
+    </main>
+  )
+}

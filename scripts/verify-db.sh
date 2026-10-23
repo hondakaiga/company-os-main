@@ -35,6 +35,9 @@ echo "== 実績管理 =="
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/025_assert_performance.sql
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/026_assert_performance_master.sql
 
+echo "== 給与計算の設定 =="
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/027_assert_payroll_profiles.sql
+
 echo "== LINE 連携 =="
 # 連携コードの取り違え・閲覧範囲・直接書き換えの禁止を確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/030_assert_line.sql

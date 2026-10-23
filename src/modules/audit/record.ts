@@ -56,6 +56,10 @@ export const AUDIT_ACTIONS = [
   'payslip.sent',
   'payslip.send_failed',
   'payslip.discarded',
+  // 送った明細の PDF をまとめて ZIP で持ち出した（031・税理士に渡す用）
+  'payslip.archive_downloaded',
+  // 人ごとの給与計算の設定（標準報酬月額・扶養・住民税など）を変えた（031）
+  'payroll_profile.updated',
   'received_invoice.received',
   'received_invoice.confirmed',
   'received_invoice.paid',

@@ -112,6 +112,29 @@ export const organizationSettingsSchema = z.object({
    */
   payslip_enabled: z.boolean().default(false),
 
+  // --- 給与計算（031・ADR 0018）---
+  //   料率・税額表は法定の値なので modules/payroll/domain/rates.ts に持つ。
+  //   会社ごとに違う「どの健康保険か」「事業の種類」「いつ引くか」だけをここで選ぶ。
+
+  /**
+   * 協会けんぽの支部（都道府県のコード。rates.ts の PREFECTURES）。
+   * 既定は未設定。未設定の間は健康保険料を自動で計算しない（勝手に東京などにしない）。
+   */
+  payroll_prefecture: z.string().max(32).nullable().default(null),
+  /** 健康保険組合の健康保険料率（全額・%）。入れると協会けんぽより優先する。 */
+  payroll_health_rate_percent: z.number().min(0).max(20).nullable().default(null),
+  /** 健康保険組合の介護保険料率（全額・%）。 */
+  payroll_care_rate_percent: z.number().min(0).max(10).nullable().default(null),
+  /** 雇用保険の事業の種類。 */
+  payroll_employment_business: z
+    .enum(['general', 'agriculture', 'construction'])
+    .default('general'),
+  /**
+   * 社会保険料をいつの給与から引くか。
+   * 'next_month' = 翌月徴収（支払月の前月分を引く。法律上の原則）、'same_month' = 当月徴収。
+   */
+  payroll_social_collection: z.enum(['next_month', 'same_month']).default('next_month'),
+
   // ── LINE 通知 ─────────────────────────────────────────────
   /**
    * LINE 通知を使うか。

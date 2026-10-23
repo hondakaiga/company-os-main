@@ -17,9 +17,15 @@ import {
   updateInvoiceSettings,
   updateMailSettings,
   updateLineSettings,
+  updatePayrollSettings,
   updatePayslipSettings,
   updatePerformanceSettings,
 } from '@/modules/organizations/actions'
+import {
+  EMPLOYMENT_BUSINESSES,
+  EMPLOYMENT_BUSINESS_LABELS,
+  PREFECTURES,
+} from '@/modules/payroll/domain/rates'
 import { listMembers } from '@/modules/members/repository'
 import { getOrganization, getSettings } from '@/modules/organizations/repository'
 import { listToText } from '@/modules/shared/form-data'
@@ -338,6 +344,91 @@ export default async function SettingsPage() {
             />
           </Field>
         </Form>
+
+        {settings.payslip_enabled && (
+          <>
+            <h3>給与計算（総額から控除を自動で出す）</h3>
+            <Form action={updatePayrollSettings}>
+              <p className="hint">
+                明細を作る画面の「総額から計算」で使う、会社ごとの前提です。料率（協会けんぽ・雇用保険・
+                源泉徴収税額表）は公表値を組み込んであり、年度が変わるたびに更新します。
+                人ごとの設定（標準報酬月額・扶養・住民税など）は「給与明細 → 人ごと」で入れます。
+              </p>
+              <Field label="健康保険" name="payroll_insurer">
+                <Select
+                  name="payroll_insurer"
+                  defaultValue={settings.payroll_health_rate_percent !== null ? 'union' : 'kyokai'}
+                  options={[
+                    { value: 'kyokai', label: '協会けんぽ' },
+                    { value: 'union', label: '健康保険組合（料率を下に入れる）' },
+                  ]}
+                />
+              </Field>
+              <Field
+                label="協会けんぽの都道府県"
+                name="payroll_prefecture"
+                hint="協会けんぽの場合。事業所（社会保険の適用事業所）がある都道府県です。"
+              >
+                <Select
+                  name="payroll_prefecture"
+                  defaultValue={settings.payroll_prefecture ?? ''}
+                  options={[
+                    { value: '', label: '選んでください' },
+                    ...PREFECTURES.map(([value, label]) => ({ value, label })),
+                  ]}
+                />
+              </Field>
+              <Field
+                label="健康保険組合の健康保険料率（%・会社と本人の合計）"
+                name="payroll_health_rate_percent"
+                hint="健康保険組合の場合だけ。例: 9.2"
+              >
+                <TextInput
+                  name="payroll_health_rate_percent"
+                  defaultValue={settings.payroll_health_rate_percent}
+                  placeholder="9.2"
+                  hint
+                />
+              </Field>
+              <Field
+                label="健康保険組合の介護保険料率（%・会社と本人の合計）"
+                name="payroll_care_rate_percent"
+                hint="健康保険組合の場合だけ。例: 1.6"
+              >
+                <TextInput
+                  name="payroll_care_rate_percent"
+                  defaultValue={settings.payroll_care_rate_percent}
+                  placeholder="1.6"
+                  hint
+                />
+              </Field>
+              <Field label="雇用保険の事業の種類" name="payroll_employment_business">
+                <Select
+                  name="payroll_employment_business"
+                  defaultValue={settings.payroll_employment_business}
+                  options={EMPLOYMENT_BUSINESSES.map((value) => ({
+                    value,
+                    label: EMPLOYMENT_BUSINESS_LABELS[value],
+                  }))}
+                />
+              </Field>
+              <Field
+                label="社会保険料を引く月"
+                name="payroll_social_collection"
+                hint="多くの会社は翌月徴収です（例: 5 月に払う給与から 4 月分の保険料を引く）。"
+              >
+                <Select
+                  name="payroll_social_collection"
+                  defaultValue={settings.payroll_social_collection}
+                  options={[
+                    { value: 'next_month', label: '翌月徴収（支払月の前月分を引く）' },
+                    { value: 'same_month', label: '当月徴収（支払月の分を引く）' },
+                  ]}
+                />
+              </Field>
+            </Form>
+          </>
+        )}
       </section>
 
       {/* ── LINE 通知 ────────────────────────────────────── */}

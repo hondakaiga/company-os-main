@@ -1,0 +1,516 @@
+/**
+ * 総額から控除を計算する（純粋関数）。ADR 0018。
+ *
+ * 【計算の結果は「下書きの行」】
+ *   ここで出した金額は明細の入力欄に入るだけで、管理者が見て直してから保存する。
+ *   保存される合計は従来どおり DB（app.save_payslip）が行から計算する。
+ *   人ごとの事情（月の途中の入社・退職、随時改定、賞与、端数の特約など）は
+ *   ここでは扱えないため、必ず人の目を通す形にする。
+ *
+ * 【雇用（給与明細）】
+ *   1. 社会保険料 … 標準報酬月額 × 料率 ÷ 2（本人負担）。
+ *      健康保険 → ＋子ども・子育て支援金 → ＋介護保険 の順に「合算した率」で計算し、
+ *      端数処理した合計から前の項目を引いて各項目の額にする（合計が料率の合算と一致する）。
+ *      端数は 50 銭以下切り捨て・50 銭超切り上げ（給与から控除する場合の原則）。
+ *   2. 雇用保険料 … 賃金の総額（通勤手当を含む）× 労働者負担率。端数は同じ。
+ *   3. 所得税 … 月額表の甲欄を「電子計算機等を使用して計算する方法」（財務省告示）で。
+ *      月額表と数十円ずれることがあるが、告示に基づく正式な計算方法である。
+ *   4. 住民税 … 市区町村の通知の月額（6 月分と 7 月〜翌 5 月分）をそのまま。
+ *
+ * 【業務委託（支払明細書）】
+ *   源泉徴収の区分（報酬・料金／外交員報酬／しない）に従って計算する。
+ */
+
+import {
+  CHILD_SUPPORT_RATES,
+  CHILD_SUPPORT_START,
+  EMPLOYMENT_RATES,
+  FEE_HIGH_RATE,
+  FEE_RATE,
+  FEE_THRESHOLD,
+  HEALTH_GRADES,
+  KYOKAI_CARE_RATES,
+  KYOKAI_HEALTH_RATES,
+  OTSU_SIMPLE_LIMIT,
+  OTSU_SIMPLE_RATE,
+  PENSION_RATE,
+  PENSION_STANDARD_MAX,
+  PENSION_STANDARD_MIN,
+  PREFECTURE_LABELS,
+  SALESPERSON_DEDUCTION,
+  STANDARD_MONTHLY_VALUES,
+  WITHHOLDING_TABLES,
+  monthIndex,
+  type ContractWithholding,
+  type EmploymentBusiness,
+  type Prefecture,
+} from './rates'
+
+const RATE_UNIT = 100000
+const YEN = new Intl.NumberFormat('ja-JP')
+
+// ---------------------------------------------------------------------------
+// 入力
+// ---------------------------------------------------------------------------
+
+/** 会社の設定（organization_settings の payroll_*） */
+export interface PayrollCompany {
+  /** 協会けんぽの支部。健康保険組合なら null にして料率を入れる */
+  prefecture: Prefecture | null
+  /** 健康保険組合の健康保険料率（全額・%）。入っていれば協会けんぽより優先 */
+  healthRatePercent: number | null
+  /** 健康保険組合の介護保険料率（全額・%） */
+  careRatePercent: number | null
+  employmentBusiness: EmploymentBusiness
+  /** 社会保険料を引く月。翌月徴収なら「支払月の前月分」を引く */
+  collection: 'next_month' | 'same_month'
+}
+
+export const WITHHOLDING_COLUMNS = ['kou', 'otsu'] as const
+export type WithholdingColumn = (typeof WITHHOLDING_COLUMNS)[number]
+
+export const WITHHOLDING_COLUMN_LABELS: Record<WithholdingColumn, string> = {
+  kou: '甲欄（扶養控除等申告書を出している）',
+  otsu: '乙欄（出していない・2 か所目の勤務先）',
+}
+
+/** 人ごとの給与の設定（member_payroll_profiles） */
+export interface PayrollProfile {
+  /** 'YYYY-MM-DD'。介護保険（40〜64 歳）・厚生年金（70 歳まで）・健康保険（75 歳まで）の判定に使う */
+  birthDate: string | null
+  /** 社会保険（健康保険・厚生年金）に入っている */
+  socialInsurance: boolean
+  /** 雇用保険に入っている */
+  employmentInsurance: boolean
+  /** 登録した標準報酬月額（健康保険の等級の額）。null ならその月の総額から仮に決める */
+  standardMonthly: number | null
+  withholdingColumn: WithholdingColumn
+  /** 源泉徴収税額表の「扶養親族等の数」 */
+  dependents: number
+  /** 住民税（特別徴収）の 6 月分 */
+  residentTaxJune: number
+  /** 住民税（特別徴収）の 7 月〜翌 5 月分 */
+  residentTaxMonthly: number
+  /** 業務委託の源泉徴収の区分 */
+  contractWithholding: ContractWithholding
+}
+
+export const EMPTY_PAYROLL_PROFILE: PayrollProfile = {
+  birthDate: null,
+  socialInsurance: false,
+  employmentInsurance: false,
+  standardMonthly: null,
+  withholdingColumn: 'kou',
+  dependents: 0,
+  residentTaxJune: 0,
+  residentTaxMonthly: 0,
+  contractWithholding: 'none',
+}
+
+export interface PayrollInput {
+  kind: 'salary' | 'contract'
+  /** 支給（報酬）の総額。通勤手当を含む */
+  gross: number
+  /** うち非課税の通勤手当（雇用のみ） */
+  commute: number
+  /** 'YYYY-MM-DD'。料率・税額表・住民税の月を選ぶのに使う */
+  payDate: string | null
+  /** 明細の対象月（賃金の締めの月）。雇用保険の年度に使う */
+  year: number
+  month: number
+}
+
+export interface PayrollLine {
+  name: string
+  amount: number
+}
+
+export type PayrollResult =
+  | {
+      ok: true
+      /** 控除の行（0 円の項目は入れない） */
+      deductions: PayrollLine[]
+      /** 計算の根拠（画面に出して確かめてもらう） */
+      basis: string[]
+      /** 注意（自動で出せなかった項目など） */
+      warnings: string[]
+    }
+  | { ok: false; message: string }
+
+/** 自動で入れる控除の行の名前。もう一度計算したとき、この名前の行だけを置き換える。 */
+export const AUTO_DEDUCTION_NAMES = [
+  '健康保険料',
+  '介護保険料',
+  '子ども・子育て支援金',
+  '厚生年金保険料',
+  '雇用保険料',
+  '所得税',
+  '住民税',
+  '源泉徴収税',
+] as const
+
+// ---------------------------------------------------------------------------
+// 端数処理
+// ---------------------------------------------------------------------------
+
+/** num / den を「50 銭以下切り捨て・50 銭超切り上げ」で円にする（num, den は正の整数）。 */
+export function roundInsurance(num: number, den: number): number {
+  const quotient = Math.floor(num / den)
+  const remainder = num - quotient * den
+  return remainder * 2 <= den ? quotient : quotient + 1
+}
+
+// ---------------------------------------------------------------------------
+// 年齢（保険の資格）
+// ---------------------------------------------------------------------------
+
+interface YearMonth {
+  year: number
+  month: number
+}
+
+function parseDate(value: string): { year: number; month: number; day: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (match === null) return null
+  return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) }
+}
+
+/** 誕生日から age 歳になった日（誕生日の前日 = 年齢到達日）の年月。 */
+function reachMonth(birth: string, age: number, dayBefore: boolean): number | null {
+  const parsed = parseDate(birth)
+  if (parsed === null) return null
+  const date = new Date(Date.UTC(parsed.year + age, parsed.month - 1, parsed.day))
+  // 2/29 生まれは、平年の誕生日を 3/1 として扱う（前日は 2/28 = 法令の扱い）
+  if (date.getUTCMonth() !== parsed.month - 1) date.setUTCDate(0)
+  if (dayBefore) date.setUTCDate(date.getUTCDate() - 1)
+  return monthIndex(date.getUTCFullYear(), date.getUTCMonth() + 1)
+}
+
+export interface InsuranceStatus {
+  health: boolean
+  care: boolean
+  pension: boolean
+}
+
+/**
+ * 保険料の対象月に、どの保険料がかかるか。
+ *   介護保険: 40 歳到達日（誕生日の前日）の月から、65 歳到達日の月の前月まで
+ *   厚生年金: 70 歳到達日の月の前月まで
+ *   健康保険: 75 歳の誕生日の月の前月まで（後期高齢者医療へ移る）
+ */
+export function insuranceStatus(birthDate: string | null, premium: YearMonth): InsuranceStatus {
+  if (birthDate === null) return { health: true, care: false, pension: true }
+  const target = monthIndex(premium.year, premium.month)
+  const care40 = reachMonth(birthDate, 40, true)
+  const care65 = reachMonth(birthDate, 65, true)
+  const pension70 = reachMonth(birthDate, 70, true)
+  const health75 = reachMonth(birthDate, 75, false)
+  if (care40 === null || care65 === null || pension70 === null || health75 === null) {
+    return { health: true, care: false, pension: true }
+  }
+  const health = target < health75
+  return {
+    health,
+    care: health && target >= care40 && target < care65,
+    pension: target < pension70,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 標準報酬月額
+// ---------------------------------------------------------------------------
+
+/** 報酬月額から健康保険の標準報酬月額を引く。 */
+export function standardMonthlyOf(remuneration: number): number {
+  let value = HEALTH_GRADES[0]![0]
+  for (const [grade, lower] of HEALTH_GRADES) {
+    if (remuneration >= lower) value = grade
+  }
+  return value
+}
+
+export function isStandardMonthly(value: number): boolean {
+  return STANDARD_MONTHLY_VALUES.includes(value)
+}
+
+export function pensionStandardOf(healthStandard: number): number {
+  return Math.min(PENSION_STANDARD_MAX, Math.max(PENSION_STANDARD_MIN, healthStandard))
+}
+
+// ---------------------------------------------------------------------------
+// 料率を選ぶ
+// ---------------------------------------------------------------------------
+
+function inPeriod(
+  period: { from: YearMonth; to: YearMonth },
+  target: YearMonth,
+): boolean {
+  const index = monthIndex(target.year, target.month)
+  return (
+    index >= monthIndex(period.from.year, period.from.month) &&
+    index <= monthIndex(period.to.year, period.to.month)
+  )
+}
+
+/** % の数値（9.85 など）を 10 万分率の整数にする。小数第 3 位まで。 */
+export function percentToRate(percent: number): number {
+  return Math.round(percent * 1000)
+}
+
+function formatRate(rate: number): string {
+  return `${(rate / 1000).toFixed(3).replace(/\.?0+$/, '')}%`
+}
+
+function formatMonth(target: YearMonth): string {
+  return `${target.year}年${target.month}月分`
+}
+
+function previousMonth(target: YearMonth): YearMonth {
+  return target.month === 1
+    ? { year: target.year - 1, month: 12 }
+    : { year: target.year, month: target.month - 1 }
+}
+
+// ---------------------------------------------------------------------------
+// 所得税
+// ---------------------------------------------------------------------------
+
+/** 月額表の甲欄（電子計算機等による計算）。A = 社会保険料等控除後の給与等の金額。 */
+export function withholdingKou(amount: number, dependents: number, payYear: number): number | null {
+  const table = WITHHOLDING_TABLES.find((item) => item.year === payYear)
+  if (table === undefined) return null
+  if (amount <= 0) return 0
+
+  const rule = table.employmentDeduction.find(([limit]) => amount <= limit)![1]
+  const employmentDeduction =
+    'fixed' in rule ? rule.fixed : Math.ceil((amount * rule.percent) / 100) + rule.plus
+  const basic = table.basicDeduction.find(([limit]) => amount <= limit)![1]
+
+  const taxable = amount - employmentDeduction - basic - table.perDependent * dependents
+  if (taxable <= 0) return 0
+
+  const [, rate, minus] = table.brackets.find(([limit]) => taxable <= limit)!
+  // 税額 = B × 率 − 控除額。10 円未満は四捨五入
+  const numerator = taxable * rate - minus * RATE_UNIT
+  if (numerator <= 0) return 0
+  return Math.floor((numerator + 5 * RATE_UNIT) / (10 * RATE_UNIT)) * 10
+}
+
+/** 業務委託の源泉徴収税（1 円未満切り捨て）。 */
+export function contractWithholding(gross: number, kind: ContractWithholding): number {
+  if (gross <= 0) return 0
+  switch (kind) {
+    case 'none':
+      return 0
+    case 'fee':
+      return gross <= FEE_THRESHOLD
+        ? Math.floor((gross * FEE_RATE) / RATE_UNIT)
+        : Math.floor(((gross - FEE_THRESHOLD) * FEE_HIGH_RATE) / RATE_UNIT) +
+            Math.floor((FEE_THRESHOLD * FEE_RATE) / RATE_UNIT)
+    case 'salesperson':
+      return gross <= SALESPERSON_DEDUCTION
+        ? 0
+        : Math.floor(((gross - SALESPERSON_DEDUCTION) * FEE_RATE) / RATE_UNIT)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 本体
+// ---------------------------------------------------------------------------
+
+export function calculatePayroll(
+  input: PayrollInput,
+  profile: PayrollProfile,
+  company: PayrollCompany,
+): PayrollResult {
+  const gross = Math.trunc(input.gross)
+  const commute = Math.trunc(input.commute)
+  if (!Number.isFinite(gross) || gross <= 0) {
+    return { ok: false, message: '総額を入れてください。' }
+  }
+
+  const deductions: PayrollLine[] = []
+  const basis: string[] = []
+  const warnings: string[] = []
+  const push = (name: string, amount: number): void => {
+    if (amount > 0) deductions.push({ name, amount })
+  }
+
+  // ---- 業務委託 ----
+  if (input.kind === 'contract') {
+    const tax = contractWithholding(gross, profile.contractWithholding)
+    push('源泉徴収税', tax)
+    basis.push(`源泉徴収: ${CONTRACT_WITHHOLDING_TEXT[profile.contractWithholding]}`)
+    if (profile.contractWithholding === 'none') {
+      warnings.push(
+        'この方の源泉徴収は「しない」になっています。必要な場合はメンバーの給与設定で区分を選んでください。',
+      )
+    }
+    return { ok: true, deductions, basis, warnings }
+  }
+
+  // ---- 雇用 ----
+  if (commute < 0 || commute > gross) {
+    return { ok: false, message: '通勤手当は 0 円以上、総額以下にしてください。' }
+  }
+  const pay = input.payDate === null ? null : parseDate(input.payDate)
+  if (pay === null) {
+    return {
+      ok: false,
+      message: '支払日を入れてください（料率・税額表・住民税の月を選ぶのに使います）。',
+    }
+  }
+  const payMonth: YearMonth = { year: pay.year, month: pay.month }
+  const premium = company.collection === 'next_month' ? previousMonth(payMonth) : payMonth
+
+  // 1. 社会保険料
+  let social = 0
+  if (profile.socialInsurance) {
+    const status = insuranceStatus(profile.birthDate, premium)
+    if (profile.birthDate === null) {
+      warnings.push('生年月日が未登録のため、介護保険料（40〜64 歳）は計算していません。')
+    }
+
+    const standard = profile.standardMonthly ?? standardMonthlyOf(gross)
+    basis.push(
+      profile.standardMonthly !== null
+        ? `標準報酬月額 ${YEN.format(standard)} 円（登録値）`
+        : `標準報酬月額 ${YEN.format(standard)} 円（未登録のため、この月の総額から仮に決めました）`,
+    )
+    if (profile.standardMonthly === null) {
+      warnings.push(
+        '標準報酬月額が未登録です。決定通知書（資格取得時・定時決定）の額をメンバーの給与設定に登録してください。',
+      )
+    }
+    basis.push(
+      `社会保険料は ${formatMonth(premium)}（${company.collection === 'next_month' ? '翌月徴収' : '当月徴収'}）`,
+    )
+
+    if (status.health) {
+      let healthRate: number
+      let careRate: number
+      if (company.healthRatePercent !== null) {
+        healthRate = percentToRate(company.healthRatePercent)
+        careRate = percentToRate(company.careRatePercent ?? 0)
+        basis.push(`健康保険組合の料率 ${formatRate(healthRate)}（介護 ${formatRate(careRate)}）`)
+        if (status.care && company.careRatePercent === null) {
+          return {
+            ok: false,
+            message: '健康保険組合の介護保険料率が未設定です（会社設定 → 給与計算）。',
+          }
+        }
+      } else if (company.prefecture !== null) {
+        const health = KYOKAI_HEALTH_RATES.find((item) => inPeriod(item, premium))
+        const care = KYOKAI_CARE_RATES.find((item) => inPeriod(item, premium))
+        if (health === undefined || care === undefined) {
+          return {
+            ok: false,
+            message: `${formatMonth(premium)}の健康保険料率がまだ登録されていません。今月は控除を手で入れてください。`,
+          }
+        }
+        healthRate = health.rates[company.prefecture]
+        careRate = care.rate
+        basis.push(
+          `協会けんぽ ${PREFECTURE_LABELS[company.prefecture]} ${formatRate(healthRate)}（介護 ${formatRate(careRate)}）`,
+        )
+      } else {
+        return {
+          ok: false,
+          message: '健康保険の都道府県（または組合の料率）が未設定です（会社設定 → 給与計算）。',
+        }
+      }
+
+      let supportRate = 0
+      if (monthIndex(premium.year, premium.month) >= monthIndex(CHILD_SUPPORT_START.year, CHILD_SUPPORT_START.month)) {
+        const support = CHILD_SUPPORT_RATES.find((item) => inPeriod(item, premium))
+        if (support === undefined) {
+          return {
+            ok: false,
+            message: `${formatMonth(premium)}の子ども・子育て支援金率がまだ登録されていません。今月は控除を手で入れてください。`,
+          }
+        }
+        supportRate = support.rate
+        basis.push(`子ども・子育て支援金 ${formatRate(supportRate)}`)
+      }
+
+      // 合算した率で端数処理し、前の項目を引いて各項目にする
+      const half = (rate: number): number => roundInsurance(standard * rate, RATE_UNIT * 2)
+      const healthAmount = half(healthRate)
+      const withSupport = half(healthRate + supportRate)
+      const withCare = status.care ? half(healthRate + supportRate + careRate) : withSupport
+
+      push('健康保険料', healthAmount)
+      push('子ども・子育て支援金', withSupport - healthAmount)
+      push('介護保険料', withCare - withSupport)
+      social += withCare
+      if (status.care) basis.push('介護保険の対象（40〜64 歳）')
+    } else {
+      basis.push('75 歳以上のため健康保険料はかかりません（後期高齢者医療）')
+    }
+
+    if (status.pension) {
+      const pensionStandard = pensionStandardOf(standard)
+      const pensionAmount = roundInsurance(pensionStandard * PENSION_RATE, RATE_UNIT * 2)
+      push('厚生年金保険料', pensionAmount)
+      social += pensionAmount
+      basis.push(`厚生年金 ${formatRate(PENSION_RATE)}（標準報酬月額 ${YEN.format(pensionStandard)} 円）`)
+    } else {
+      basis.push('70 歳以上のため厚生年金保険料はかかりません')
+    }
+  }
+
+  // 2. 雇用保険料（賃金の締めの月が属する年度）
+  if (profile.employmentInsurance) {
+    const fiscalYear = input.month >= 4 ? input.year : input.year - 1
+    const table = EMPLOYMENT_RATES.find((item) => item.fiscalYear === fiscalYear)
+    if (table === undefined) {
+      return {
+        ok: false,
+        message: `${fiscalYear}年度の雇用保険料率がまだ登録されていません。今月は控除を手で入れてください。`,
+      }
+    }
+    const rate = table.rates[company.employmentBusiness]
+    const amount = roundInsurance(gross * rate, RATE_UNIT)
+    push('雇用保険料', amount)
+    social += amount
+    basis.push(`雇用保険 ${formatRate(rate)}（${fiscalYear}年度・総額 ${YEN.format(gross)} 円に対して）`)
+  }
+
+  // 3. 所得税（支払日の年の税額表）
+  const taxable = gross - commute - social
+  if (profile.withholdingColumn === 'kou') {
+    const tax = withholdingKou(taxable, profile.dependents, pay.year)
+    if (tax === null) {
+      return {
+        ok: false,
+        message: `${pay.year}年分の源泉徴収税額表がまだ登録されていません。今月は所得税を手で入れてください。`,
+      }
+    }
+    push('所得税', tax)
+    basis.push(
+      `所得税 ${pay.year}年分 甲欄・扶養親族等 ${profile.dependents} 人（社会保険料等控除後 ${YEN.format(Math.max(0, taxable))} 円）`,
+    )
+  } else if (taxable < OTSU_SIMPLE_LIMIT) {
+    push('所得税', Math.floor((Math.max(0, taxable) * OTSU_SIMPLE_RATE) / RATE_UNIT))
+    basis.push(`所得税 乙欄 3.063%（社会保険料等控除後 ${YEN.format(Math.max(0, taxable))} 円）`)
+  } else {
+    warnings.push(
+      `乙欄の所得税は自動で出せる範囲（社会保険料等控除後 ${YEN.format(OTSU_SIMPLE_LIMIT)} 円未満）を超えています。月額表の乙欄を見て「所得税」の行を足してください（社会保険料等控除後 ${YEN.format(taxable)} 円）。`,
+    )
+  }
+
+  // 4. 住民税
+  const resident = pay.month === 6 ? profile.residentTaxJune : profile.residentTaxMonthly
+  push('住民税', resident)
+  if (resident > 0) basis.push(`住民税 ${pay.month === 6 ? '6 月分' : '7 月〜翌 5 月分'}の登録額`)
+
+  if (commute > 0) basis.push(`非課税の通勤手当 ${YEN.format(commute)} 円は所得税の対象から除きました`)
+
+  return { ok: true, deductions, basis, warnings }
+}
+
+const CONTRACT_WITHHOLDING_TEXT: Record<ContractWithholding, string> = {
+  none: 'しない',
+  fee: '報酬・料金（10.21%、100 万円を超える部分は 20.42%）',
+  salesperson: '外交員報酬（12 万円を引いた残りの 10.21%）',
+}

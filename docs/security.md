@@ -171,6 +171,8 @@ grant select, insert, update on public.xxx to authenticated;
 - 精算の実行
 - 組織設定の変更
 - メンバーの追加・削除・ロール変更
+- 給与明細の PDF の一括ダウンロード（`payslip.archive_downloaded`）と、人ごとの給与計算の設定の変更
+  （`payroll_profile.updated`。生年月日・住民税額などの値は残さず、変えた項目の名前だけを残す。ADR 0018）
 
 ### 6-2. 記録内容
 

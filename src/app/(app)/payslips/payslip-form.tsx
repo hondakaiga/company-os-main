@@ -16,9 +16,11 @@
  *   一般的な名前だけを候補に置き、金額は入れない（会社ごとに違うため）。
  */
 
-import { useActionState, useMemo, useState } from 'react'
+import { useActionState, useMemo, useRef, useState, useTransition } from 'react'
 import { useFormStatus } from 'react-dom'
 
+import { calculatePayrollAction } from '@/modules/payroll/actions'
+import { AUTO_DEDUCTION_NAMES, type PayrollResult } from '@/modules/payroll/domain/calculate'
 import { savePayslipAction } from '@/modules/payslips/actions'
 import {
   DEDUCTION_LABELS,
@@ -193,6 +195,210 @@ function Section({
   )
 }
 
+/** 数字だけを残す（全角も半角に）。 */
+function digits(value: string): string {
+  return value
+    .replace(/[０-９]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
+    .replace(/[^0-9]/g, '')
+    .slice(0, 10)
+}
+
+function rowsTotal(rows: Row[], filter: (row: Row) => boolean = () => true): number {
+  return rows
+    .filter((row) => row.name.trim() !== '' && filter(row))
+    .reduce((sum, row) => sum + (row.amount === '' ? 0 : Number(row.amount)), 0)
+}
+
+const AUTO_NAMES: readonly string[] = AUTO_DEDUCTION_NAMES
+
+/**
+ * 総額から控除を出して、控除の欄に入れる（ADR 0018）。
+ *
+ * 【入れるだけで保存しない】
+ *   出した金額は控除の行に入るだけ。管理者が見て、直してから保存する。
+ *   もう一度押すと、自動で入れる名前の行（健康保険料・所得税など）だけを置き換え、
+ *   手で足した行（社宅費など）は残す。
+ *
+ * 【総額と支給の行】
+ *   支給の行が空なら、総額から「基本給」（と「通勤手当」）の行を作る。
+ *   支給の行があれば、その合計を総額として使う（食い違いを作らないため）。
+ */
+function PayrollCalculator({
+  kind,
+  formRef,
+  earnings,
+  setEarnings,
+  deductions,
+  setDeductions,
+}: {
+  kind: PayslipKind
+  formRef: React.RefObject<HTMLFormElement | null>
+  earnings: Row[]
+  setEarnings: (next: Row[]) => void
+  deductions: Row[]
+  setDeductions: (next: Row[]) => void
+}) {
+  const [grossInput, setGrossInput] = useState('')
+  const [commuteInput, setCommuteInput] = useState('')
+  const [result, setResult] = useState<PayrollResult | null>(null)
+  const [pending, startTransition] = useTransition()
+
+  const earningsTotal = rowsTotal(earnings)
+  const commuteInRows = rowsTotal(earnings, (row) => row.name.includes('通勤'))
+  const hasEarnings = earningsTotal > 0
+
+  const run = (): void => {
+    const form = formRef.current
+    if (form === null) return
+    const data = new FormData(form)
+    const memberId = String(data.get('member_id') ?? '')
+    const year = Number(digits(String(data.get('year') ?? '')))
+    const month = Number(digits(String(data.get('month') ?? '')))
+    const payDateRaw = String(data.get('pay_date') ?? '')
+    const payDate = payDateRaw === '' ? null : payDateRaw
+
+    const gross = hasEarnings ? earningsTotal : Number(grossInput === '' ? '0' : grossInput)
+    const commute =
+      kind === 'salary'
+        ? commuteInput !== ''
+          ? Number(commuteInput)
+          : hasEarnings
+            ? commuteInRows
+            : 0
+        : 0
+
+    if (hasEarnings && grossInput !== '' && Number(grossInput) !== earningsTotal) {
+      setResult({
+        ok: false,
+        message: `総額（${YEN.format(Number(grossInput))} 円）と、支給の行の合計（${YEN.format(earningsTotal)} 円）が違います。支給の行を直すか、総額の欄を空にしてください。`,
+      })
+      return
+    }
+
+    startTransition(async () => {
+      const next = await calculatePayrollAction({
+        memberId,
+        kind,
+        gross,
+        commute,
+        payDate,
+        year,
+        month,
+      })
+      setResult(next)
+      if (!next.ok) return
+
+      // 支給の行が空なら、総額から作る
+      if (!hasEarnings) {
+        const made: Row[] = []
+        if (kind === 'salary') {
+          made.push({ key: nextKey++, name: '基本給', amount: String(gross - commute) })
+          if (commute > 0) made.push({ key: nextKey++, name: '通勤手当', amount: String(commute) })
+        } else {
+          made.push({ key: nextKey++, name: '報酬', amount: String(gross) })
+        }
+        made.push({ key: nextKey++, name: '', amount: '' })
+        setEarnings(made)
+      }
+
+      // 自動の行だけ置き換え、手で足した行は残す
+      const kept = deductions.filter(
+        (row) => row.name.trim() !== '' && !AUTO_NAMES.includes(row.name.trim()),
+      )
+      setDeductions([
+        ...next.deductions.map((line) => ({
+          key: nextKey++,
+          name: line.name,
+          amount: String(line.amount),
+        })),
+        ...kept,
+        { key: nextKey++, name: '', amount: '' },
+      ])
+    })
+  }
+
+  return (
+    <section className="panel">
+      <h2>総額から計算</h2>
+      <p className="hint">
+        {kind === 'salary'
+          ? '総額を入れて押すと、社会保険料・雇用保険料・所得税・住民税を出して控除の欄に入れます。人ごとの前提（標準報酬月額・扶養・住民税など）は「給与明細 → 人ごと」で登録します。'
+          : '総額を入れて押すと、源泉徴収税を出して控除の欄に入れます。源泉徴収の区分は「給与明細 → 人ごと」で登録します。'}
+        入るのは下書きです。金額を確かめてから保存してください。
+      </p>
+
+      <div className="button-row">
+        <div className="field" style={{ flex: 1 }}>
+          <label htmlFor="calc_gross">{kind === 'salary' ? '支給の総額（円）' : '報酬の総額（円）'}</label>
+          <input
+            id="calc_gross"
+            type="text"
+            inputMode="numeric"
+            value={grossInput}
+            onChange={(event) => setGrossInput(digits(event.target.value))}
+            placeholder={hasEarnings ? `支給の行の合計 ${YEN.format(earningsTotal)}` : '例: 300000'}
+            style={{ textAlign: 'right' }}
+          />
+        </div>
+        {kind === 'salary' && (
+          <div className="field" style={{ flex: 1 }}>
+            <label htmlFor="calc_commute">うち非課税の通勤手当（円）</label>
+            <input
+              id="calc_commute"
+              type="text"
+              inputMode="numeric"
+              value={commuteInput}
+              onChange={(event) => setCommuteInput(digits(event.target.value))}
+              placeholder={hasEarnings ? `「通勤」の行 ${YEN.format(commuteInRows)}` : '0'}
+              style={{ textAlign: 'right' }}
+            />
+          </div>
+        )}
+      </div>
+      {kind === 'salary' && (
+        <p className="hint">
+          総額は通勤手当を含めた支給の合計です。通勤手当は所得税の対象から除き、雇用保険料の対象には含めます。
+          支払日を入れておいてください（料率・税額表・住民税の月を選ぶのに使います）。
+        </p>
+      )}
+
+      <div className="button-row">
+        <button type="button" className="button" onClick={run} disabled={pending}>
+          {pending ? '計算しています…' : '控除を計算して入れる'}
+        </button>
+      </div>
+
+      {result !== null && !result.ok && (
+        <p className="notice error" role="status">
+          {result.message}
+        </p>
+      )}
+      {result !== null && result.ok && (
+        <div className="stack">
+          <p className="notice success" role="status">
+            控除の欄に入れました（まだ保存されていません）。
+          </p>
+          {result.warnings.length > 0 && (
+            <ul className="notice error">
+              {result.warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          )}
+          <details>
+            <summary>計算の根拠</summary>
+            <ul>
+              {result.basis.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export function PayslipForm({
   values,
   members,
@@ -204,6 +410,7 @@ export function PayslipForm({
   canChangeMember: boolean
 }) {
   const [state, formAction] = useActionState(savePayslipAction, IDLE)
+  const formRef = useRef<HTMLFormElement>(null)
 
   const [kind, setKind] = useState<PayslipKind>(values.kind)
   const [earnings, setEarnings] = useState<Row[]>(() => toRows(values.earnings))
@@ -223,7 +430,7 @@ export function PayslipForm({
   }, [earnings, deductions])
 
   return (
-    <form action={formAction} className="stack">
+    <form ref={formRef} action={formAction} className="stack">
       {values.payslipId !== null && (
         <input type="hidden" name="payslip_id" value={values.payslipId} />
       )}
@@ -309,6 +516,15 @@ export function PayslipForm({
         rows={earnings}
         setRows={setEarnings}
         suggestions={SUGGESTED_ITEMS[kind].earnings}
+      />
+
+      <PayrollCalculator
+        kind={kind}
+        formRef={formRef}
+        earnings={earnings}
+        setEarnings={setEarnings}
+        deductions={deductions}
+        setDeductions={setDeductions}
       />
 
       <Section

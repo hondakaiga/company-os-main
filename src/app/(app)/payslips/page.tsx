@@ -143,6 +143,18 @@ export default async function PayslipsPage({
         ) : (
           <PayslipTable rows={rows} canManage={canManage} nameOf={nameOf} />
         )}
+
+        {canManage && rows.some((row) => row.status === 'sent') && (
+          <p>
+            <a
+              href={`/payslips/archive?month=${selected.year}-${String(selected.month).padStart(2, '0')}`}
+            >
+              この月に送った PDF を全員分まとめてダウンロード（ZIP）
+            </a>
+            {' / '}
+            <Link href="/payslips/people">人ごとに見る</Link>
+          </p>
+        )}
       </section>
     </main>
   )
