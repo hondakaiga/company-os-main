@@ -25,6 +25,8 @@ import {
 import { updatePayrollProfileAction } from '@/modules/payroll/actions'
 import { IDLE } from '@/modules/shared/action-result'
 
+import { CommuteFields, LeaveEditor, ResidentTaxEditor, StandardHistoryEditor } from './profile-editors'
+
 const YEN = new Intl.NumberFormat('ja-JP')
 
 function Submit() {
@@ -40,11 +42,14 @@ export function PayrollProfileForm({
   memberId,
   profile,
   companyHealth,
+  currentFiscalYear,
 }: {
   memberId: string
   profile: PayrollProfile
   /** 会社設定の健康保険（例: 「協会けんぽ 東京都」「健康保険組合」「未設定」） */
   companyHealth: { label: string; union: boolean }
+  /** いまの住民税の年度（6 月始まり） */
+  currentFiscalYear: number
 }) {
   const [state, action] = useActionState(updatePayrollProfileAction, IDLE)
 
@@ -68,10 +73,38 @@ export function PayrollProfileForm({
         </p>
       </div>
 
+      <div className="choice-group">
+        <label className="choice">
+          <input type="checkbox" name="is_officer" defaultChecked={profile.isOfficer} />
+          <span>役員（雇用保険がかからない）</span>
+        </label>
+        <label className="choice">
+          <input type="checkbox" name="non_resident" defaultChecked={profile.nonResident} />
+          <span>非居住者（所得税 20.42%）</span>
+        </label>
+      </div>
+      <p className="hint">
+        役員でも、部長などを兼ねて労働者として雇用保険に入っている人（兼務役員）は、役員のチェックを入れません。
+        非居住者は、国内に住所が無く 1 年以上の滞在の予定も無い人です（海外赴任など）。
+      </p>
+
       <label className="choice">
         <input type="checkbox" name="social_insurance" defaultChecked={profile.socialInsurance} />
         <span>社会保険（健康保険・厚生年金）に入っている</span>
       </label>
+
+      <div className="field-row">
+        <div className="field">
+          <label htmlFor="social_acquired_on">資格取得日（任意）</label>
+          <input id="social_acquired_on" name="social_acquired_on" type="date" defaultValue={profile.socialAcquiredOn ?? ''} />
+          <p className="hint">入社などで社会保険に入った日。この日の月の分から保険料がかかります。</p>
+        </div>
+        <div className="field">
+          <label htmlFor="social_lost_on">資格喪失日（任意）</label>
+          <input id="social_lost_on" name="social_lost_on" type="date" defaultValue={profile.socialLostOn ?? ''} />
+          <p className="hint">退職日の翌日。この日の月の分からは保険料がかかりません（月末退職なら、その月の分までかかります）。</p>
+        </div>
+      </div>
 
       <div className="field">
         <label htmlFor="health_prefecture">健康保険の都道府県（協会けんぽ）</label>
@@ -106,9 +139,13 @@ export function PayrollProfileForm({
         </select>
         <p className="hint">
           年金事務所から届く「標準報酬決定通知書」（入社時の資格取得時決定、毎年 9 月の定時決定、随時改定）の
-          健康保険の額を選んでください。変わったらここを直します。
+          健康保険の額を選んでください。変わったらここを直すか、下の履歴に足します。
         </p>
       </div>
+
+      <StandardHistoryEditor initial={profile.standardHistory} />
+
+      <LeaveEditor initial={profile.leaves} />
 
       <label className="choice">
         <input
@@ -152,6 +189,8 @@ export function PayrollProfileForm({
         </p>
       </div>
 
+      <CommuteFields initial={profile.commute} />
+
       <div className="button-row">
         <div className="field" style={{ flex: 1 }}>
           <label htmlFor="resident_tax_june">住民税　6 月分（円）</label>
@@ -178,6 +217,13 @@ export function PayrollProfileForm({
         毎年 5 月ごろ市区町村から届く「特別徴収税額の決定通知書」の額です。支払日が 6 月の給与は 6 月分を、
         それ以外は 7 月〜翌 5 月分を引きます。普通徴収（本人が自分で納める）なら 0 のままにします。
       </p>
+
+      <ResidentTaxEditor
+        initial={profile.residentTaxTable}
+        june={profile.residentTaxJune}
+        monthly={profile.residentTaxMonthly}
+        currentFiscalYear={currentFiscalYear}
+      />
 
       <h3>業務委託（支払明細書）の方</h3>
       <fieldset className="field">

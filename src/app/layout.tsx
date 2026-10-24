@@ -5,6 +5,8 @@ import './globals.css'
 export const metadata: Metadata = {
   title: 'Company OS',
   description: '経費精算・請求書の業務基盤',
+  // 社内の業務アプリなので、ログイン画面なども検索エンジンに載せない（2026-10-25 利用者との相談）
+  robots: { index: false, follow: false, nocache: true },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -87,5 +87,36 @@ begin
   perform pg_temp.assert(blocked, 'オーナーでも給与設定は削除できない');
 
   perform set_config('role', 'postgres', true);
+
+  -- 035: 段階 1 の欄の形
+  blocked := false;
+  begin
+    update public.member_payroll_profiles set commute_method = 'walk';
+  exception when check_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '通勤の方法は決まった値だけ（035）');
+
+  blocked := false;
+  begin
+    update public.member_payroll_profiles set standard_history = '{}'::jsonb;
+  exception when check_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '標準報酬月額の履歴は配列（035）');
+
+  blocked := false;
+  begin
+    update public.member_payroll_profiles set social_acquired_on = '2026-05-01', social_lost_on = '2026-04-01';
+  exception when check_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '資格喪失日は資格取得日より後（035）');
+
+  update public.member_payroll_profiles
+     set is_officer = true, commute_method = 'both', commute_distance_km = 12.5,
+         standard_history = '[{"from":"2026-09","amount":300000,"reason":"regular"}]'::jsonb,
+         leaves = '[{"kind":"childcare","startsOn":"2026-06-01","endsOn":null}]'::jsonb,
+         resident_tax_table = '{"2026":[1,2,3,4,5,6,7,8,9,10,11,12]}'::jsonb;
+  perform pg_temp.assert(
+    (select count(*) from public.member_payroll_profiles where is_officer and commute_distance_km = 12.5) > 0,
+    '段階 1 の欄を保存できる（035）');
 end;
 $$;

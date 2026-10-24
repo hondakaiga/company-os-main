@@ -21,6 +21,8 @@ import {
   type WithholdingColumn,
 } from './domain/calculate'
 import { CONTRACT_WITHHOLDINGS, isPrefecture, type ContractWithholding } from './domain/rates'
+import { COMMUTE_METHODS, type CommuteMethod } from './domain/commute'
+import { parseLeavesInput, parseResidentTaxInput, parseStandardHistoryInput } from './domain/profile-json'
 import { getPayrollProfile, payrollCompanyOf, upsertPayrollProfile } from './repository'
 
 function isDate(value: string): boolean {
@@ -79,6 +81,41 @@ export async function updatePayrollProfileAction(
     return failure('住民税の月額を正しく入れてください。')
   }
 
+  // 035: 役員・非居住者・通勤・資格の取得と喪失・標準報酬月額の履歴・休業・住民税の表
+  const commuteMethod = text(formData, 'commute_method') ?? 'unset'
+  if (!(COMMUTE_METHODS as readonly string[]).includes(commuteMethod)) {
+    return failure('通勤の方法を選んでください。')
+  }
+  const distanceRaw = text(formData, 'commute_distance_km')
+  const distance = distanceRaw === null ? null : Number(distanceRaw.replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)))
+  if (distance !== null && (!Number.isFinite(distance) || distance < 0 || distance > 999)) {
+    return failure('片道の距離は km で、0〜999 の数を入れてください（例: 12.5）。')
+  }
+  if ((commuteMethod === 'vehicle' || commuteMethod === 'both') && distance === null) {
+    return failure('車などで通勤する方は、片道の距離を入れてください。')
+  }
+  const transit = integer(formData, 'commute_transit_monthly') ?? 0
+  const parking = integer(formData, 'commute_parking_monthly') ?? 0
+  if (transit < 0 || parking < 0 || transit > 10_000_000 || parking > 10_000_000) {
+    return failure('通勤の運賃・駐車場の料金を正しく入れてください。')
+  }
+
+  const acquiredOn = text(formData, 'social_acquired_on')
+  const lostOn = text(formData, 'social_lost_on')
+  if ((acquiredOn !== null && !isDate(acquiredOn)) || (lostOn !== null && !isDate(lostOn))) {
+    return failure('資格取得日・資格喪失日を正しく入れてください。')
+  }
+  if (acquiredOn !== null && lostOn !== null && lostOn < acquiredOn) {
+    return failure('資格喪失日は、資格取得日より後の日にしてください。')
+  }
+
+  const history = parseStandardHistoryInput(text(formData, 'standard_history'))
+  if (!history.ok) return failure(history.message)
+  const leaves = parseLeavesInput(text(formData, 'leaves'))
+  if (!leaves.ok) return failure(leaves.message)
+  const residentTable = parseResidentTaxInput(text(formData, 'resident_tax_table'))
+  if (!residentTable.ok) return failure(residentTable.message)
+
   const profile: PayrollProfile = {
     birthDate,
     socialInsurance: checkbox(formData, 'social_insurance'),
@@ -90,6 +127,19 @@ export async function updatePayrollProfileAction(
     residentTaxJune: june,
     residentTaxMonthly: monthly,
     contractWithholding: contract as ContractWithholding,
+    isOfficer: checkbox(formData, 'is_officer'),
+    nonResident: checkbox(formData, 'non_resident'),
+    commute: {
+      method: commuteMethod as CommuteMethod,
+      distanceKm: distance === null ? null : Math.round(distance * 10) / 10,
+      transitMonthly: transit,
+      parkingMonthly: parking,
+    },
+    socialAcquiredOn: acquiredOn,
+    socialLostOn: lostOn,
+    standardHistory: history.value,
+    leaves: leaves.value,
+    residentTaxTable: residentTable.value,
   }
 
   const before = await getPayrollProfile(context.organizationId, memberId)
@@ -97,7 +147,7 @@ export async function updatePayrollProfileAction(
 
   // 生年月日と住民税額は個人の情報なので、監査ログには「変えた項目の名前」だけを残す
   const changed = (Object.keys(profile) as Array<keyof PayrollProfile>).filter(
-    (key) => before[key] !== profile[key],
+    (key) => JSON.stringify(before[key]) !== JSON.stringify(profile[key]),
   )
   await recordAudit(context, {
     action: 'payroll_profile.updated',

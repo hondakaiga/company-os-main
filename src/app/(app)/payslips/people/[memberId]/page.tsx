@@ -149,6 +149,7 @@ export default async function PayslipPersonPage({
           memberId={memberId}
           profile={profile}
           companyHealth={companyHealthOf(context.settings)}
+          currentFiscalYear={currentResidentFiscalYear()}
         />
       </section>
     </main>
@@ -161,4 +162,10 @@ function companyHealthOf(settings: OrganizationSettings): { label: string; union
   if (company.healthRatePercent !== null) return { label: '健康保険組合', union: true }
   if (company.prefecture !== null) return { label: PREFECTURE_LABELS[company.prefecture], union: false }
   return { label: '未設定', union: false }
+}
+
+/** いまの住民税の年度（6 月始まり。日本時間） */
+function currentResidentFiscalYear(): number {
+  const today = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
+  return today.month >= 6 ? today.year : today.year - 1
 }

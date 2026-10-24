@@ -41,10 +41,23 @@ import {
   STANDARD_MONTHLY_VALUES,
   WITHHOLDING_TABLES,
   monthIndex,
+  NON_RESIDENT_RATE,
   type ContractWithholding,
   type EmploymentBusiness,
   type Prefecture,
 } from './rates'
+import { commuteLimit, EMPTY_COMMUTE, type CommuteSetting } from './commute'
+import {
+  leaveExemption,
+  LEAVE_KIND_LABELS,
+  residentTaxSlot,
+  socialMembership,
+  standardFor,
+  STANDARD_REASON_LABELS,
+  type LeavePeriod,
+  type ResidentTaxTable,
+  type StandardHistoryEntry,
+} from './eligibility'
 
 const RATE_UNIT = 100000
 const YEN = new Intl.NumberFormat('ja-JP')
@@ -99,6 +112,21 @@ export interface PayrollProfile {
   residentTaxMonthly: number
   /** 業務委託の源泉徴収の区分 */
   contractWithholding: ContractWithholding
+  /** 役員（雇用保険はかからない。035） */
+  isOfficer: boolean
+  /** 非居住者（所得税は 20.42%。035） */
+  nonResident: boolean
+  /** 通勤の方法（非課税限度額を出す。035） */
+  commute: CommuteSetting
+  /** 社会保険の資格取得日・資格喪失日（退職日の翌日）。035 */
+  socialAcquiredOn: string | null
+  socialLostOn: string | null
+  /** 標準報酬月額の履歴（035）。無ければ standardMonthly を使う */
+  standardHistory: readonly StandardHistoryEntry[]
+  /** 産前産後休業・育児休業（035） */
+  leaves: readonly LeavePeriod[]
+  /** 住民税の 12 か月分（年度ごと。035）。無い年度は residentTaxJune / residentTaxMonthly を使う */
+  residentTaxTable: ResidentTaxTable
 }
 
 export const EMPTY_PAYROLL_PROFILE: PayrollProfile = {
@@ -112,6 +140,14 @@ export const EMPTY_PAYROLL_PROFILE: PayrollProfile = {
   residentTaxJune: 0,
   residentTaxMonthly: 0,
   contractWithholding: 'none',
+  isOfficer: false,
+  nonResident: false,
+  commute: EMPTY_COMMUTE,
+  socialAcquiredOn: null,
+  socialLostOn: null,
+  standardHistory: [],
+  leaves: [],
+  residentTaxTable: {},
 }
 
 export interface PayrollInput {
@@ -372,19 +408,43 @@ export function calculatePayroll(
 
   // 1. 社会保険料
   let social = 0
-  if (profile.socialInsurance) {
+  const membership = profile.socialInsurance
+    ? socialMembership(premium, profile.socialAcquiredOn, profile.socialLostOn)
+    : null
+  const leave = membership !== null && membership.covered ? leaveExemption(premium, profile.leaves) : null
+  if (membership !== null && !membership.covered) {
+    basis.push(`${formatMonth(premium)}: ${membership.reason}`)
+  } else if (leave !== null) {
+    basis.push(
+      `${formatMonth(premium)}: ${LEAVE_KIND_LABELS[leave.kind]}（${leave.startsOn}〜${leave.endsOn ?? ''}）のため、社会保険料は免除です（雇用保険料はかかります）`,
+    )
+  }
+  if (membership !== null && membership.covered && membership.note !== null) warnings.push(membership.note)
+  if (profile.socialInsurance && profile.socialLostOn !== null && company.collection === 'next_month') {
+    const lost = parseDate(profile.socialLostOn)
+    if (lost !== null && monthIndex(payMonth.year, payMonth.month) >= monthIndex(lost.year, lost.month) - 1) {
+      warnings.push(
+        `資格喪失日（${profile.socialLostOn}）が近い支払です。翌月徴収の会社は、最後の給与で前月分と当月分の 2 か月分の保険料を引くことがあります（かかるのは喪失日の月の前月分まで）。必要なら行を直してください。`,
+      )
+    }
+  }
+  if (profile.socialInsurance && membership !== null && membership.covered && leave === null) {
     const status = insuranceStatus(profile.birthDate, premium)
     if (profile.birthDate === null) {
       warnings.push('生年月日が未登録のため、介護保険料（40〜64 歳）は計算していません。')
     }
 
-    const standard = profile.standardMonthly ?? standardMonthlyOf(gross)
+    const history = standardFor(premium, profile.standardHistory)
+    const registered = history?.amount ?? profile.standardMonthly
+    const standard = registered ?? standardMonthlyOf(gross)
     basis.push(
-      profile.standardMonthly !== null
-        ? `標準報酬月額 ${YEN.format(standard)} 円（登録値）`
-        : `標準報酬月額 ${YEN.format(standard)} 円（未登録のため、この月の総額から仮に決めました）`,
+      history !== null
+        ? `標準報酬月額 ${YEN.format(standard)} 円（${history.from.year}年${history.from.month}月から・${STANDARD_REASON_LABELS[history.reason]}）`
+        : registered !== null
+          ? `標準報酬月額 ${YEN.format(standard)} 円（登録値）`
+          : `標準報酬月額 ${YEN.format(standard)} 円（未登録のため、この月の総額から仮に決めました）`,
     )
-    if (profile.standardMonthly === null) {
+    if (registered === null) {
       warnings.push(
         '標準報酬月額が未登録です。決定通知書（資格取得時・定時決定）の額をメンバーの給与設定に登録してください。',
       )
@@ -472,8 +532,15 @@ export function calculatePayroll(
     }
   }
 
-  // 2. 雇用保険料（賃金の締めの月が属する年度）
-  if (profile.employmentInsurance) {
+  // 2. 雇用保険料（賃金の締めの月が属する年度）。役員はかからない
+  if (profile.isOfficer) {
+    basis.push('役員のため雇用保険料はかかりません')
+    if (profile.employmentInsurance) {
+      warnings.push(
+        '役員として登録されていますが「雇用保険に入っている」にもチェックがあります。兼務役員（労働者としての部分がある）なら役員のチェックを外してください。',
+      )
+    }
+  } else if (profile.employmentInsurance) {
     const fiscalYear = input.month >= 4 ? input.year : input.year - 1
     const table = EMPLOYMENT_RATES.find((item) => item.fiscalYear === fiscalYear)
     if (table === undefined) {
@@ -489,9 +556,22 @@ export function calculatePayroll(
     basis.push(`雇用保険 ${formatRate(rate)}（${fiscalYear}年度・総額 ${YEN.format(gross)} 円に対して）`)
   }
 
-  // 3. 所得税（支払日の年の税額表）
-  const taxable = gross - commute - social
-  if (profile.withholdingColumn === 'kou') {
+  // 3. 所得税（支払日の年の税額表）。通勤手当は非課税限度額までを除く
+  const limit = commuteLimit(profile.commute, input.payDate!)
+  if (!limit.ok) return { ok: false, message: limit.message }
+  const nonTaxableCommute = Math.min(commute, limit.limit)
+  if (commute > 0) {
+    basis.push(`通勤手当の非課税限度額 ${YEN.format(limit.limit)} 円（${limit.note}）`)
+    if (commute > nonTaxableCommute) {
+      basis.push(`通勤手当のうち限度額を超える ${YEN.format(commute - nonTaxableCommute)} 円は所得税の対象にしました`)
+    }
+  }
+  const taxable = gross - nonTaxableCommute - social
+  if (profile.nonResident) {
+    const base = gross - nonTaxableCommute
+    push('所得税', Math.floor((Math.max(0, base) * NON_RESIDENT_RATE) / RATE_UNIT))
+    basis.push(`所得税 非居住者 20.42%（${YEN.format(Math.max(0, base))} 円に対して。社会保険料は差し引きません）`)
+  } else if (profile.withholdingColumn === 'kou') {
     const tax = withholdingKou(taxable, profile.dependents, pay.year)
     if (tax === null) {
       return {
@@ -512,12 +592,19 @@ export function calculatePayroll(
     )
   }
 
-  // 4. 住民税
-  const resident = pay.month === 6 ? profile.residentTaxJune : profile.residentTaxMonthly
+  // 4. 住民税（12 か月の表があればその月の額、無ければ 6 月分 / 7 月〜翌 5 月分）
+  const slot = residentTaxSlot(payMonth)
+  const months = profile.residentTaxTable[String(slot.fiscalYear)]
+  const fromTable = months !== undefined && months.length === 12 ? months[slot.index] : undefined
+  const resident = fromTable ?? (pay.month === 6 ? profile.residentTaxJune : profile.residentTaxMonthly)
   push('住民税', resident)
-  if (resident > 0) basis.push(`住民税 ${pay.month === 6 ? '6 月分' : '7 月〜翌 5 月分'}の登録額`)
-
-  if (commute > 0) basis.push(`非課税の通勤手当 ${YEN.format(commute)} 円は所得税の対象から除きました`)
+  if (resident > 0) {
+    basis.push(
+      fromTable !== undefined
+        ? `住民税 ${slot.fiscalYear}年度の表の ${pay.month} 月分`
+        : `住民税 ${pay.month === 6 ? '6 月分' : '7 月〜翌 5 月分'}の登録額`,
+    )
+  }
 
   return { ok: true, deductions, basis, warnings }
 }

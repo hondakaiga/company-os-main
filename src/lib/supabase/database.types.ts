@@ -906,6 +906,17 @@ export interface Database {
           created_by: string | null
           updated_by: string | null
           health_prefecture: string | null
+          is_officer: boolean
+          non_resident: boolean
+          commute_method: string
+          commute_distance_km: number | null
+          commute_transit_monthly: number
+          commute_parking_monthly: number
+          social_acquired_on: string | null
+          social_lost_on: string | null
+          standard_history: Json
+          leaves: Json
+          resident_tax_table: Json
         }
         Insert: {
           organization_id: string
@@ -925,6 +936,17 @@ export interface Database {
           created_by?: string | null
           updated_by?: string | null
           health_prefecture?: string | null
+          is_officer?: boolean
+          non_resident?: boolean
+          commute_method?: string
+          commute_distance_km?: number | null
+          commute_transit_monthly?: number
+          commute_parking_monthly?: number
+          social_acquired_on?: string | null
+          social_lost_on?: string | null
+          standard_history?: Json
+          leaves?: Json
+          resident_tax_table?: Json
         }
         Update: {
           organization_id?: string
@@ -944,6 +966,17 @@ export interface Database {
           created_by?: string | null
           updated_by?: string | null
           health_prefecture?: string | null
+          is_officer?: boolean
+          non_resident?: boolean
+          commute_method?: string
+          commute_distance_km?: number | null
+          commute_transit_monthly?: number
+          commute_parking_monthly?: number
+          social_acquired_on?: string | null
+          social_lost_on?: string | null
+          standard_history?: Json
+          leaves?: Json
+          resident_tax_table?: Json
         }
         Relationships: []
       }

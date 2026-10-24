@@ -1759,3 +1759,16 @@ textarea[rows='2'] { min-height: 64px; }
 
 /* 前回の内容を入れたことを知らせる一言 */
 .hint.success-hint { color: var(--success); }
+
+/* 給与設定: 休業の 1 行（種類・開始・終了・消す）と、住民税の 12 か月 */
+.field-row.leave-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; margin-bottom: 8px; }
+.resident-months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+@media (max-width: 640px) {
+  .field-row.leave-row { grid-template-columns: 1fr 1fr; }
+  .resident-months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* 任意の入力をまとめて畳む（給与設定の履歴・休業・住民税の表） */
+.optional-section { padding: 12px 14px; background: var(--surface-sunken); border-radius: 12px; }
+.optional-section > summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; }
+.optional-section[open] > summary { margin-bottom: 10px; }
+.optional-section :is(input, select) { background: var(--surface); }

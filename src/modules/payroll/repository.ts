@@ -17,6 +17,15 @@ import {
   type PayrollProfile,
   type WithholdingColumn,
 } from './domain/calculate'
+import { COMMUTE_METHODS, type CommuteMethod } from './domain/commute'
+import {
+  readLeaves,
+  readResidentTaxTable,
+  readStandardHistory,
+  writeLeaves,
+  writeResidentTaxTable,
+  writeStandardHistory,
+} from './domain/profile-json'
 import { CONTRACT_WITHHOLDINGS, isPrefecture, type ContractWithholding } from './domain/rates'
 
 interface ProfileRow {
@@ -31,10 +40,21 @@ interface ProfileRow {
   resident_tax_june: number
   resident_tax_monthly: number
   contract_withholding: string
+  is_officer: boolean
+  non_resident: boolean
+  commute_method: string
+  commute_distance_km: number | string | null
+  commute_transit_monthly: number
+  commute_parking_monthly: number
+  social_acquired_on: string | null
+  social_lost_on: string | null
+  standard_history: unknown
+  leaves: unknown
+  resident_tax_table: unknown
 }
 
 const COLUMNS =
-  'member_id, birth_date, social_insurance, health_prefecture, employment_insurance, standard_monthly, withholding_column, dependents, resident_tax_june, resident_tax_monthly, contract_withholding'
+  'member_id, birth_date, social_insurance, health_prefecture, employment_insurance, standard_monthly, withholding_column, dependents, resident_tax_june, resident_tax_monthly, contract_withholding, is_officer, non_resident, commute_method, commute_distance_km, commute_transit_monthly, commute_parking_monthly, social_acquired_on, social_lost_on, standard_history, leaves, resident_tax_table'
 
 function toProfile(row: ProfileRow): PayrollProfile {
   return {
@@ -54,6 +74,22 @@ function toProfile(row: ProfileRow): PayrollProfile {
     )
       ? (row.contract_withholding as ContractWithholding)
       : 'none',
+    isOfficer: row.is_officer,
+    nonResident: row.non_resident,
+    commute: {
+      method: (COMMUTE_METHODS as readonly string[]).includes(row.commute_method)
+        ? (row.commute_method as CommuteMethod)
+        : 'unset',
+      // numeric は文字列で返ることがある
+      distanceKm: row.commute_distance_km === null ? null : Number(row.commute_distance_km),
+      transitMonthly: row.commute_transit_monthly,
+      parkingMonthly: row.commute_parking_monthly,
+    },
+    socialAcquiredOn: row.social_acquired_on,
+    socialLostOn: row.social_lost_on,
+    standardHistory: readStandardHistory(row.standard_history),
+    leaves: readLeaves(row.leaves),
+    residentTaxTable: readResidentTaxTable(row.resident_tax_table),
   }
 }
 
@@ -103,6 +139,17 @@ export async function upsertPayrollProfile(
     resident_tax_june: profile.residentTaxJune,
     resident_tax_monthly: profile.residentTaxMonthly,
     contract_withholding: profile.contractWithholding,
+    is_officer: profile.isOfficer,
+    non_resident: profile.nonResident,
+    commute_method: profile.commute.method,
+    commute_distance_km: profile.commute.distanceKm,
+    commute_transit_monthly: profile.commute.transitMonthly,
+    commute_parking_monthly: profile.commute.parkingMonthly,
+    social_acquired_on: profile.socialAcquiredOn,
+    social_lost_on: profile.socialLostOn,
+    standard_history: writeStandardHistory(profile.standardHistory),
+    leaves: writeLeaves(profile.leaves),
+    resident_tax_table: writeResidentTaxTable(profile.residentTaxTable),
     updated_by: userId,
   }
 
