@@ -90,22 +90,22 @@ export function lineLoginRefusalMessage(reason: LineLoginRefusal | 'invalid_toke
     case 'not_linked':
       return (
         'この LINE はまだアプリと連携されていません。' +
-        '最初の 1 回だけ、Safari や Chrome でアプリを開いて Google でログインし、' +
+        '最初の 1 回だけ、Safari や Chrome でアプリを開いてメールアドレスでログインし、' +
         '設定 →「LINE 連携」で連携してください。次からは LINE でログインできます。'
       )
     case 'disabled':
-      return 'この会社では LINE でのログインが有効になっていません。Google でログインしてください。'
+      return 'この会社では LINE でのログインが有効になっていません。メールアドレスでログインしてください。'
     case 'inactive':
       return 'このアカウントの利用は停止されています。管理者にお問い合わせください。'
     case 'ambiguous':
       return (
         'この LINE は複数の会社で別々の人に連携されているため、LINE ではログインできません。' +
-        'Google でログインしてください。'
+        'メールアドレスでログインしてください。'
       )
     case 'invalid_token':
       return 'LINE の確認に失敗しました。もう一度お試しください。繰り返す場合は管理者にお問い合わせください。'
     case 'not_configured':
-      return 'LINE でのログインはまだ準備中です。Google でログインしてください。'
+      return 'LINE でのログインはまだ準備中です。メールアドレスでログインしてください。'
   }
 }
 

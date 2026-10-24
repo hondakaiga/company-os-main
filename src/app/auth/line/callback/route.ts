@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
     // 同意画面で「キャンセル」を押した場合など
     return fail(
       error === 'access_denied'
-        ? 'LINE でのログインを取り消しました。もう一度お試しいただくか、Google かメールアドレスでログインしてください。'
+        ? 'LINE でのログインを取り消しました。もう一度お試しいただくか、メールアドレスでログインしてください。'
         : `LINE でのログインに失敗しました（${searchParams.get('error_description') ?? error}）`,
     )
   }

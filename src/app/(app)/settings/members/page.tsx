@@ -45,9 +45,9 @@ export default async function MembersPage({
       <h1>メンバー</h1>
 
       <p className="muted">
-        先にメールアドレスを登録し、本人がその Google
-        アカウントでログインすると利用できるようになります。 登録されていないアカウントは、Google
-        認証に成功してもアクセスできません。
+        先にメールアドレスを登録すると、本人がそのアドレスでログインできるようになります（ログイン画面でアドレスを入れると、
+        そのアドレスに 6 桁のコードが届きます）。アドレスは Gmail・会社のメール・携帯のメールなど、どれでも登録できます。
+        登録されていないアドレスにはコードが送られず、ログインできません。
       </p>
 
       <section className="panel">
@@ -57,7 +57,7 @@ export default async function MembersPage({
             label="メールアドレス"
             name="email"
             required
-            hint="本人がログインに使う Google アカウントのメールアドレスと完全に一致させてください。"
+            hint="本人がログインに使うメールアドレスです（ログインのコードがここに届きます）。1 文字でも違うとログインできません。家族や同僚と共有しているアドレスは避けてください。"
           >
             <TextInput name="email" type="email" required hint />
           </Field>

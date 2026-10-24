@@ -12,6 +12,14 @@
 export const MEMBER_ROLES = ['viewer', 'member', 'admin', 'owner'] as const
 export type MemberRole = (typeof MEMBER_ROLES)[number]
 
+/** 画面に出すロールの名前（ヘッダー・メンバー一覧・権限がない画面で同じ言葉を使う） */
+export const ROLE_LABELS: Record<MemberRole, string> = {
+  owner: 'オーナー',
+  admin: '管理者',
+  member: 'メンバー',
+  viewer: '閲覧のみ',
+}
+
 /** ロールの強さ。DB の app.role_rank() と一致させる。 */
 const ROLE_RANK: Record<MemberRole, number> = {
   viewer: 1,

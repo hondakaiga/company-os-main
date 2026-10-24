@@ -5,6 +5,7 @@ import { MainNav, SubNav } from '@/components/nav'
 import { ScreenSearch } from '@/components/screen-search'
 import { resolveAuth } from '@/modules/auth/context'
 import { PRODUCT_LOGO_SRC, PRODUCT_NAME } from '@/modules/shared/product'
+import { ROLE_LABELS } from '@/modules/auth/domain/roles'
 
 /**
  * 業務画面の共通レイアウト。
@@ -111,16 +112,5 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 }
 
 function roleLabel(role: string): string {
-  switch (role) {
-    case 'owner':
-      return 'オーナー'
-    case 'admin':
-      return '管理者'
-    case 'member':
-      return '一般'
-    case 'viewer':
-      return '閲覧のみ'
-    default:
-      return role
-  }
+  return (ROLE_LABELS as Record<string, string>)[role] ?? role
 }

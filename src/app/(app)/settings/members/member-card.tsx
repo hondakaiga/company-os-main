@@ -28,6 +28,7 @@ import {
   setMemberActive,
 } from '@/modules/members/actions'
 import { IDLE, type ActionResult } from '@/modules/shared/action-result'
+import { ROLE_LABELS } from '@/modules/auth/domain/roles'
 
 export interface MemberCardProps {
   id: string
@@ -40,12 +41,7 @@ export interface MemberCardProps {
   roleOptions: ReadonlyArray<{ value: string; label: string }>
 }
 
-const ROLE_SHORT: Record<string, string> = {
-  owner: 'オーナー',
-  admin: '管理者',
-  member: 'メンバー',
-  viewer: '閲覧のみ',
-}
+const ROLE_SHORT: Record<string, string> = ROLE_LABELS
 
 export function MemberCard(props: MemberCardProps) {
   const [nameState, nameAction] = useActionState(changeMemberDisplayName, IDLE)

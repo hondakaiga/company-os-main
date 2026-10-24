@@ -58,7 +58,7 @@ export async function inviteMember(
   revalidatePath(MEMBERS_PATH)
 
   return success(
-    `${validation.invite.email} を招待しました。本人がこのメールアドレスの Google アカウントでログインすると利用できるようになります。`,
+    `${validation.invite.email} を招待しました。本人がこのメールアドレスでログインすると利用できるようになります（ログイン画面でアドレスを入れると 6 桁のコードが届きます）。`,
   )
 }
 

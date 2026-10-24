@@ -1,6 +1,7 @@
 import Link from 'next/link'
 
 import { requireMember } from '@/modules/auth/context'
+import { ROLE_LABELS } from '@/modules/auth/domain/roles'
 
 export const metadata = { title: '権限がありません | Company OS' }
 
@@ -12,16 +13,16 @@ export default async function NoPermissionPage() {
       <h1>権限がありません</h1>
 
       <p className="notice error" role="alert">
-        この設定を変更できるのは、より上位のロールのメンバーのみです。
+        この画面は、あなたのロールでは使えません（メニューにも出ない画面です）。
       </p>
 
       <dl className="kv">
         <dt>あなたのロール</dt>
-        <dd>{context.role}</dd>
+        <dd>{ROLE_LABELS[context.role]}</dd>
       </dl>
 
       <p className="muted">
-        変更が必要な場合は、組織のオーナーに依頼してください。
+        使う必要がある場合は、管理者かオーナーに依頼してください。
       </p>
 
       <p style={{ marginTop: 24 }}>
