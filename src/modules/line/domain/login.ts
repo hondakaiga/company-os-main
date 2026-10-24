@@ -173,6 +173,18 @@ export function liffTargetPath(rest: readonly string[] | undefined, search: stri
   return safeNextPath(query === '' ? path : `${path}?${query}`)
 }
 
+/**
+ * LINE がリッチメニューの URL を開くとき、最初に入口（/liff/<組織>）を `?liff.state=/performance/new` の形で開く。
+ * その liff.state から、最終的に開く画面を決める（ログイン済みなら、LIFF の読み込みを待たずにそこへ移るため）。
+ * 読めない値はホームにする。
+ */
+export function liffStateTarget(state: string): string {
+  const decoded = decodeSafe(state)
+  if (!decoded.startsWith('/')) return '/'
+  const [path = '/', ...rest] = decoded.split('?')
+  return liffTargetPath(path.split('/'), rest.join('?'))
+}
+
 function decodeSafe(segment: string): string {
   try {
     return decodeURIComponent(segment)

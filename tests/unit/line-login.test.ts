@@ -4,6 +4,7 @@ import {
   checkIdTokenClaims,
   decideLineLogin,
   LINE_ID_TOKEN_ISSUER,
+  liffStateTarget,
   liffTargetPath,
   lineLoginRefusalMessage,
   safeNextPath,
@@ -165,6 +166,24 @@ describe('liffTargetPath（LIFF の URL の後ろのパスから行き先を決�
   it('.. で上の階層へ抜けたり、外のサイトへ出たりできない', () => {
     expect(liffTargetPath(['..', '..', 'etc'], '')).toBe('/etc')
     expect(liffTargetPath(['', 'evil.example'], '')).toBe('/evil.example')
+  })
+})
+
+describe('liffStateTarget（LINE が最初に付ける liff.state から行き先を決める）', () => {
+  it('リッチメニューのボタンの行き先になる', () => {
+    expect(liffStateTarget('/performance/new')).toBe('/performance/new')
+    expect(liffStateTarget('%2Fexpenses%2Fnew')).toBe('/expenses/new')
+  })
+
+  it('後ろの問い合わせは残し、LIFF の管理用は落とす', () => {
+    expect(liffStateTarget('/expenses/transport?ym=2026-10&liff.x=1')).toBe('/expenses/transport?ym=2026-10')
+  })
+
+  it('外のサイトや読めない値はホーム／同じサイトの中に限る', () => {
+    expect(liffStateTarget('https://evil.example/')).toBe('/')
+    expect(liffStateTarget('//evil.example')).toBe('/evil.example')
+    expect(liffStateTarget('/../../etc')).toBe('/etc')
+    expect(liffStateTarget('')).toBe('/')
   })
 })
 
