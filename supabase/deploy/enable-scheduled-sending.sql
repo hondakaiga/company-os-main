@@ -1,6 +1,7 @@
 -- =============================================================================
 -- enable-scheduled-sending.sql
 --   請求書の「予約送信」を 5 分ごとに動かす。
+--   実績の提出状況のお知らせ（LINE）を毎時動かす（会社ごとに選んだ時刻に送るため。2026-10-25）。
 --
 -- 【なぜ Supabase 側で動かすのか】
 --   Vercel の無料プランの Cron は 1 日 1 回しか動かせない。
@@ -14,7 +15,8 @@
 --        app_url     … Company OS の URL（例: https://company-os-xxxx.vercel.app）。末尾の / は不要
 --        cron_secret … Vercel の環境変数 CRON_SECRET と同じ値
 --   2. Supabase の管理画面 → SQL Editor → New query に全文を貼り付けて Run
---   3. 最後に表示される表で、jobname が company-os-scheduled-invoices の行があれば完了
+--   3. 最後に表示される表で、jobname が company-os-scheduled-invoices と company-os-performance-daily の
+--      2 行があれば完了
 --
 -- 【安全性】
 --   - 何度実行しても同じ結果になる（既存の設定は上書きする）
@@ -24,8 +26,14 @@
 --     予約の取り出しは DB が「予約済み → 送信中」の条件付き更新で行うので、
 --     Vercel 側の実行と重なっても二重送信にはならない
 --
+-- 【実績のお知らせ（毎時）】
+--   Vercel の無料プランの Cron は 1 日 1 回（22 時台）なので、それだけだと 22 時以外の時刻を選んだ会社に送れない。
+--   毎時 5 分に /api/cron/performance-daily を呼び、その時刻を選んだ会社にだけ送る。
+--   同じ日に 2 回送らないことはアプリが確かめる（Vercel の 22 時台の実行と重なっても 1 回だけ）。
+--
 -- 【止めたいとき】
 --   select cron.unschedule('company-os-scheduled-invoices');
+--   select cron.unschedule('company-os-performance-daily');
 -- =============================================================================
 
 create extension if not exists pg_cron;
@@ -85,12 +93,31 @@ begin
       );
     $job$
   );
+
+  if exists (select 1 from cron.job where jobname = 'company-os-performance-daily') then
+    perform cron.unschedule('company-os-performance-daily');
+  end if;
+
+  perform cron.schedule(
+    'company-os-performance-daily',
+    '5 * * * *',
+    $job$
+      select net.http_get(
+        url     := (select decrypted_secret from vault.decrypted_secrets where name = 'company_os_app_url')
+                   || '/api/cron/performance-daily',
+        headers := jsonb_build_object(
+                     'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets
+                                                     where name = 'company_os_cron_secret')),
+        timeout_milliseconds := 60000
+      );
+    $job$
+  );
 end $$;
 
 -- 設定の確認（秘密の値は表示しない）
 select jobid, jobname, schedule, active
   from cron.job
- where jobname = 'company-os-scheduled-invoices';
+ where jobname in ('company-os-scheduled-invoices', 'company-os-performance-daily');
 
 -- 直近の呼び出し結果を見るとき（設定から 5 分以上たってから実行する）:
 --   select id, status_code, created, left(content, 200) as content

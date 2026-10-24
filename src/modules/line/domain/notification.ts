@@ -74,13 +74,13 @@ export const LINE_EVENT_SPECS: Record<LineEvent, LineEventSpec> = {
   performance_daily_summary: {
     label: '実績の提出状況（1 日 1 回）',
     description:
-      'その日の提出状況を夜に 1 通だけまとめて管理者に知らせます（例: 対象 10 名／提出 8 名／未提出 2 名）。',
+      'その日の提出状況を、会社で決めた時刻（初めは 22 時）に 1 通だけまとめて管理者に知らせます（例: 対象 10 名／提出 8 名／未提出 2 名）。',
     audience: 'admin',
   },
   performance_reminder: {
     label: '実績の未提出（1 日 1 回）',
     description:
-      'その日の実績がまだ出ていない本人に、夜に 1 通だけ催促します（提出済みの人には送りません）。',
+      'その日の実績がまだ出ていない本人に、会社で決めた時刻（初めは 22 時）に 1 通だけ催促します（提出済みの人には送りません）。',
     audience: 'self',
   },
 }

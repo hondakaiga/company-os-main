@@ -167,6 +167,28 @@ export async function countSentThisMonthForSystem(organizationId: string): Promi
   return count ?? 0
 }
 
+/**
+ * 指定の期間に、指定の出来事の通知を 1 通でも送ったか（実績のお知らせを 1 日 1 回にするため）。
+ */
+export async function countSentEventsForSystem(
+  organizationId: string,
+  eventTypes: readonly string[],
+  range: { from: string; to: string },
+): Promise<number> {
+  const supabase = createAdminClient()
+  const { count, error } = await supabase
+    .from('line_messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('organization_id', organizationId)
+    .eq('status', 'sent')
+    .in('event_type', [...eventTypes])
+    .gte('created_at', range.from)
+    .lt('created_at', range.to)
+
+  if (error) throw new Error(`送信記録を確かめられませんでした: ${error.message}`)
+  return count ?? 0
+}
+
 /** 1 通ぶんの結果を残す。送れなかったものも残す（無料枠の管理と原因調査のため）。 */
 export async function recordLineMessage(input: {
   organizationId: string

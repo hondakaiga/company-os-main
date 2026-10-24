@@ -1,5 +1,12 @@
 /**
- * 実績の提出状況のお知らせ（Vercel Cron から毎時呼ばれる）。
+ * 実績の提出状況のお知らせ（Supabase の pg_cron から毎時、Vercel Cron から 22 時台に呼ばれる）。
+ *
+ * 【毎時は Supabase から呼ぶ（2026-10-25）】
+ *   会社ごとに選んだ時刻（既定 22 時）に送るため、Supabase の pg_cron が毎時 5 分にここを呼ぶ
+ *   （supabase/deploy/enable-scheduled-sending.sql・enable-hourly-notices.sql）。
+ *   Vercel の 22 時台の実行は予備として残す。重なっても、同じ日に 2 回は送らない（reminder.ts が送信記録を見る）。
+ *
+ * 以下は Vercel 側の事情（予備の実行が 1 日 1 回である理由）。
  *
  * 【1 日 1 回（UTC 13 時台 = JST 22 時台）走らせる】
  *   送る時刻は会社ごとに選べる（performance_daily_notice_hour、0〜23・JST）。
@@ -29,7 +36,8 @@
  *
  * 【手動で試せるようにする】
  *   ?date=2026-10-09&hour=22 を付けると、その日・その時刻として動かせる。
- *   運用開始の確認と、取りこぼしの再送に使う。
+ *   運用開始の確認と、取りこぼしの再送に使う。その日にもう送っていると送らないので、
+ *   どうしても送り直すときだけ &force=1 を付ける。
  */
 
 import { NextResponse, type NextRequest } from 'next/server'
@@ -66,7 +74,8 @@ export async function GET(request: NextRequest) {
       : currentHourInJst()
 
   try {
-    const outcomes = await sendPerformanceDailyNotices(workDate, hour)
+    const force = request.nextUrl.searchParams.get('force') === '1'
+    const outcomes = await sendPerformanceDailyNotices(workDate, hour, { force })
 
     return NextResponse.json({
       workDate,

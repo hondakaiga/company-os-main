@@ -617,7 +617,11 @@ export function LineTab({ settings, members }: { settings: OrganizationSettings;
               </fieldset>
 
               <div className="field-row">
-                <Field label="実績のお知らせの時刻" name="performance_daily_notice_hour">
+                <Field
+                  label="実績のお知らせの時刻"
+                  name="performance_daily_notice_hour"
+                  hint="未提出の人への催促と、管理者への提出状況を、この時刻に 1 日 1 回送ります（初めは 22 時）。"
+                >
                   <Select
                     name="performance_daily_notice_hour"
                     defaultValue={String(settings.performance_daily_notice_hour)}
@@ -664,7 +668,7 @@ export function LineTab({ settings, members }: { settings: OrganizationSettings;
               <More>
                 <strong>本人宛の通知</strong>（経費の承認・差し戻し、精算、給与明細、実績の未提出）は宛先を変えられません。他人へ回せる余地を作らないためです。<br />
                 <strong>お知らせの時刻</strong>: その日の提出状況（管理者へ）と未提出の催促（本人へ）を、この時刻に 1 回だけ送ります。
-                Vercel の無料プラン（Hobby）では自動の起動が 1 日 1 回（22 時台）に限られるため、22 時以外を選ぶと送られません。<br />
+                初めは 22 時です。会社に合わせて好きな時刻に変えられます（1 日 1 回だけ送ります）。<br />
                 <strong>通数</strong>: この数に達したら送信をやめ、記録だけ残します。有料プランに変えたら上げてください。<br />
                 <strong>友だち追加の URL</strong>: LINE公式アカウントマネージャーの「友だち追加ガイド」で確認できます。<br />
                 <strong>LINE でログイン</strong>: 連携を済ませた人が LINE でログインできます。LINE の中から開いたときはログイン画面を通らずに開きます。

@@ -282,3 +282,20 @@ describe('withDmarc', () => {
     expect(withDmarc(recs)).toHaveLength(2)
   })
 })
+
+describe('実績のお知らせを毎時動かす SQL（2026-10-25）', () => {
+  it('構築用の SQL に、予約送信と実績のお知らせの 2 つのジョブが入っている', () => {
+    const sql = deploy('enable-scheduled-sending.sql')
+    expect(sql).toContain("'company-os-scheduled-invoices'")
+    expect(sql).toContain("'company-os-performance-daily'")
+    expect(sql).toContain("'5 * * * *'")
+    expect(sql).toContain('/api/cron/performance-daily')
+  })
+
+  it('既存の環境向けの SQL は書き換える所が無く、Vault の値を使う', () => {
+    const sql = deploy('enable-hourly-notices.sql')
+    expect(sql).not.toContain('ここに')
+    expect(sql).toContain("name = 'company_os_cron_secret'")
+    expect(sql).toContain("'company-os-performance-daily'")
+  })
+})

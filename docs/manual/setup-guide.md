@@ -731,6 +731,7 @@ DNS の反映が遅れて 1 週間で切り替えられないときは、切り�
 
 1. 「Authentication」→「URL Configuration」→ Site URL: 公開 URL ／ Redirect URLs: `https://<公開 URL のドメイン>/auth/callback`
 2. 「SQL Editor」で `supabase/deploy/enable-scheduled-sending.sql` の「ここだけ書き換える」2 行に、公開 URL と `CRON_SECRET` を入れて実行
+   （請求書の予約送信を 5 分ごと、実績のお知らせを毎時動かします。構築ツールを使った場合はツールが実行済みです）
 
 > 「Authentication」→「Providers」の **「Email」は無効にしないでください。** メールアドレスでのログインと LINE でのログインが、この仕組みを使っています。
 > メールアドレスでのログインのコードは、Supabase からではなくアプリが Resend で送るため、Supabase のメール送信（SMTP）の設定は要りません。

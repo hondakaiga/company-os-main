@@ -30,6 +30,7 @@ import { z } from 'zod'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { notifyLine } from '@/modules/line/notify'
+import { countSentEventsForSystem } from '@/modules/line/system-repository'
 import {
   parseOrganizationSettings,
   type OrganizationSettingRow,
@@ -44,6 +45,7 @@ import {
   type SubmissionException,
   type SubmissionSetting,
 } from './domain/submission'
+import { jstDayRangeIso } from './domain/notice-day'
 
 export interface ReminderOutcome {
   organizationId: string
@@ -107,6 +109,7 @@ export function currentHourInJst(now: Date = new Date()): number {
 export async function sendPerformanceDailyNotices(
   workDate: string,
   hour: number,
+  options: { force?: boolean } = {},
 ): Promise<ReminderOutcome[]> {
   const supabase = createAdminClient()
 
@@ -121,7 +124,7 @@ export async function sendPerformanceDailyNotices(
 
   for (const organization of organizations ?? []) {
     const parsed = z.object({ id: z.string(), name: z.string() }).parse(organization)
-    outcomes.push(await remindOrganization(parsed.id, parsed.name, workDate, hour))
+    outcomes.push(await remindOrganization(parsed.id, parsed.name, workDate, hour, options.force === true))
   }
 
   return outcomes
@@ -132,6 +135,7 @@ async function remindOrganization(
   organizationName: string,
   workDate: string,
   hour: number,
+  force: boolean,
 ): Promise<ReminderOutcome> {
   const base = {
     organizationId,
@@ -166,6 +170,18 @@ async function remindOrganization(
   const wantsReminder = settings.line_notify_events.includes('performance_reminder')
   if (!wantsSummary && !wantsReminder) {
     return { ...base, status: 'skipped', reason: '実績の通知が選ばれていない' }
+  }
+
+  // 1 日 1 回だけ。毎時の呼び出し（Supabase の pg_cron）と 22 時台の呼び出し（Vercel）が重なっても 2 回送らない。
+  // 取りこぼしを手で送り直すときは ?force=1 で飛ばせる
+  const day = jstDayRangeIso(workDate)
+  if (!force && day !== null) {
+    const already = await countSentEventsForSystem(
+      organizationId,
+      ['performance_daily_summary', 'performance_reminder'],
+      day,
+    )
+    if (already > 0) return { ...base, status: 'skipped', reason: 'この日のお知らせは送信済み' }
   }
 
   const weekday = weekdayOf(workDate)
