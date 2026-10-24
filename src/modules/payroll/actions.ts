@@ -20,7 +20,14 @@ import {
   type PayrollResult,
   type WithholdingColumn,
 } from './domain/calculate'
-import { CONTRACT_WITHHOLDINGS, isPrefecture, type ContractWithholding } from './domain/rates'
+import {
+  CONTRACT_WITHHOLDINGS,
+  RULES_REVIEW_BY,
+  formatPlainDate,
+  isPrefecture,
+  rulesReviewState,
+  type ContractWithholding,
+} from './domain/rates'
 import { COMMUTE_METHODS, type CommuteMethod } from './domain/commute'
 import { parseLeavesInput, parseResidentTaxInput, parseStandardHistoryInput } from './domain/profile-json'
 import { getPayrollProfile, payrollCompanyOf, upsertPayrollProfile } from './repository'
@@ -204,5 +211,13 @@ export async function calculatePayrollAction(input: {
   }
 
   const profile = await getPayrollProfile(context.organizationId, input.memberId)
-  return calculatePayroll(input, profile, payrollCompanyOf(context.settings))
+  const result = calculatePayroll(input, profile, payrollCompanyOf(context.settings))
+  // 法令の値の確認期限が切れていたら、結果に必ず書き添える（改正が反映されていないかもしれない）
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
+  if (result.ok && rulesReviewState(today) === 'overdue') {
+    result.warnings.unshift(
+      `料率・税額表の確認期限（${formatPlainDate(RULES_REVIEW_BY)}）を過ぎています。法改正が反映されていないおそれがあるので、保守を頼んでいる先に更新を依頼し、それまでは公表されている料率と照らし合わせてください。`,
+    )
+  }
+  return result
 }

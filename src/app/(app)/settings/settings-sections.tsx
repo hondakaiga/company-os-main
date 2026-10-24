@@ -25,6 +25,7 @@ import {
 } from '@/modules/payroll/domain/rates'
 import type { OrganizationSettings } from '@/modules/organizations/settings'
 import { listToText } from '@/modules/shared/form-data'
+import { PayrollRulesStatus } from '@/components/payroll-rules-status'
 
 /**
  * 会社設定の各タブの中身。page.tsx がタブに合わせて 1 つだけ出す。
@@ -533,10 +534,10 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
             </div>
 
             <More>
-              料率（協会けんぽ・雇用保険・源泉徴収税額表）は公表値を組み込んであり、年度が変わるたびに更新します。
               多くの会社は翌月徴収です（例: 5 月に払う給与から 4 月分の保険料を引く）。
             </More>
           </Form>
+          <PayrollRulesStatus />
         </section>
       )}
 

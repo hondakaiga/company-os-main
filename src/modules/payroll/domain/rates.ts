@@ -428,3 +428,50 @@ export const COMMUTE_VEHICLE_TABLES: readonly CommuteVehicleTable[] = [
 // ---------------------------------------------------------------------------
 
 export const NON_RESIDENT_RATE = 20420
+
+// ---------------------------------------------------------------------------
+// 法令の値を最後に確かめた日と、次に確かめる期限（2026-10-25）
+//
+//   料率・税額表・通勤手当の限度額は法令・告示・協会けんぽの公表値で、毎年（ときには年の途中にも）変わる。
+//   使う会社の経営者が改正を追わなくても済むよう、保守する側が公表値を確かめて、ここを更新して全社へ届ける。
+//   - 期間のある表（健康保険・雇用保険・所得税など）は、期間の外では計算しない（黙って古い値を使わない）
+//   - 期間の無い表（通勤手当・標準報酬月額の等級など）や年の途中の改正に備え、確かめた日と次の期限を持つ。
+//     期限を過ぎると、計算の結果と会社設定の画面に「確認が切れている」と出す
+//   更新したら REVIEWED_ON と REVIEW_BY を進める（docs/operations.md 3-10）。
+// ---------------------------------------------------------------------------
+
+/** 公表値をすべて確かめた日 */
+export const RULES_REVIEWED_ON = '2026-10-25'
+/** 次に確かめる期限（協会けんぽの翌年度の料率は 2 月ごろ公表・3 月分から） */
+export const RULES_REVIEW_BY = '2027-02-20'
+
+/** 登録している表が、どこまでの月・年をカバーしているか（画面に出す） */
+export function rulesCoverage(): Array<{ label: string; until: string }> {
+  const lastPeriod = <T extends { to: { year: number; month: number } }>(rows: readonly T[]): string => {
+    const last = rows.reduce((max, row) => (monthIndex(row.to.year, row.to.month) > monthIndex(max.to.year, max.to.month) ? row : max))
+    return `${last.to.year}年${last.to.month}月分まで`
+  }
+  const lastEmployment = Math.max(...EMPLOYMENT_RATES.map((row) => row.fiscalYear))
+  const lastWithholding = Math.max(...WITHHOLDING_TABLES.map((row) => row.year))
+  return [
+    { label: '健康保険（協会けんぽ）・介護保険', until: lastPeriod(KYOKAI_HEALTH_RATES) },
+    { label: '子ども・子育て支援金', until: lastPeriod(CHILD_SUPPORT_RATES) },
+    { label: '雇用保険', until: `${lastEmployment}年度（${lastEmployment + 1}年3月）まで` },
+    { label: '所得税（源泉徴収税額表）', until: `${lastWithholding}年分まで` },
+  ]
+}
+
+export type RulesReviewState = 'ok' | 'due_soon' | 'overdue'
+
+/** 今日（'YYYY-MM-DD'、日本時間）の時点で、確認の期限はどうか（30 日前から due_soon） */
+export function rulesReviewState(today: string): RulesReviewState {
+  if (today > RULES_REVIEW_BY) return 'overdue'
+  const due = new Date(`${RULES_REVIEW_BY}T00:00:00Z`).getTime()
+  const now = new Date(`${today}T00:00:00Z`).getTime()
+  return due - now <= 30 * 24 * 60 * 60 * 1000 ? 'due_soon' : 'ok'
+}
+
+export function formatPlainDate(value: string): string {
+  const [year, month, day] = value.split('-')
+  return `${Number(year)}/${Number(month)}/${Number(day)}`
+}

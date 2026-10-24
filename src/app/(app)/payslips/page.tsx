@@ -30,6 +30,7 @@ import {
 
 import { PayslipTabs } from './payslip-tabs'
 import { numberOrDraft } from '@/modules/shared/domain/document-number'
+import { PayrollRulesStatus } from '@/components/payroll-rules-status'
 
 export const metadata = { title: '給与明細 | Company OS' }
 
@@ -101,6 +102,8 @@ export default async function PayslipsPage({
           </Link>
         )}
       </div>
+
+      {canManage && <PayrollRulesStatus compact />}
 
       {deleted === '1' && (
         <p className="notice success" role="status">

@@ -1772,3 +1772,7 @@ textarea[rows='2'] { min-height: 64px; }
 .optional-section > summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; }
 .optional-section[open] > summary { margin-bottom: 10px; }
 .optional-section :is(input, select) { background: var(--surface); }
+
+/* 給与計算の法令の値の確認状況（会社設定の給与のタブ） */
+.rules-status { margin-top: 16px; padding: 14px 16px; background: var(--surface-sunken); border-radius: 12px; font-size: 0.9rem; }
+.rules-status ul { margin: 6px 0; padding-left: 1.2em; }
