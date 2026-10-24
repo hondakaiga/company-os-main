@@ -294,3 +294,33 @@ describe('contractWithholding: 業務委託の源泉徴収', () => {
     expect(result.ok && result.warnings.length).toBe(1)
   })
 })
+
+describe('人ごとの健康保険の都道府県（033）', () => {
+  const input = { kind: 'salary' as const, gross: 300000, commute: 0, payDate: '2026-10-25', year: 2026, month: 9 }
+
+  it('人ごとに入れた都道府県の料率を使う（会社は東京、本人は大阪の事業所）', () => {
+    const result = calculatePayroll(input, { ...EMPLOYEE, employmentInsurance: false, healthPrefecture: 'osaka' }, TOKYO)
+    // 300,000 × 10.13% ÷ 2 = 15,195
+    expect(amounts(result)['健康保険料']).toBe(15195)
+    expect(result.ok && result.basis.some((line) => line.includes('大阪府（人ごとの設定）'))).toBe(true)
+  })
+
+  it('入れていなければ会社の都道府県', () => {
+    expect(amounts(calculatePayroll(input, { ...EMPLOYEE, employmentInsurance: false }, TOKYO))['健康保険料']).toBe(14775)
+  })
+
+  it('会社に都道府県が無くても、人ごとに入っていれば計算できる', () => {
+    const result = calculatePayroll(input, { ...EMPLOYEE, healthPrefecture: 'osaka' }, { ...TOKYO, prefecture: null })
+    expect(amounts(result)['健康保険料']).toBe(15195)
+  })
+
+  it('健康保険組合の会社では組合の料率を使い、注意を出す', () => {
+    const result = calculatePayroll(
+      input,
+      { ...EMPLOYEE, employmentInsurance: false, healthPrefecture: 'osaka' },
+      { ...TOKYO, prefecture: null, healthRatePercent: 9.2, careRatePercent: 1.6 },
+    )
+    expect(amounts(result)['健康保険料']).toBe(13800)
+    expect(result.ok && result.warnings.some((line) => line.includes('健康保険組合の料率で計算しました'))).toBe(true)
+  })
+})

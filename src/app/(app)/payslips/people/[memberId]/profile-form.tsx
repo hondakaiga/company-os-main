@@ -19,6 +19,7 @@ import {
 import {
   CONTRACT_WITHHOLDINGS,
   CONTRACT_WITHHOLDING_LABELS,
+  PREFECTURES,
   STANDARD_MONTHLY_VALUES,
 } from '@/modules/payroll/domain/rates'
 import { updatePayrollProfileAction } from '@/modules/payroll/actions'
@@ -38,9 +39,12 @@ function Submit() {
 export function PayrollProfileForm({
   memberId,
   profile,
+  companyHealth,
 }: {
   memberId: string
   profile: PayrollProfile
+  /** 会社設定の健康保険（例: 「協会けんぽ 東京都」「健康保険組合」「未設定」） */
+  companyHealth: { label: string; union: boolean }
 }) {
   const [state, action] = useActionState(updatePayrollProfileAction, IDLE)
 
@@ -68,6 +72,23 @@ export function PayrollProfileForm({
         <input type="checkbox" name="social_insurance" defaultChecked={profile.socialInsurance} />
         <span>社会保険（健康保険・厚生年金）に入っている</span>
       </label>
+
+      <div className="field">
+        <label htmlFor="health_prefecture">健康保険の都道府県（協会けんぽ）</label>
+        <select id="health_prefecture" name="health_prefecture" defaultValue={profile.healthPrefecture ?? ''}>
+          <option value="">会社の設定と同じ（{companyHealth.label}）</option>
+          {PREFECTURES.map(([code, label]) => (
+            <option key={code} value={code}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <p className="hint">
+          {companyHealth.union
+            ? '会社が健康保険組合のため、ここは使いません（組合の料率で計算します）。'
+            : '料率は本人の住所ではなく、加入している事業所の都道府県で決まります。別の都道府県の支店など（そこで社会保険に加入している）に所属する人だけ変えてください。協会けんぽから届く書類の支部名（例: 大阪支部）で確かめられます。'}
+        </p>
+      </div>
 
       <div className="field">
         <label htmlFor="standard_monthly">標準報酬月額</label>

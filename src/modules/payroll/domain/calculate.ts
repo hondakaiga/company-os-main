@@ -80,6 +80,12 @@ export interface PayrollProfile {
   birthDate: string | null
   /** 社会保険（健康保険・厚生年金）に入っている */
   socialInsurance: boolean
+  /**
+   * 協会けんぽの都道府県（この人が加入している事業所の所在地。033）。null なら会社の設定と同じ。
+   * 料率は住所ではなく、加入している事業所（適用事業所）の都道府県で決まる。
+   * 支店などが別の都道府県で適用事業所になっていて、そこで加入している人だけ変える。
+   */
+  healthPrefecture: Prefecture | null
   /** 雇用保険に入っている */
   employmentInsurance: boolean
   /** 登録した標準報酬月額（健康保険の等級の額）。null ならその月の総額から仮に決める */
@@ -98,6 +104,7 @@ export interface PayrollProfile {
 export const EMPTY_PAYROLL_PROFILE: PayrollProfile = {
   birthDate: null,
   socialInsurance: false,
+  healthPrefecture: null,
   employmentInsurance: false,
   standardMonthly: null,
   withholdingColumn: 'kou',
@@ -389,17 +396,23 @@ export function calculatePayroll(
     if (status.health) {
       let healthRate: number
       let careRate: number
+      // 協会けんぽの都道府県は、人ごとの設定（加入している事業所）があればそれ、無ければ会社の設定
+      const kyokaiPrefecture = profile.healthPrefecture ?? company.prefecture
       if (company.healthRatePercent !== null) {
+        if (profile.healthPrefecture !== null) {
+          warnings.push('健康保険組合の料率で計算しました（人ごとの都道府県は、協会けんぽのときだけ使います）。')
+        }
         healthRate = percentToRate(company.healthRatePercent)
         careRate = percentToRate(company.careRatePercent ?? 0)
         basis.push(`健康保険組合の料率 ${formatRate(healthRate)}（介護 ${formatRate(careRate)}）`)
         if (status.care && company.careRatePercent === null) {
           return {
             ok: false,
-            message: '健康保険組合の介護保険料率が未設定です（会社設定 → 給与計算）。',
+            message: '健康保険組合の介護保険料率が未設定です（会社設定 →「給与」のタブ）。',
           }
         }
-      } else if (company.prefecture !== null) {
+      } else if (kyokaiPrefecture !== null) {
+        const prefecture = kyokaiPrefecture
         const health = KYOKAI_HEALTH_RATES.find((item) => inPeriod(item, premium))
         const care = KYOKAI_CARE_RATES.find((item) => inPeriod(item, premium))
         if (health === undefined || care === undefined) {
@@ -408,15 +421,15 @@ export function calculatePayroll(
             message: `${formatMonth(premium)}の健康保険料率がまだ登録されていません。今月は控除を手で入れてください。`,
           }
         }
-        healthRate = health.rates[company.prefecture]
+        healthRate = health.rates[prefecture]
         careRate = care.rate
         basis.push(
-          `協会けんぽ ${PREFECTURE_LABELS[company.prefecture]} ${formatRate(healthRate)}（介護 ${formatRate(careRate)}）`,
+          `協会けんぽ ${PREFECTURE_LABELS[prefecture]}${profile.healthPrefecture !== null ? '（人ごとの設定）' : ''} ${formatRate(healthRate)}（介護 ${formatRate(careRate)}）`,
         )
       } else {
         return {
           ok: false,
-          message: '健康保険の都道府県（または組合の料率）が未設定です（会社設定 → 給与計算）。',
+          message: '健康保険の都道府県（または組合の料率）が未設定です（会社設定 →「給与」のタブ）。',
         }
       }
 

@@ -905,6 +905,7 @@ export interface Database {
           updated_at: string
           created_by: string | null
           updated_by: string | null
+          health_prefecture: string | null
         }
         Insert: {
           organization_id: string
@@ -923,6 +924,7 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          health_prefecture?: string | null
         }
         Update: {
           organization_id?: string
@@ -941,6 +943,7 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          health_prefecture?: string | null
         }
         Relationships: []
       }

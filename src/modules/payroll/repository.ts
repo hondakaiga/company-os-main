@@ -23,6 +23,7 @@ interface ProfileRow {
   member_id: string
   birth_date: string | null
   social_insurance: boolean
+  health_prefecture: string | null
   employment_insurance: boolean
   standard_monthly: number | null
   withholding_column: string
@@ -33,12 +34,13 @@ interface ProfileRow {
 }
 
 const COLUMNS =
-  'member_id, birth_date, social_insurance, employment_insurance, standard_monthly, withholding_column, dependents, resident_tax_june, resident_tax_monthly, contract_withholding'
+  'member_id, birth_date, social_insurance, health_prefecture, employment_insurance, standard_monthly, withholding_column, dependents, resident_tax_june, resident_tax_monthly, contract_withholding'
 
 function toProfile(row: ProfileRow): PayrollProfile {
   return {
     birthDate: row.birth_date,
     socialInsurance: row.social_insurance,
+    healthPrefecture: isPrefecture(row.health_prefecture) ? row.health_prefecture : null,
     employmentInsurance: row.employment_insurance,
     standardMonthly: row.standard_monthly,
     withholdingColumn: (WITHHOLDING_COLUMNS as readonly string[]).includes(row.withholding_column)
@@ -93,6 +95,7 @@ export async function upsertPayrollProfile(
   const values = {
     birth_date: profile.birthDate,
     social_insurance: profile.socialInsurance,
+    health_prefecture: profile.healthPrefecture,
     employment_insurance: profile.employmentInsurance,
     standard_monthly: profile.standardMonthly,
     withholding_column: profile.withholdingColumn,

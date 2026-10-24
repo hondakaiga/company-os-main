@@ -12,7 +12,9 @@ import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
-import { getPayrollProfile } from '@/modules/payroll/repository'
+import type { OrganizationSettings } from '@/modules/organizations/settings'
+import { PREFECTURE_LABELS } from '@/modules/payroll/domain/rates'
+import { getPayrollProfile, payrollCompanyOf } from '@/modules/payroll/repository'
 import { isArchivable } from '@/modules/payslips/archive'
 import { PAYSLIP_TITLES, formatPayDate } from '@/modules/payslips/domain/payslip'
 import { listPayslips } from '@/modules/payslips/repository'
@@ -137,8 +139,20 @@ export default async function PayslipPersonPage({
           明細を作る画面の「総額から計算」で「控除を計算して入れる」を押すと、ここの設定で健康保険・厚生年金・雇用保険・
           所得税・住民税を計算して控除の欄に入れます。
         </p>
-        <PayrollProfileForm memberId={memberId} profile={profile} />
+        <PayrollProfileForm
+          memberId={memberId}
+          profile={profile}
+          companyHealth={companyHealthOf(context.settings)}
+        />
       </section>
     </main>
   )
+}
+
+/** 人ごとの設定で「会社の設定と同じ」と出すための、会社の健康保険の説明。 */
+function companyHealthOf(settings: OrganizationSettings): { label: string; union: boolean } {
+  const company = payrollCompanyOf(settings)
+  if (company.healthRatePercent !== null) return { label: '健康保険組合', union: true }
+  if (company.prefecture !== null) return { label: PREFECTURE_LABELS[company.prefecture], union: false }
+  return { label: '未設定', union: false }
 }

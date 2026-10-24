@@ -453,7 +453,11 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
               </Field>
 
               <div className="kyokai-only">
-                <Field label="協会けんぽの都道府県" name="payroll_prefecture" hint="社会保険の適用事業所がある都道府県。">
+                <Field
+                  label="協会けんぽの都道府県"
+                  name="payroll_prefecture"
+                  hint="会社（社会保険の適用事業所）の都道府県。住所ではありません。別の都道府県の事業所で加入している人は、給与明細 →「人ごと」で変えられます。"
+                >
                   <Select
                     name="payroll_prefecture"
                     defaultValue={settings.payroll_prefecture ?? ''}

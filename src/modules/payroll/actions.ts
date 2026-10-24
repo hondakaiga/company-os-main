@@ -20,7 +20,7 @@ import {
   type PayrollResult,
   type WithholdingColumn,
 } from './domain/calculate'
-import { CONTRACT_WITHHOLDINGS, type ContractWithholding } from './domain/rates'
+import { CONTRACT_WITHHOLDINGS, isPrefecture, type ContractWithholding } from './domain/rates'
 import { getPayrollProfile, payrollCompanyOf, upsertPayrollProfile } from './repository'
 
 function isDate(value: string): boolean {
@@ -53,6 +53,11 @@ export async function updatePayrollProfileAction(
     return failure('標準報酬月額は一覧から選んでください。')
   }
 
+  const prefectureRaw = text(formData, 'health_prefecture')
+  if (prefectureRaw !== null && !isPrefecture(prefectureRaw)) {
+    return failure('健康保険の都道府県は一覧から選んでください。')
+  }
+
   const column = text(formData, 'withholding_column') ?? 'kou'
   if (!(WITHHOLDING_COLUMNS as readonly string[]).includes(column)) {
     return failure('所得税の欄（甲欄・乙欄）を選んでください。')
@@ -77,6 +82,7 @@ export async function updatePayrollProfileAction(
   const profile: PayrollProfile = {
     birthDate,
     socialInsurance: checkbox(formData, 'social_insurance'),
+    healthPrefecture: prefectureRaw,
     employmentInsurance: checkbox(formData, 'employment_insurance'),
     standardMonthly,
     withholdingColumn: column as WithholdingColumn,
