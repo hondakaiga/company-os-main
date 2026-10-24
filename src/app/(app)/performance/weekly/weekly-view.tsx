@@ -1,15 +1,16 @@
 import Link from 'next/link'
 
 import { MonthSwitch } from '@/components/month-switch'
+import type { BusinessLevels } from '@/modules/performance/domain/business'
 import type { ItemSettings } from '@/modules/performance/domain/performance'
-import {
-  WEEKLY_GROUP_LABELS,
-  type WeeklyGroupBy,
-  type WeeklyRow,
-} from '@/modules/performance/domain/weekly'
+import { type WeeklyGroupBy, type WeeklyRow } from '@/modules/performance/domain/weekly'
 import type { YearMonth } from '@/modules/shared/domain/month'
 
-const GROUPS: readonly WeeklyGroupBy[] = ['carrier', 'company', 'site']
+function groupLabel(group: WeeklyGroupBy, levels: BusinessLevels): string {
+  if (group === 'carrier') return levels.level1
+  if (group === 'company') return levels.level2 ?? levels.level1
+  return levels.level3
+}
 
 function shortDate(date: string): string {
   return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
@@ -24,6 +25,9 @@ export function WeeklyView({
   thisMonth,
   monthKey,
   itemSet,
+  levels,
+  businessId,
+  businessTabs,
 }: {
   rows: readonly WeeklyRow[]
   skippedSites: readonly string[]
@@ -32,28 +36,36 @@ export function WeeklyView({
   thisMonth: YearMonth
   monthKey: string
   itemSet: ItemSettings
+  levels: BusinessLevels
+  /** 事業が複数あるときだけ（URL に ?b= を付ける） */
+  businessId: string | null
+  businessTabs: React.ReactNode
 }) {
   const href = (target: string, groupBy: WeeklyGroupBy): string =>
-    `/performance/weekly?month=${target}&by=${groupBy}`
+    `/performance/weekly?month=${target}&by=${groupBy}${businessId === null ? '' : `&b=${businessId}`}`
   const items = itemSet.visible
+  // 2 段目を使わない事業では「〇〇ごと」は 2 つ
+  const groups: WeeklyGroupBy[] = levels.level2 === null ? ['carrier', 'site'] : ['carrier', 'company', 'site']
 
   return (
     <main>
       <h1>週次の実績</h1>
       <p className="muted">
-        週ごとの件数です。週の区切りは、現場ごとに実績のマスタで決めた「週のはじまり」の曜日です。
+        週ごとの件数です。週の区切りは、{levels.level3}ごとに実績のマスタで決めた「週のはじまり」の曜日です。
         週は、始まった日の月に入ります。
       </p>
 
+      {businessTabs}
+
       <nav className="button-row filter-row" aria-label="集計の単位">
-        {GROUPS.map((item) => (
+        {groups.map((item) => (
           <Link
             key={item}
             href={href(monthKey, item)}
             className={item === group ? 'button' : 'button secondary'}
             aria-current={item === group ? 'page' : undefined}
           >
-            {WEEKLY_GROUP_LABELS[item]}
+            {groupLabel(item, levels)}ごと
           </Link>
         ))}
       </nav>
@@ -62,14 +74,14 @@ export function WeeklyView({
 
       {skippedSites.length > 0 && (
         <p className="notice" role="status">
-          週のはじまりが未設定の現場は集計に入っていません: {skippedSites.join('、')}。
+          週のはじまりが未設定の{levels.level3}は集計に入っていません: {skippedSites.join('、')}。
           <Link href="/settings/performance">実績のマスタ</Link>で曜日を入れてください。
         </p>
       )}
 
       <section className="panel">
         <h2>
-          {WEEKLY_GROUP_LABELS[group]}・{selected.year}年{selected.month}月
+          {groupLabel(group, levels)}ごと・{selected.year}年{selected.month}月
         </h2>
         {rows.length === 0 ? (
           <p className="muted">この月に始まる週の実績はありません。</p>
@@ -78,7 +90,7 @@ export function WeeklyView({
             <table>
               <thead>
                 <tr>
-                  <th>{group === 'carrier' ? 'キャリア' : group === 'company' ? '会社名' : '現場'}</th>
+                  <th>{groupLabel(group, levels)}</th>
                   <th>週</th>
                   {items.map((item) => (
                     <th key={item} className="amount">

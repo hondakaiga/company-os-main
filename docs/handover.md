@@ -51,6 +51,7 @@
 | 請求書の発行・送信・予約送信 | 完成 | 有効 | `modules/invoices` |
 | 受領請求書（メール転送で取り込む） | 完成 | 有効 | `modules/received-invoices` |
 | 実績管理（携帯販売） | 完成 | **無効** | `modules/performance` |
+| 実績の複数事業（事業ごとに段の呼び名・項目） | 完成（ADR 0019） | 実績と同じ | `performance/domain/business.ts`, `performance/scope.ts` |
 | 出勤予定（シフト制） | 完成 | — | `/performance/schedule` |
 | 交通費（出勤日ごとに 1 行） | 完成 | — | `/expenses/transport` |
 | 未入金の可視化 | 完成 | — | `/invoices/unpaid` |
@@ -62,7 +63,7 @@
 | **LINE 通知（段 1）** | 完成 | **無効** | `modules/line` |
 | **LINE ログイン・LIFF（段 2・段 3）** | 実装済み・**LINE 側の設定と実機確認が未了** | **無効** | `modules/line/login*.ts`, `/liff`, `/auth/line` |
 
-マイグレーションは `001` 〜 `031` まで。`027`（給与明細の閲覧ルール）・`028`（実績のクライアントを任意に）は**本番への適用は利用者が行う**（HANDOVER-LOCAL.md に適用状況を書く）。
+マイグレーションは `001` 〜 `032` まで。`027`（給与明細の閲覧ルール）・`028`（実績のクライアントを任意に）は**本番への適用は利用者が行う**（HANDOVER-LOCAL.md に適用状況を書く）。
 
 ### 1-3. LINE 通知の到達点（最後に作った機能）
 
@@ -154,6 +155,9 @@ export DATABASE_URL="postgres://postgres@127.0.0.1:54322/postgres"
   （`do $$ if not exists`、`create table/index if not exists`、`drop trigger/policy if exists`）。
 - 貼る前に**プロジェクト名を必ず確認**してください。
   別プロジェクトのタブに貼って `schema "app" does not exist` で失敗した事故が 2 回あります。
+- **テンプレートのアプリ（検証用 company-os-tokyo）と各顧客（Vertex など）の両方に流します。**
+  テンプレートのリポジトリに Push すると検証用のアプリも新しくなるため、検証用の DB に流し忘れると
+  「This page couldn't load」になります（2026-10-23 に 029〜031 で起きた）。
 
 ### 2-4. 新しい会社固有の値が必要になったら
 

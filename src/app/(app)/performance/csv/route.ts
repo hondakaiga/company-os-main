@@ -13,11 +13,11 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { requireMember } from '@/modules/auth/context'
-import { resolveItemSettings } from '@/modules/performance/domain/performance'
 import { canViewAll } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import { toPerformanceCsv, type CsvDayOnlyRow, type CsvEntryRow } from '@/modules/performance/csv'
 import { listCarriers, listClients, listDays, listSites } from '@/modules/performance/repository'
+import { loadPerformanceScope } from '@/modules/performance/scope'
 import { formatYearMonth, monthRange, parseYearMonth } from '@/modules/shared/domain/month'
 
 export const dynamic = 'force-dynamic'
@@ -42,6 +42,13 @@ export async function GET(request: NextRequest): Promise<Response> {
   }
 
   const range = monthRange(selected)
+
+  const performanceScope = await loadPerformanceScope(
+    context.organizationId,
+    context.settings,
+    request.nextUrl.searchParams.get('b'),
+  )
+  const { business } = performanceScope
 
   const [days, members, carriers, sites, clients] = await Promise.all([
     listDays(context.organizationId, {
@@ -72,10 +79,20 @@ export async function GET(request: NextRequest): Promise<Response> {
 
   const rows: Array<CsvEntryRow | CsvDayOnlyRow> = []
 
+  // 事業が複数あるときは、その事業の明細だけ（項目の列が事業ごとに違うため。032）
+  const inBusiness = new Set(
+    carriers.filter((carrier) => carrier.businessId === business.id).map((carrier) => carrier.id),
+  )
+
   for (const day of sorted) {
     const name = memberName(day.memberId)
+    const entries = performanceScope.multiple
+      ? day.entries.filter((entry) => inBusiness.has(entry.carrierId))
+      : day.entries
+    // ほかの事業でだけ稼働した日は、この事業の CSV に出さない
+    if (performanceScope.multiple && day.entries.length > 0 && entries.length === 0) continue
 
-    if (day.entries.length === 0) {
+    if (entries.length === 0) {
       rows.push({
         workDate: day.workDate,
         memberName: name,
@@ -85,7 +102,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       continue
     }
 
-    for (const entry of day.entries) {
+    for (const entry of entries) {
       rows.push({
         workDate: day.workDate,
         memberName: name,
@@ -101,13 +118,15 @@ export async function GET(request: NextRequest): Promise<Response> {
 
   const yearMonth = formatYearMonth(selected)
   const suffix = scope === 'all' ? 'all' : 'mine'
+  const { levels } = business
 
   return new NextResponse(toPerformanceCsv(
       rows,
-      resolveItemSettings(
-        context.settings.performance_item_labels,
-        context.settings.performance_items_hidden,
-      ),
+      business.itemSet,
+      {
+        parent: levels.level2 === null ? levels.level1 : `${levels.level1}（${levels.level2}）`,
+        leaf: levels.level3,
+      },
     ), {
     headers: {
       'content-type': 'text/csv; charset=utf-8',

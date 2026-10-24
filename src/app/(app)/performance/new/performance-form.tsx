@@ -38,8 +38,18 @@ import { IDLE } from '@/modules/shared/action-result'
 
 export interface CarrierChoice {
   id: string
+  /** 属する事業（032） */
+  businessId: string
   name: string
   usage: CarrierItemUsage
+}
+
+/** 事業ごとの段の呼び名と項目（032） */
+export interface BusinessChoice {
+  id: string
+  name: string
+  levels: { level1: string; level2: string | null; level3: string }
+  itemSet: ItemSettings
 }
 
 export interface SiteChoice {
@@ -69,6 +79,8 @@ type CountInputs = Record<PerformanceItem, string>
 /** 画面上の 1 明細。id はキーのためだけに使う。 */
 interface EntryRow {
   key: number
+  /** 画面で選んでいる事業（送らない。キャリアから決まる） */
+  businessId: string
   carrierId: string
   siteId: string
   clientId: string
@@ -96,9 +108,14 @@ export interface RecentCombination {
   clientId: string
 }
 
-function newRow(key: number, recent: RecentCombination | null): EntryRow {
+function newRow(
+  key: number,
+  recent: RecentCombination | null,
+  businessOf: (carrierId: string) => string,
+): EntryRow {
   return {
     key,
+    businessId: businessOf(recent?.carrierId ?? ''),
     carrierId: recent?.carrierId ?? '',
     siteId: recent?.siteId ?? '',
     clientId: recent?.clientId ?? '',
@@ -107,8 +124,8 @@ function newRow(key: number, recent: RecentCombination | null): EntryRow {
 }
 
 export interface PerformanceFormProps {
-  /** 会社で使う実績項目と名前（030） */
-  itemSet: ItemSettings
+  /** 事業ごとの段の呼び名と項目（032）。少なくとも 1 つ */
+  businesses: readonly BusinessChoice[]
   carriers: readonly CarrierChoice[]
   sites: readonly SiteChoice[]
   clients: readonly ClientChoice[]
@@ -256,13 +273,17 @@ function PerformanceFormBody({
   memberName,
   onBehalf,
   transport,
-  itemSet,
+  businesses,
   onStartAnother,
 }: PerformanceFormProps & {
   /** 登録後に「別の日を登録する」を押したとき。 */
   onStartAnother: () => void
 }) {
   const [state, formAction] = useActionState(savePerformanceDayAction, IDLE)
+
+  const firstBusiness = businesses[0]?.id ?? ''
+  const businessOf = (carrierId: string): string =>
+    carriers.find((carrier) => carrier.id === carrierId)?.businessId ?? firstBusiness
 
   const [worked, setWorked] = useState<string>(
     existing === undefined ? '' : existing.worked ? 'true' : 'false',
@@ -272,6 +293,7 @@ function PerformanceFormBody({
     if (existing !== undefined && existing.entries.length > 0) {
       return existing.entries.map((entry, index) => ({
         key: index,
+        businessId: businessOf(entry.carrierId),
         carrierId: entry.carrierId,
         siteId: entry.siteId,
         clientId: entry.clientId,
@@ -279,7 +301,7 @@ function PerformanceFormBody({
       }))
     }
     // 新規なら 1 行だけ開いておく（毎回「追加」を押させない）
-    return [newRow(0, recent)]
+    return [newRow(0, recent, businessOf)]
   })
 
   const [nextKey, setNextKey] = useState(rows.length)
@@ -313,6 +335,7 @@ function PerformanceFormBody({
       ...current,
       {
         key: nextKey,
+        businessId: last?.businessId ?? firstBusiness,
         carrierId: last?.carrierId ?? '',
         siteId: '',
         clientId: last?.clientId ?? '',
@@ -326,10 +349,11 @@ function PerformanceFormBody({
     setRows((current) => (current.length <= 1 ? current : current.filter((row) => row.key !== key)))
   }
 
-  const carrierOptions = carriers.map((carrier) => ({
-    value: carrier.id,
-    label: carrier.name,
-  }))
+  const carrierOptionsFor = (businessId: string) =>
+    carriers
+      .filter((carrier) => carrier.businessId === businessId)
+      .map((carrier) => ({ value: carrier.id, label: carrier.name }))
+  const businessOptions = businesses.map((business) => ({ value: business.id, label: business.name }))
 
   const isEditing = existing !== undefined
 
@@ -438,17 +462,22 @@ function PerformanceFormBody({
             {carriers.length === 0 || sites.length === 0 || (useClients && clients.length === 0) ? (
               <p className="notice error" role="alert">
                 実績を登録するための準備ができていません。
-                {carriers.length === 0 && ' キャリアが未登録です。'}
-                {sites.length === 0 && ' 現場が未登録です。'}
+                {carriers.length === 0 && ' 選択肢（マスタ）が未登録です。'}
+                {carriers.length > 0 && sites.length === 0 && ' 最後の段の選択肢が未登録です。'}
                 {useClients && clients.length === 0 && ' クライアント（取引先）が未登録です。'}
                 管理者に登録を依頼してください。
               </p>
             ) : (
               <>
                 {rows.map((row, index) => {
+                  const business = businesses.find((item) => item.id === row.businessId) ?? businesses[0]
+                  if (business === undefined) return null
+                  const { levels, itemSet } = business
+                  const parentTitle =
+                    levels.level2 === null ? levels.level1 : `${levels.level1}（${levels.level2}）`
                   const carrier = carriers.find((item) => item.id === row.carrierId)
                   const availableSites = sites.filter((site) => site.carrierId === row.carrierId)
-                  // 会社で使う項目のうち、選んだキャリアで扱う項目だけ（030）
+                  // 事業で使う項目のうち、選んだ行で扱う項目だけ（030・032）
                   const items = itemSet.visible.filter(
                     (item) => carrier === undefined || carrier.usage[item],
                   )
@@ -468,22 +497,39 @@ function PerformanceFormBody({
                         )}
                       </div>
 
+                      {businesses.length > 1 && (
+                        <fieldset className="field">
+                          <legend>
+                            事業<span className="required"> ※必須</span>
+                          </legend>
+                          <ChoiceGroup
+                            name={`entries.${index}.business`}
+                            value={row.businessId}
+                            // 事業を変えたら選び直す（選択肢は事業ごとに違うため）
+                            onChange={(value) =>
+                              updateRow(row.key, { businessId: value, carrierId: '', siteId: '' })
+                            }
+                            options={businessOptions}
+                          />
+                        </fieldset>
+                      )}
+
                       <fieldset className="field">
                         <legend>
-                          キャリア<span className="required"> ※必須</span>
+                          {parentTitle}<span className="required"> ※必須</span>
                         </legend>
                         <ChoiceGroup
                           name={`entries.${index}.carrier_id`}
                           value={row.carrierId}
-                          // キャリアを変えたら現場を選び直す（現場はキャリアに紐づくため）
+                          // 上の段を変えたら下の段を選び直す（下の段は上の段に紐づくため）
                           onChange={(value) => updateRow(row.key, { carrierId: value, siteId: '' })}
-                          options={carrierOptions}
+                          options={carrierOptionsFor(business.id)}
                         />
                       </fieldset>
 
                       <div className="field">
                         <label htmlFor={`entries.${index}.site_id`}>
-                          現場<span className="required"> ※必須</span>
+                          {levels.level3}<span className="required"> ※必須</span>
                         </label>
                         <select
                           id={`entries.${index}.site_id`}
@@ -494,7 +540,7 @@ function PerformanceFormBody({
                         >
                           <option value="">
                             {row.carrierId === ''
-                              ? '先にキャリアを選んでください'
+                              ? `先に${levels.level1}を選んでください`
                               : '選択してください'}
                           </option>
                           {availableSites.map((site) => (
@@ -505,7 +551,7 @@ function PerformanceFormBody({
                         </select>
                         {row.carrierId !== '' && availableSites.length === 0 && (
                           <p className="hint warning">
-                            このキャリアの現場が登録されていません。管理者に登録を依頼してください。
+                            この{levels.level1}の{levels.level3}が登録されていません。管理者に登録を依頼してください。
                           </p>
                         )}
                       </div>

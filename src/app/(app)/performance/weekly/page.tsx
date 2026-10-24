@@ -9,7 +9,7 @@ import { redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
 import { canViewAll } from '@/modules/auth/domain/roles'
-import { resolveItemSettings } from '@/modules/performance/domain/performance'
+import { BusinessTabs } from '@/components/business-tabs'
 import {
   aggregateWeekly,
   weeklyFetchRange,
@@ -18,6 +18,7 @@ import {
   type WeeklySite,
 } from '@/modules/performance/domain/weekly'
 import { listCarriers, listEntriesInRange, listSites } from '@/modules/performance/repository'
+import { loadPerformanceScope, withBusiness } from '@/modules/performance/scope'
 import { WeeklyView } from './weekly-view'
 import {
   formatYearMonth,
@@ -36,20 +37,26 @@ function todayInJst(): string {
 export default async function WeeklyPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; by?: string }>
+  searchParams: Promise<{ month?: string; by?: string; b?: string }>
 }) {
   const context = await requireMember()
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
   if (!canViewAll(context.role)) redirect('/settings/no-permission')
 
-  const { month, by } = await searchParams
+  const { month, by, b } = await searchParams
+  const scope = await loadPerformanceScope(context.organizationId, context.settings, b)
+  const { business } = scope
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
   const selected = parseYearMonth(month) ?? thisMonth
   const monthKey = formatYearMonth(selected)
-  const group: WeeklyGroupBy = GROUPS.includes(by as WeeklyGroupBy) ? (by as WeeklyGroupBy) : 'carrier'
+  const requestedGroup: WeeklyGroupBy = GROUPS.includes(by as WeeklyGroupBy) ? (by as WeeklyGroupBy) : 'carrier'
+  // 2 段目を使わない事業では「2 段目ごと」は無い
+  const group: WeeklyGroupBy =
+    requestedGroup === 'company' && business.levels.level2 === null ? 'carrier' : requestedGroup
 
   const [carriers, sites, entries] = await Promise.all([
-    listCarriers(context.organizationId),
+    // 事業の 1 段目＋2 段目だけ（ほかの事業の明細は集計に入らない）
+    listCarriers(context.organizationId, { businessId: business.id === '' ? undefined : business.id }),
     listSites(context.organizationId),
     listEntriesInRange(context.organizationId, weeklyFetchRange(monthKey)),
   ])
@@ -74,10 +81,16 @@ export default async function WeeklyPage({
       selected={selected}
       thisMonth={thisMonth}
       monthKey={monthKey}
-      itemSet={resolveItemSettings(
-        context.settings.performance_item_labels,
-        context.settings.performance_items_hidden,
-      )}
+      itemSet={business.itemSet}
+      levels={business.levels}
+      businessId={scope.multiple ? business.id : null}
+      businessTabs={
+        <BusinessTabs
+          businesses={scope.businesses}
+          selectedId={business.id}
+          hrefFor={(id) => withBusiness('/performance/weekly', { month: monthKey, by: group }, id)}
+        />
+      }
     />
   )
 }

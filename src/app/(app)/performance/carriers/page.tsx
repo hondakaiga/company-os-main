@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { BusinessTabs } from '@/components/business-tabs'
 import { LineChart } from '@/components/line-chart'
 import { requireMember } from '@/modules/auth/context'
 import { canViewAll } from '@/modules/auth/domain/roles'
@@ -17,12 +18,10 @@ import {
   monthOverMonth,
   monthOverMonthTone,
 } from '@/modules/performance/domain/month-over-month'
-import {
-  resolveItemSettings,
-  usedItems,
-  type PerformanceItem,
-} from '@/modules/performance/domain/performance'
-import { caseCount } from '@/modules/performance/domain/productivity'
+import { breakdownTitle } from '@/modules/performance/domain/business'
+import { usedItems, type PerformanceCounts, type PerformanceItem } from '@/modules/performance/domain/performance'
+import { caseCount as countCases, caseFormula } from '@/modules/performance/domain/productivity'
+import { loadPerformanceScope, withBusiness } from '@/modules/performance/scope'
 import {
   listCarriers,
   listClients,
@@ -37,7 +36,7 @@ import {
   yearMonthOfDate,
 } from '@/modules/shared/domain/month'
 
-export const metadata = { title: 'キャリア別の実績 | Company OS' }
+export const metadata = { title: '内訳の実績 | Company OS' }
 
 function todayInJst(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
@@ -63,17 +62,18 @@ function todayInJst(): string {
 export default async function CarrierPerformancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; carrier?: string }>
+  searchParams: Promise<{ month?: string; carrier?: string; b?: string }>
 }) {
   const context = await requireMember()
-  const itemSet = resolveItemSettings(
-    context.settings.performance_item_labels,
-    context.settings.performance_items_hidden,
-  )
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
   if (!canViewAll(context.role)) redirect('/settings/no-permission')
 
-  const { month, carrier: carrierParam } = await searchParams
+  const { month, carrier: carrierParam, b } = await searchParams
+  const scope = await loadPerformanceScope(context.organizationId, context.settings, b)
+  const { business } = scope
+  const { itemSet, rule, levels } = business
+  const caseCount = (counts: PerformanceCounts): number => countCases(counts, rule)
+  const title = `${breakdownTitle(levels)}の実績`
 
   const today = todayInJst()
   const thisMonth = yearMonthOfDate(today) ?? { year: 2026, month: 1 }
@@ -87,7 +87,7 @@ export default async function CarrierPerformancePage({
   const useClients = context.settings.performance_client_enabled
 
   const [carriers, sites, clients, breakdown] = await Promise.all([
-    listCarriers(context.organizationId),
+    listCarriers(context.organizationId, { businessId: business.id === '' ? undefined : business.id }),
     listSites(context.organizationId),
     useClients ? listClients(context.organizationId) : Promise.resolve([]),
     // 推移と当月・前月を 1 回でまとめて取る。
@@ -110,14 +110,22 @@ export default async function CarrierPerformancePage({
       : (clients.find((item) => item.id === id)?.name ?? '（不明）')
 
   const href = (target: { year: number; month: number }, carrierId: string): string =>
-    `/performance/carriers?month=${formatYearMonth(target)}&carrier=${carrierId}`
+    `/performance/carriers?month=${formatYearMonth(target)}&carrier=${carrierId}${scope.multiple ? `&b=${business.id}` : ''}`
+  const tabsNav = (
+    <BusinessTabs
+      businesses={scope.businesses}
+      selectedId={business.id}
+      hrefFor={(id) => withBusiness('/performance/carriers', { month: formatYearMonth(selected) }, id)}
+    />
+  )
 
   if (current === undefined) {
     return (
       <main>
-        <h1>キャリア別の実績</h1>
+        <h1>{title}</h1>
+        {tabsNav}
         <p className="notice" role="status">
-          キャリアがまだ登録されていません。 <Link href="/settings/performance">実績のマスタ</Link>{' '}
+          {levels.level1}がまだ登録されていません。 <Link href="/settings/performance">実績のマスタ</Link>{' '}
           で登録してください。
         </p>
       </main>
@@ -180,13 +188,15 @@ export default async function CarrierPerformancePage({
   return (
     <main>
       <div className="page-head">
-        <h1>キャリア別の実績</h1>
+        <h1>{title}</h1>
         <Link href="/performance/summary" className="button secondary">
           全体へ戻る
         </Link>
       </div>
 
-      <nav className="button-row filter-row" aria-label="キャリアの切り替え">
+      {tabsNav}
+
+      <nav className="button-row filter-row" aria-label={`${levels.level1}の切り替え`}>
         {tabs.map((item) => (
           <Link
             key={item.id}
@@ -224,7 +234,7 @@ export default async function CarrierPerformancePage({
           <div className="stat emphasise">
             <div className="stat-label">案件数</div>
             <div className="stat-value">{caseCount(totals)}</div>
-            <div className="stat-hint">{`${itemSet.labels.mnp} + ${itemSet.labels.new} + ${itemSet.labels.up}`}</div>
+            <div className="stat-hint">{caseFormula(rule, itemSet)}</div>
           </div>
 
           <div className="stat">
@@ -262,7 +272,7 @@ export default async function CarrierPerformancePage({
 
         <p className="muted">
           この画面は件数だけを出します。生産性（件数 ÷ 稼働人日）は、 1
-          日に複数のキャリアで稼働した人をキャリアごとに数えると
+          日に複数の{levels.level1}で稼働した人を{levels.level1}ごとに数えると
           人日の合計が実際の稼働日数を超えるため、分母が決まるまで出しません。 全体の生産性は{' '}
           <Link href="/performance/summary">実績の全体</Link> で見られます。
         </p>
@@ -282,7 +292,7 @@ export default async function CarrierPerformancePage({
               })),
             },
           ]}
-          valueLabel={`案件数（${itemSet.labels.mnp} + ${itemSet.labels.new} + ${itemSet.labels.up}）`}
+          valueLabel={`案件数（${caseFormula(rule, itemSet)}）`}
         />
 
         <div className="table-scroll">
@@ -383,7 +393,7 @@ export default async function CarrierPerformancePage({
 
       {/* ── 現場別 ───────────────────────────────────────── */}
       <section className="panel">
-        <h2>現場別（{bySite.length} 件）</h2>
+        <h2>{levels.level3}別（{bySite.length} 件）</h2>
 
         {bySite.length === 0 ? (
           <p className="muted">この月の実績はまだありません。</p>
@@ -392,7 +402,7 @@ export default async function CarrierPerformancePage({
             <table>
               <thead>
                 <tr>
-                  <th>現場</th>
+                  <th>{levels.level3}</th>
                   <th className="amount">案件数</th>
                   {items.map((item) => (
                     <th key={item} className="amount">
@@ -421,8 +431,8 @@ export default async function CarrierPerformancePage({
         )}
 
         <p className="hint">
-          同じ名前の現場でもキャリアが違えば別の現場として数えます（
-          {carrierName(current.id)} の現場だけが並びます）。
+          同じ名前の{levels.level3}でも{levels.level1}が違えば別として数えます（
+          {carrierName(current.id)} の{levels.level3}だけが並びます）。
         </p>
       </section>
     </main>

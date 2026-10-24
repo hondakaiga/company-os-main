@@ -13,11 +13,13 @@ import { useActionState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import {
+  deleteBusinessAction,
   deleteCarrierAction,
   deleteSiteAction,
   editCarrierAction,
   editSiteAction,
 } from '@/modules/performance/actions'
+import type { BusinessLevels } from '@/modules/performance/domain/business'
 import {
   PERFORMANCE_ITEMS,
   type ItemSettings,
@@ -57,7 +59,7 @@ function DeleteForm({
   note,
 }: {
   action: (formData: FormData) => void
-  idName: 'site_id' | 'carrier_id'
+  idName: 'site_id' | 'carrier_id' | 'business_id'
   id: string
   label: string
   note: string
@@ -90,9 +92,11 @@ function Message({ state }: { state: ActionResult }) {
 export function CarrierRows({
   carriers,
   itemSet,
+  levels,
 }: {
   carriers: readonly Carrier[]
   itemSet: ItemSettings
+  levels: BusinessLevels
 }) {
   const [state, formAction] = useActionState(editCarrierAction, IDLE)
   const [deleteState, deleteAction] = useActionState(deleteCarrierAction, IDLE)
@@ -116,8 +120,8 @@ export function CarrierRows({
           <thead>
             <tr>
               <th>順</th>
-              <th>キャリア</th>
-              <th>会社名</th>
+              <th>{levels.level1}</th>
+              {levels.level2 !== null && <th>{levels.level2}</th>}
               <th>使う項目</th>
               <th>状態</th>
               <th>操作</th>
@@ -127,10 +131,8 @@ export function CarrierRows({
             {carriers.map((carrier) => (
               <tr key={carrier.id} className={carrier.isActive ? undefined : 'inactive'}>
                 <td>{carrier.sortOrder}</td>
-                <td>
-                  <code>{carrier.code}</code>
-                </td>
-                <td>{carrier.name}</td>
+                <td>{carrier.code}</td>
+                {levels.level2 !== null && <td>{carrier.name}</td>}
                 <td>
                   {itemSet.visible.filter((item) => carrier.usage[item])
                     .map((item) => itemSet.labels[item])
@@ -143,12 +145,14 @@ export function CarrierRows({
                   <form action={formAction} className="row-actions">
                     <input type="hidden" name="carrier_id" value={carrier.id} />
 
-                    <input
-                      name="name"
-                      defaultValue={carrier.name}
-                      aria-label={`${carrier.code} の会社名`}
-                      style={{ width: 120 }}
-                    />
+                    {levels.level2 !== null && (
+                      <input
+                        name="name"
+                        defaultValue={carrier.name}
+                        aria-label={`${carrier.code} の${levels.level2}`}
+                        style={{ width: 120 }}
+                      />
+                    )}
                     <input
                       name="sort_order"
                       type="number"
@@ -193,7 +197,7 @@ export function CarrierRows({
                     idName="carrier_id"
                     id={carrier.id}
                     label={carrier.label}
-                    note="この組み合わせの下の現場と、それらで登録した過去の実績もすべて削除します。元に戻せません。"
+                    note={`この行の下の${levels.level3}と、それらで登録した過去の実績もすべて削除します。元に戻せません。`}
                   />
                 </td>
               </tr>
@@ -208,21 +212,24 @@ export function CarrierRows({
 export function SiteRows({
   sites,
   carriers,
+  levels,
 }: {
   sites: readonly Site[]
   carriers: readonly Carrier[]
+  levels: BusinessLevels
 }) {
+  const parentTitle = levels.level2 === null ? levels.level1 : `${levels.level1}（${levels.level2}）`
   const [state, formAction] = useActionState(editSiteAction, IDLE)
   const [deleteState, deleteAction] = useActionState(deleteSiteAction, IDLE)
 
   const carrierName = (carrierId: string): string =>
-    carriers.find((carrier) => carrier.id === carrierId)?.label ?? '（不明なキャリア）'
+    carriers.find((carrier) => carrier.id === carrierId)?.label ?? `（不明な${levels.level1}）`
 
   if (sites.length === 0) {
     return (
       <>
         <Message state={deleteState} />
-        <p className="muted">まだ現場を登録していません。上のフォームから追加してください。</p>
+        <p className="muted">まだ{levels.level3}を登録していません。上のフォームから追加してください。</p>
       </>
     )
   }
@@ -236,8 +243,8 @@ export function SiteRows({
         <table>
           <thead>
             <tr>
-              <th>キャリア（会社名）</th>
-              <th>現場名</th>
+              <th>{parentTitle}</th>
+              <th>{levels.level3}</th>
               <th>週のはじまり</th>
               <th>状態</th>
               <th>操作</th>
@@ -300,7 +307,7 @@ export function SiteRows({
                     idName="site_id"
                     id={site.id}
                     label={`${site.name}（${carrierName(site.carrierId)}）`}
-                    note="この現場で登録した過去の実績も削除します。元に戻せません。"
+                    note={`この${levels.level3}で登録した過去の実績も削除します。元に戻せません。`}
                   />
                 </td>
               </tr>
@@ -310,9 +317,26 @@ export function SiteRows({
       </div>
 
       <p className="muted">
-        キャリア（会社名）は後から変更できません。別のキャリアの現場として扱いたい場合は、新しく追加してください。
-        過去の実績は「どの現場のどのキャリアで取ったか」で記録されているためです。
+        {parentTitle}は後から変更できません。別の{levels.level1}の{levels.level3}として扱いたい場合は、新しく追加してください。
+        過去の実績は「どの{levels.level3}のどの{levels.level1}で取ったか」で記録されているためです。
       </p>
+    </>
+  )
+}
+
+/** 事業の削除（032）。その事業のマスタと過去の実績もすべて消える。 */
+export function BusinessDelete({ id, name }: { id: string; name: string }) {
+  const [state, action] = useActionState(deleteBusinessAction, IDLE)
+  return (
+    <>
+      <Message state={state} />
+      <DeleteForm
+        action={action}
+        idName="business_id"
+        id={id}
+        label={name}
+        note="この事業のマスタ（すべての段）と、この事業で登録した過去の実績をすべて削除します。元に戻せません。最後の 1 つの事業は削除できません。"
+      />
     </>
   )
 }

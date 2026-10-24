@@ -107,6 +107,10 @@ export const AUDIT_ACTIONS = [
   'performance_carrier.updated',
   'performance_carrier.deactivated',
   'performance_carrier.deleted',
+  // 実績の事業（032）
+  'performance_business.created',
+  'performance_business.updated',
+  'performance_business.deleted',
   // 「この人は提出対象外」という判断の記録。
   // 後から「なぜ未提出に出ていなかったのか」を追えるようにする。
   'performance_submission.changed',

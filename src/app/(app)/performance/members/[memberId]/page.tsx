@@ -14,19 +14,20 @@ import {
   monthOverMonth,
   monthOverMonthTone,
 } from '@/modules/performance/domain/month-over-month'
+import { PERFORMANCE_ITEMS, ZERO_COUNTS, addCounts } from '@/modules/performance/domain/performance'
 import {
-  PERFORMANCE_ITEMS,
-  resolveItemSettings, ZERO_COUNTS, addCounts
-} from '@/modules/performance/domain/performance'
-import {
-  PRODUCTIVITY_MODES,
-  PRODUCTIVITY_MODE_LABELS,
+  availableModes,
   caseCount,
+  caseFormula,
   formatProductivity,
+  modeFor,
   parseProductivityMode,
   productivity,
+  productivityFormula,
+  productivityModeLabel,
   sumTotals,
 } from '@/modules/performance/domain/productivity'
+import { loadPerformanceScope, withBusiness } from '@/modules/performance/scope'
 import { buildMonthCalendar } from '@/modules/performance/domain/calendar'
 import { describeWeekdays } from '@/modules/performance/domain/submission'
 import {
@@ -48,6 +49,7 @@ import {
   yearMonthOfDate,
 } from '@/modules/shared/domain/month'
 
+import { BusinessTabs } from '@/components/business-tabs'
 import { LineChart } from '@/components/line-chart'
 import { MonthCalendarTable } from '@/components/month-calendar'
 
@@ -63,21 +65,22 @@ export default async function PerformanceMemberPage({
   searchParams,
 }: {
   params: Promise<{ memberId: string }>
-  searchParams: Promise<{ month?: string; mode?: string }>
+  searchParams: Promise<{ month?: string; mode?: string; b?: string }>
 }) {
   const context = await requireMember()
-  const itemSet = resolveItemSettings(
-    context.settings.performance_item_labels,
-    context.settings.performance_items_hidden,
-  )
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
   if (!canViewAll(context.role)) redirect('/settings/no-permission')
 
   const { memberId } = await params
-  const { month, mode: modeParam } = await searchParams
+  const { month, mode: modeParam, b } = await searchParams
 
   const today = todayInJst()
-  const mode = parseProductivityMode(modeParam)
+  const scope = await loadPerformanceScope(context.organizationId, context.settings, b)
+  const { business } = scope
+  const { itemSet, rule } = business
+  const businessId = scope.filterBusinessId
+  const bParam = scope.multiple ? `&b=${business.id}` : ''
+  const mode = modeFor(parseProductivityMode(modeParam), rule)
   const thisMonth = yearMonthOfDate(today) ?? { year: 2026, month: 1 }
   const selected = parseYearMonth(month) ?? thisMonth
   const previous = previousYearMonth(selected)
@@ -107,7 +110,7 @@ export default async function PerformanceMemberPage({
       sumRange(
         context.organizationId,
         { from: range.from, to: comparison.currentUntil },
-        { memberId },
+        { memberId, businessId },
       ),
       sumRange(
         context.organizationId,
@@ -115,15 +118,18 @@ export default async function PerformanceMemberPage({
           from: `${previous.year}-${String(previous.month).padStart(2, '0')}-01`,
           to: comparison.previousUntil,
         },
-        { memberId },
+        { memberId, businessId },
       ),
       // 直近 6 か月を 1 回で取る（月ごとに取ると往復が 6 倍になる）。
       // 全員ぶんを取り、本人の行と全体の平均をこの 1 組から作る。
-      listMonthlyByMonths(context.organizationId, trendMonths),
+      listMonthlyByMonths(context.organizationId, trendMonths, { businessId }),
       listSubmissionExceptionRange(context.organizationId, { from: range.from, to: range.to }),
       listTransportAmounts(context.organizationId, range, { memberId }),
     ])
 
+  const carrierIds = new Set(
+    carriers.filter((carrier) => carrier.businessId === business.id).map((carrier) => carrier.id),
+  )
   const member = members.find((item) => item.id === memberId)
   const transport = summarizeTransportByMember(transportRows).get(memberId) ?? { total: 0, days: 0 }
   if (member === undefined) notFound()
@@ -144,7 +150,7 @@ export default async function PerformanceMemberPage({
   const clientName = (id: string): string =>
     clients.find((client) => client.id === id)?.name ?? '（不明）'
 
-  const currentProductivity = productivity(currentRange.counts, currentRange.workedDays, mode)
+  const currentProductivity = productivity(currentRange.counts, currentRange.workedDays, mode, rule)
 
   // 月次履歴（本人ぶん）。表とグラフは同じこの配列から作る。
   const history6 = history.map(({ yearMonth, allRows }) => {
@@ -162,11 +168,11 @@ export default async function PerformanceMemberPage({
   // 実績が無い月は null。0 にすると「成果が 0 だった月」に見えてしまう。
   const mineSeries = history6.map((row) => ({
     label: row.label,
-    value: row.hasMine ? productivity(row.mine.counts, row.mine.workedDays, mode) : null,
+    value: row.hasMine ? productivity(row.mine.counts, row.mine.workedDays, mode, rule) : null,
   }))
   const allSeries = history6.map((row) => ({
     label: row.label,
-    value: row.hasAll ? productivity(row.all.counts, row.all.workedDays, mode) : null,
+    value: row.hasAll ? productivity(row.all.counts, row.all.workedDays, mode, rule) : null,
   }))
 
   // カレンダー。提出義務の判定は提出状況の画面と同じ順序で行う。
@@ -192,17 +198,17 @@ export default async function PerformanceMemberPage({
       worked: day.worked,
       dayId: day.id,
       caseCount: caseCount(
-        day.entries.reduce(
-          (acc, entry) => addCounts(acc, entry.counts),
-          { ...ZERO_COUNTS },
-        ),
+        day.entries
+          .filter((entry) => !scope.multiple || carrierIds.has(entry.carrierId))
+          .reduce((acc, entry) => addCounts(acc, entry.counts), { ...ZERO_COUNTS }),
+        rule,
       ),
       entryCount: day.entries.length,
     })),
   })
   const change = monthOverMonth(
     currentProductivity,
-    productivity(previousRange.counts, previousRange.workedDays, mode),
+    productivity(previousRange.counts, previousRange.workedDays, mode, rule),
   )
 
   return (
@@ -234,24 +240,32 @@ export default async function PerformanceMemberPage({
         {setting?.note !== null && setting?.note !== undefined && `（${setting.note}）`}
       </p>
 
-      <nav className="button-row filter-row" aria-label="生産性の表示">
-        {PRODUCTIVITY_MODES.map((item) => (
-          <Link
-            key={item}
-            href={`/performance/members/${memberId}?month=${formatYearMonth(selected)}&mode=${item}`}
-            className={item === mode ? 'button' : 'button secondary'}
-            aria-current={item === mode ? 'page' : undefined}
-          >
-            {PRODUCTIVITY_MODE_LABELS[item]}
-          </Link>
-        ))}
-      </nav>
+      <BusinessTabs
+        businesses={scope.businesses}
+        selectedId={business.id}
+        hrefFor={(id) => withBusiness(`/performance/members/${memberId}`, { month: formatYearMonth(selected), mode }, id)}
+      />
+
+      {availableModes(rule).length > 1 && (
+        <nav className="button-row filter-row" aria-label="生産性の表示">
+          {availableModes(rule).map((item) => (
+            <Link
+              key={item}
+              href={`/performance/members/${memberId}?month=${formatYearMonth(selected)}&mode=${item}${bParam}`}
+              className={item === mode ? 'button' : 'button secondary'}
+              aria-current={item === mode ? 'page' : undefined}
+            >
+              {productivityModeLabel(item, rule, itemSet)}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       <nav className="button-row filter-row" aria-label="月の切り替え">
         {recentYearMonths(thisMonth, 6).map((item) => (
           <Link
             key={formatYearMonth(item)}
-            href={`/performance/members/${memberId}?month=${formatYearMonth(item)}&mode=${mode}`}
+            href={`/performance/members/${memberId}?month=${formatYearMonth(item)}&mode=${mode}${bParam}`}
             className={
               formatYearMonth(item) === formatYearMonth(selected) ? 'button' : 'button secondary'
             }
@@ -270,13 +284,9 @@ export default async function PerformanceMemberPage({
 
         <div className="stat-grid">
           <div className="stat emphasise">
-            <div className="stat-label">生産性（{PRODUCTIVITY_MODE_LABELS[mode]}）</div>
+            <div className="stat-label">生産性（{productivityModeLabel(mode, rule, itemSet)}）</div>
             <div className="stat-value">{formatProductivity(currentProductivity)}</div>
-            <div className="stat-hint">
-              {mode === 'mnp'
-                ? `${itemSet.labels.mnp} ÷ 稼働人日`
-                : `(${itemSet.labels.mnp} + ${itemSet.labels.new}) ÷ 稼働人日`}
-            </div>
+            <div className="stat-hint">{productivityFormula(rule, itemSet, mode)}</div>
           </div>
 
           <div className="stat">
@@ -303,8 +313,8 @@ export default async function PerformanceMemberPage({
 
           <div className="stat">
             <div className="stat-label">案件数</div>
-            <div className="stat-value">{caseCount(currentRange.counts)}</div>
-            <div className="stat-hint">{`${itemSet.labels.mnp} + ${itemSet.labels.new} + ${itemSet.labels.up}`}</div>
+            <div className="stat-value">{caseCount(currentRange.counts, rule)}</div>
+            <div className="stat-hint">{caseFormula(rule, itemSet)}</div>
           </div>
 
           {itemSet.visible.map((item) => (
@@ -346,7 +356,7 @@ export default async function PerformanceMemberPage({
             { name: `${displayName} の生産性`, points: mineSeries },
             { name: '全体の平均', points: allSeries, context: true },
           ]}
-          valueLabel={`生産性（${PRODUCTIVITY_MODE_LABELS[mode]}）`}
+          valueLabel={`生産性（${productivityModeLabel(mode, rule, itemSet)}）`}
           format={(value) => value.toFixed(1)}
         />
 
@@ -373,16 +383,16 @@ export default async function PerformanceMemberPage({
                   <tr key={formatYearMonth(yearMonth)} className={isSelected ? undefined : 'inactive'}>
                     <td>
                       <Link
-                        href={`/performance/members/${memberId}?month=${formatYearMonth(yearMonth)}&mode=${mode}`}
+                        href={`/performance/members/${memberId}?month=${formatYearMonth(yearMonth)}&mode=${mode}${bParam}`}
                       >
                         {yearMonth.year}/{String(yearMonth.month).padStart(2, '0')}
                       </Link>
                     </td>
                     <td className="amount">{totals.workedDays}</td>
                     <td className="amount">
-                      {formatProductivity(productivity(totals.counts, totals.workedDays, mode))}
+                      {formatProductivity(productivity(totals.counts, totals.workedDays, mode, rule))}
                     </td>
-                    <td className="amount">{caseCount(totals.counts)}</td>
+                    <td className="amount">{caseCount(totals.counts, rule)}</td>
                     {itemSet.visible.map((item) => (
                       <td key={item} className="amount">
                         {totals.counts[item]}
@@ -425,7 +435,11 @@ export default async function PerformanceMemberPage({
                 </tr>
               </thead>
               <tbody>
-                {days.map((day) => {
+                {days.map((rawDay) => {
+                  // 事業が複数あるときは、その事業の明細だけを数える
+                  const day = scope.multiple
+                    ? { ...rawDay, entries: rawDay.entries.filter((entry) => carrierIds.has(entry.carrierId)) }
+                    : rawDay
                   const dayTotals = day.entries.reduce(
                     (acc, entry) => {
                       for (const item of PERFORMANCE_ITEMS) acc[item] += entry.counts[item]

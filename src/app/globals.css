@@ -1700,3 +1700,7 @@ table.calendar.schedule.with-transport .sched-label { height: auto; }
   .screen-search { margin-left: 0; }
   .screen-search-panel { position: fixed; left: 16px; right: 16px; top: 72px; width: auto; }
 }
+
+/* ── 実績の事業（032）──────────────────────────────── */
+.business-item-inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.business-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }

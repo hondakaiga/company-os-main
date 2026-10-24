@@ -19,12 +19,8 @@
  *   それは実装の不整合であり仕様ではないため引き継がない。
  */
 
-import {
-  CASE_COUNT_ITEMS,
-  MNP_PRODUCTIVITY_ITEMS,
-  PRODUCTIVITY_ITEMS,
-  type PerformanceCounts, ZERO_COUNTS, addCounts
-} from './performance'
+import { DEFAULT_COUNTING_RULE, type CountingRule } from './business'
+import { type ItemSettings, type PerformanceCounts, ZERO_COUNTS, addCounts } from './performance'
 
 export type ProductivityMode = 'all' | 'mnp'
 
@@ -44,9 +40,29 @@ export function parseProductivityMode(value: string | null | undefined): Product
   return isProductivityMode(value) ? value : 'all'
 }
 
-/** 生産性の分子。 */
-export function numerator(counts: PerformanceCounts, mode: ProductivityMode): number {
-  const items = mode === 'mnp' ? MNP_PRODUCTIVITY_ITEMS : PRODUCTIVITY_ITEMS
+/**
+ * 「All」と「〇〇のみ」の呼び名。〇〇は事業の「のみで見る項目」の名前（携帯販売なら MNP）。
+ * URL の値（all / mnp）は互換のためそのまま使う。mnp は「のみで見る項目」を指す。
+ */
+export function productivityModeLabel(
+  mode: ProductivityMode,
+  rule: CountingRule = DEFAULT_COUNTING_RULE,
+  itemSet?: ItemSettings,
+): string {
+  if (mode === 'all') return PRODUCTIVITY_MODE_LABELS.all
+  const focus = rule.focusItem
+  if (focus === null) return PRODUCTIVITY_MODE_LABELS.all
+  return itemSet === undefined ? PRODUCTIVITY_MODE_LABELS.mnp : `${itemSet.labels[focus]}のみ`
+}
+
+/** 生産性の分子（事業の数え方に従う。指定しなければ携帯販売の数え方）。 */
+export function numerator(
+  counts: PerformanceCounts,
+  mode: ProductivityMode,
+  rule: CountingRule = DEFAULT_COUNTING_RULE,
+): number {
+  const items =
+    mode === 'mnp' && rule.focusItem !== null ? [rule.focusItem] : rule.productivityItems
   return items.reduce((sum, item) => sum + counts[item], 0)
 }
 
@@ -67,9 +83,10 @@ export function productivity(
   counts: PerformanceCounts,
   workedDays: number,
   mode: ProductivityMode,
+  rule: CountingRule = DEFAULT_COUNTING_RULE,
 ): number | null {
   if (!Number.isFinite(workedDays) || workedDays <= 0) return null
-  return round2(numerator(counts, mode) / workedDays)
+  return round2(numerator(counts, mode, rule) / workedDays)
 }
 
 /** 生産性の表示。null は '—'、それ以外は小数第 2 位まで。 */
@@ -89,8 +106,11 @@ export function formatProductivity(value: number | null): string {
  *   生産性は MNP + 新規（UP を含まない）。案件数は UP を含む。
  *   1 件しか違わないので取り違えやすく、範囲は定数で分けてある。
  */
-export function caseCount(counts: PerformanceCounts): number {
-  return CASE_COUNT_ITEMS.reduce((sum, item) => sum + counts[item], 0)
+export function caseCount(
+  counts: PerformanceCounts,
+  rule: CountingRule = DEFAULT_COUNTING_RULE,
+): number {
+  return rule.caseItems.reduce((sum, item) => sum + counts[item], 0)
 }
 
 /**
@@ -130,4 +150,35 @@ export function sumTotals(rows: readonly MonthlyTotals[]): MonthlyTotals {
     }),
     ZERO_TOTALS,
   )
+}
+
+/** その事業で選べる見方（「〇〇のみ」が無い事業は All だけ）。 */
+export function availableModes(rule: CountingRule = DEFAULT_COUNTING_RULE): ProductivityMode[] {
+  return rule.focusItem === null ? ['all'] : ['all', 'mnp']
+}
+
+/** 見方を事業に合わせる（「〇〇のみ」が無い事業で mnp を指定されたら All）。 */
+export function modeFor(mode: ProductivityMode, rule: CountingRule = DEFAULT_COUNTING_RULE): ProductivityMode {
+  return availableModes(rule).includes(mode) ? mode : 'all'
+}
+
+function joinLabels(items: readonly string[]): string {
+  if (items.length === 0) return '（項目なし）'
+  return items.length === 1 ? items[0]! : `(${items.join(' + ')})`
+}
+
+/** 生産性の式の説明（例: (MNP + 新規) ÷ 稼働人日）。 */
+export function productivityFormula(
+  rule: CountingRule,
+  itemSet: ItemSettings,
+  mode: ProductivityMode,
+): string {
+  const items = mode === 'mnp' && rule.focusItem !== null ? [rule.focusItem] : rule.productivityItems
+  return `${joinLabels(items.map((item) => itemSet.labels[item]))} ÷ 稼働人日`
+}
+
+/** 案件数の式の説明（例: MNP + 新規 + UP）。 */
+export function caseFormula(rule: CountingRule, itemSet: ItemSettings): string {
+  if (rule.caseItems.length === 0) return '（項目なし）'
+  return rule.caseItems.map((item) => itemSet.labels[item]).join(' + ')
 }

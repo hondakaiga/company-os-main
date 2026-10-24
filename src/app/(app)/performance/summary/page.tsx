@@ -15,17 +15,17 @@ import {
   monthOverMonthTone,
 } from '@/modules/performance/domain/month-over-month'
 import {
-  resolveItemSettings,
-} from '@/modules/performance/domain/performance'
-import {
-  PRODUCTIVITY_MODES,
-  PRODUCTIVITY_MODE_LABELS,
+  availableModes,
   caseCount,
+  caseFormula,
   formatProductivity,
+  modeFor,
   parseProductivityMode,
   productivity,
+  productivityModeLabel,
   sumTotals,
 } from '@/modules/performance/domain/productivity'
+import { loadPerformanceScope, withBusiness } from '@/modules/performance/scope'
 import {
   SUBMISSION_STATE_LABELS,
   submissionStateTone,
@@ -50,6 +50,7 @@ import {
   yearMonthOfDate,
 } from '@/modules/shared/domain/month'
 
+import { BusinessTabs } from '@/components/business-tabs'
 import { LineChart, Sparkline } from '@/components/line-chart'
 
 import { DayDecisionButton } from './day-decision'
@@ -78,19 +79,20 @@ function previousDay(date: string): string {
 export default async function PerformanceSummaryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; mode?: string }>
+  searchParams: Promise<{ month?: string; mode?: string; b?: string }>
 }) {
   const context = await requireMember()
-  const itemSet = resolveItemSettings(
-    context.settings.performance_item_labels,
-    context.settings.performance_items_hidden,
-  )
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
   if (!canViewAll(context.role)) redirect('/settings/no-permission')
 
-  const { month, mode: modeParam } = await searchParams
+  const { month, mode: modeParam, b } = await searchParams
   const today = todayInJst()
-  const mode = parseProductivityMode(modeParam)
+  const scope = await loadPerformanceScope(context.organizationId, context.settings, b)
+  const { business } = scope
+  const { itemSet, rule } = business
+  const mode = modeFor(parseProductivityMode(modeParam), rule)
+  const businessId = scope.filterBusinessId
+  const bParam = scope.multiple ? `&b=${business.id}` : ''
 
   const thisMonth = yearMonthOfDate(today) ?? { year: 2026, month: 1 }
   const selected = parseYearMonth(month) ?? thisMonth
@@ -119,16 +121,24 @@ export default async function PerformanceSummaryPage({
   */
   const [monthlyRows, members, currentRange, previousRange, dayRecords, settings, exceptions, transportRows] =
     await Promise.all([
-      listMonthlyByMonths(context.organizationId, neededMonths),
+      listMonthlyByMonths(context.organizationId, neededMonths, { businessId }),
       listMembers(context.organizationId),
-      sumRange(context.organizationId, {
-        from: `${selected.year}-${String(selected.month).padStart(2, '0')}-01`,
-        to: range.currentUntil,
-      }),
-      sumRange(context.organizationId, {
-        from: `${previous.year}-${String(previous.month).padStart(2, '0')}-01`,
-        to: range.previousUntil,
-      }),
+      sumRange(
+        context.organizationId,
+        {
+          from: `${selected.year}-${String(selected.month).padStart(2, '0')}-01`,
+          to: range.currentUntil,
+        },
+        { businessId },
+      ),
+      sumRange(
+        context.organizationId,
+        {
+          from: `${previous.year}-${String(previous.month).padStart(2, '0')}-01`,
+          to: range.previousUntil,
+        },
+        { businessId },
+      ),
       // 今日と昨日を 1 回で取る
       listDayRecordsInRange(context.organizationId, { from: yesterday, to: today }),
       listSubmissionSettings(context.organizationId),
@@ -175,8 +185,8 @@ export default async function PerformanceSummaryPage({
     return member?.displayName ?? member?.invitedEmail ?? '（不明）'
   }
 
-  const currentProductivity = productivity(currentRange.counts, currentRange.workedDays, mode)
-  const previousProductivity = productivity(previousRange.counts, previousRange.workedDays, mode)
+  const currentProductivity = productivity(currentRange.counts, currentRange.workedDays, mode, rule)
+  const previousProductivity = productivity(previousRange.counts, previousRange.workedDays, mode, rule)
   const change = monthOverMonth(currentProductivity, previousProductivity)
 
   const submission =
@@ -197,7 +207,7 @@ export default async function PerformanceSummaryPage({
       <div className="page-head">
         <h1>実績の全体</h1>
         <Link
-          href={`/performance/csv?month=${formatYearMonth(selected)}&scope=all`}
+          href={`/performance/csv?month=${formatYearMonth(selected)}&scope=all${bParam}`}
           className="button secondary"
         >
           CSV で取得
@@ -286,7 +296,7 @@ export default async function PerformanceSummaryPage({
                           {formatProductivity(
                             own === undefined
                               ? null
-                              : productivity(own.counts, own.workedDays, mode),
+                              : productivity(own.counts, own.workedDays, mode, rule),
                           )}
                         </td>
                         <td>
@@ -377,24 +387,32 @@ export default async function PerformanceSummaryPage({
       </section>
 
       {/* ── 月の切り替えと表示モード ─────────────────────── */}
-      <nav className="button-row filter-row" aria-label="生産性の表示">
-        {PRODUCTIVITY_MODES.map((item) => (
-          <Link
-            key={item}
-            href={`/performance/summary?month=${formatYearMonth(selected)}&mode=${item}`}
-            className={item === mode ? 'button' : 'button secondary'}
-            aria-current={item === mode ? 'page' : undefined}
-          >
-            {PRODUCTIVITY_MODE_LABELS[item]}
-          </Link>
-        ))}
-      </nav>
+      <BusinessTabs
+        businesses={scope.businesses}
+        selectedId={business.id}
+        hrefFor={(id) => withBusiness('/performance/summary', { month: formatYearMonth(selected), mode }, id)}
+      />
+
+      {availableModes(rule).length > 1 && (
+        <nav className="button-row filter-row" aria-label="生産性の表示">
+          {availableModes(rule).map((item) => (
+            <Link
+              key={item}
+              href={`/performance/summary?month=${formatYearMonth(selected)}&mode=${item}${bParam}`}
+              className={item === mode ? 'button' : 'button secondary'}
+              aria-current={item === mode ? 'page' : undefined}
+            >
+              {productivityModeLabel(item, rule, itemSet)}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       <nav className="button-row filter-row" aria-label="月の切り替え">
         {recentYearMonths(thisMonth, 6).map((item) => (
           <Link
             key={formatYearMonth(item)}
-            href={`/performance/summary?month=${formatYearMonth(item)}&mode=${mode}`}
+            href={`/performance/summary?month=${formatYearMonth(item)}&mode=${mode}${bParam}`}
             className={
               formatYearMonth(item) === formatYearMonth(selected) ? 'button' : 'button secondary'
             }
@@ -408,14 +426,14 @@ export default async function PerformanceSummaryPage({
       {/* ── 全体サマリー ─────────────────────────────────── */}
       <section className="panel">
         <h2>
-          {selected.year} 年 {selected.month} 月のまとめ
+          {selected.year} 年 {selected.month} 月のまとめ{scope.multiple ? `（${business.name}）` : ''}
         </h2>
 
         <div className="stat-grid">
           <div className="stat emphasise">
-            <div className="stat-label">平均生産性（{PRODUCTIVITY_MODE_LABELS[mode]}）</div>
+            <div className="stat-label">平均生産性（{productivityModeLabel(mode, rule, itemSet)}）</div>
             <div className="stat-value">
-              {formatProductivity(productivity(totals.counts, totals.workedDays, mode))}
+              {formatProductivity(productivity(totals.counts, totals.workedDays, mode, rule))}
             </div>
             <div className="stat-hint">全件数 ÷ 全稼働人日</div>
           </div>
@@ -450,8 +468,8 @@ export default async function PerformanceSummaryPage({
 
           <div className="stat">
             <div className="stat-label">案件数</div>
-            <div className="stat-value">{caseCount(totals.counts)}</div>
-            <div className="stat-hint">{`${itemSet.labels.mnp} + ${itemSet.labels.new} + ${itemSet.labels.up}`}</div>
+            <div className="stat-value">{caseCount(totals.counts, rule)}</div>
+            <div className="stat-hint">{caseFormula(rule, itemSet)}</div>
           </div>
 
           {itemSet.visible.map((item) => (
@@ -489,12 +507,12 @@ export default async function PerformanceSummaryPage({
                     ? null
                     : (() => {
                         const sum = sumTotals(item.rows)
-                        return productivity(sum.counts, sum.workedDays, mode)
+                        return productivity(sum.counts, sum.workedDays, mode, rule)
                       })(),
               })),
             },
           ]}
-          valueLabel={`生産性（${PRODUCTIVITY_MODE_LABELS[mode]}）`}
+          valueLabel={`生産性（${productivityModeLabel(mode, rule, itemSet)}）`}
           format={(value) => value.toFixed(1)}
         />
 
@@ -533,8 +551,8 @@ export default async function PerformanceSummaryPage({
                 {[...monthly]
                   .sort(
                     (a, b) =>
-                      (productivity(b.counts, b.workedDays, mode) ?? -1) -
-                      (productivity(a.counts, a.workedDays, mode) ?? -1),
+                      (productivity(b.counts, b.workedDays, mode, rule) ?? -1) -
+                      (productivity(a.counts, a.workedDays, mode, rule) ?? -1),
                   )
                   .map((row) => (
                     <tr key={row.memberId}>
@@ -546,9 +564,9 @@ export default async function PerformanceSummaryPage({
                       <td className="amount">{row.workedDays}</td>
                       <td className="amount">{row.submittedDays}</td>
                       <td className="amount">
-                        {formatProductivity(productivity(row.counts, row.workedDays, mode))}
+                        {formatProductivity(productivity(row.counts, row.workedDays, mode, rule))}
                       </td>
-                      <td className="amount">{caseCount(row.counts)}</td>
+                      <td className="amount">{caseCount(row.counts, rule)}</td>
                       {itemSet.visible.map((item) => (
                         <td key={item} className="amount">
                           {row.counts[item]}
@@ -569,7 +587,7 @@ export default async function PerformanceSummaryPage({
                                   ? null
                                   : (() => {
                                       const sum = sumTotals(own)
-                                      return productivity(sum.counts, sum.workedDays, mode)
+                                      return productivity(sum.counts, sum.workedDays, mode, rule)
                                     })(),
                             }
                           })}
@@ -584,9 +602,9 @@ export default async function PerformanceSummaryPage({
                   <td className="amount">{totals.workedDays}</td>
                   <td className="amount">{totals.submittedDays}</td>
                   <td className="amount">
-                    {formatProductivity(productivity(totals.counts, totals.workedDays, mode))}
+                    {formatProductivity(productivity(totals.counts, totals.workedDays, mode, rule))}
                   </td>
-                  <td className="amount">{caseCount(totals.counts)}</td>
+                  <td className="amount">{caseCount(totals.counts, rule)}</td>
                   {itemSet.visible.map((item) => (
                     <td key={item} className="amount">
                       {totals.counts[item]}

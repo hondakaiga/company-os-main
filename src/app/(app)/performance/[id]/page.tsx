@@ -5,12 +5,10 @@ import { requireMember } from '@/modules/auth/context'
 import { can, canViewAll } from '@/modules/auth/domain/roles'
 import { formatDate, formatJstDateTime } from '@/modules/invoices/domain/invoice'
 import { listMembers } from '@/modules/members/repository'
-import {
-  PERFORMANCE_ITEMS,
-  resolveItemSettings, ZERO_COUNTS
-} from '@/modules/performance/domain/performance'
+import { PERFORMANCE_ITEMS, ZERO_COUNTS } from '@/modules/performance/domain/performance'
 import { caseCount } from '@/modules/performance/domain/productivity'
 import { getDay, listCarriers, listClients, listSites } from '@/modules/performance/repository'
+import { businessChoices, loadPerformanceScope } from '@/modules/performance/scope'
 
 import { PerformanceForm } from '../new/performance-form'
 import { transportFieldFor } from '../transport-field'
@@ -29,10 +27,6 @@ export default async function PerformanceDayPage({
   searchParams: Promise<{ reason?: string }>
 }) {
   const context = await requireMember()
-  const itemSet = resolveItemSettings(
-    context.settings.performance_item_labels,
-    context.settings.performance_items_hidden,
-  )
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
 
   const { id } = await params
@@ -51,12 +45,13 @@ export default async function PerformanceDayPage({
   // クライアント（発注元）を記録する会社か（会社設定）。記録しない会社では列も入力欄も出さない
   const useClients = context.settings.performance_client_enabled
 
-  const [day, allCarriers, allSites, clients, members] = await Promise.all([
+  const [day, allCarriers, allSites, clients, members, scope] = await Promise.all([
     getDay(context.organizationId, id),
     listCarriers(context.organizationId),
     listSites(context.organizationId),
     useClients ? listClients(context.organizationId) : Promise.resolve([]),
     canViewAll(context.role) ? listMembers(context.organizationId) : Promise.resolve([]),
+    loadPerformanceScope(context.organizationId, context.settings, null),
   ])
 
   // 他人の実績は RLS で見えないため、ここで 404 になる
@@ -94,13 +89,26 @@ export default async function PerformanceDayPage({
     ? (context.displayName ?? context.email)
     : (target?.displayName ?? target?.invitedEmail ?? '（他のメンバー）')
 
-  const totalCounts = day.entries.reduce(
-    (acc, entry) => {
-      for (const item of PERFORMANCE_ITEMS) acc[item] += entry.counts[item]
-      return acc
-    },
-    { ...ZERO_COUNTS },
-  )
+  // 明細を事業ごとに分ける（事業ごとに項目の名前と数え方が違うため。032）
+  const businesses = businessChoices(scope)
+  const businessOf = (carrierId: string) => {
+    const id = allCarriers.find((carrier) => carrier.id === carrierId)?.businessId
+    return businesses.find((business) => business.id === id) ?? businesses[0]!
+  }
+  const groups = businesses
+    .map((business) => {
+      const entries = day.entries.filter((entry) => businessOf(entry.carrierId).id === business.id)
+      const totals = entries.reduce(
+        (acc, entry) => {
+          for (const item of PERFORMANCE_ITEMS) acc[item] += entry.counts[item]
+          return acc
+        },
+        { ...ZERO_COUNTS },
+      )
+      return { business, entries, totals }
+    })
+    .filter((group) => group.entries.length > 0)
+  const dayCaseCount = groups.reduce((sum, group) => sum + caseCount(group.totals, group.business.rule), 0)
 
   return (
     <main>
@@ -149,7 +157,7 @@ export default async function PerformanceDayPage({
               <dd>{day.entries.length} 件</dd>
 
               <dt>案件数</dt>
-              <dd>{caseCount(totalCounts)} 件</dd>
+              <dd>{dayCaseCount} 件</dd>
             </>
           )}
 
@@ -163,48 +171,53 @@ export default async function PerformanceDayPage({
           <dd>{formatJstDateTime(day.updatedAt)}</dd>
         </dl>
 
-        {day.worked && day.entries.length > 0 && (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>キャリア</th>
-                  <th>現場</th>
-                  {useClients && <th>クライアント</th>}
-                  {itemSet.visible.map((item) => (
-                    <th key={item} className="amount">
-                      {itemSet.labels[item]}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {day.entries.map((entry) => (
-                  <tr key={entry.id}>
-                    <td>{carrierName(entry.carrierId)}</td>
-                    <td>{siteName(entry.siteId)}</td>
-                    {useClients && <td>{clientName(entry.clientId)}</td>}
-                    {itemSet.visible.map((item) => (
-                      <td key={item} className="amount">
-                        {entry.counts[item]}
-                      </td>
+        {day.worked &&
+          groups.map(({ business, entries, totals }) => {
+            const { itemSet, levels } = business
+            return (
+              <div className="table-scroll" key={business.id}>
+                {groups.length > 1 || scope.multiple ? <h3 style={{ fontSize: '1rem' }}>{business.name}</h3> : null}
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{levels.level2 === null ? levels.level1 : `${levels.level1}（${levels.level2}）`}</th>
+                      <th>{levels.level3}</th>
+                      {useClients && <th>クライアント</th>}
+                      {itemSet.visible.map((item) => (
+                        <th key={item} className="amount">
+                          {itemSet.labels[item]}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {entries.map((entry) => (
+                      <tr key={entry.id}>
+                        <td>{carrierName(entry.carrierId)}</td>
+                        <td>{siteName(entry.siteId)}</td>
+                        {useClients && <td>{clientName(entry.clientId)}</td>}
+                        {itemSet.visible.map((item) => (
+                          <td key={item} className="amount">
+                            {entry.counts[item]}
+                          </td>
+                        ))}
+                      </tr>
                     ))}
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={useClients ? 3 : 2}>合計</td>
-                  {itemSet.visible.map((item) => (
-                    <td key={item} className="amount">
-                      {totalCounts[item]}
-                    </td>
-                  ))}
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={useClients ? 3 : 2}>合計</td>
+                      {itemSet.visible.map((item) => (
+                        <td key={item} className="amount">
+                          {totals[item]}
+                        </td>
+                      ))}
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )
+          })}
 
         {day.worked && day.entries.length === 0 && (
           <p className="muted">稼働しましたが、実績の明細はありません（成果 0 件）。</p>
@@ -216,9 +229,10 @@ export default async function PerformanceDayPage({
         <section className="stack">
           <h2>修正する</h2>
           <PerformanceForm
-          itemSet={itemSet}
+            businesses={businesses}
             carriers={carriers.map((carrier) => ({
               id: carrier.id,
+              businessId: carrier.businessId,
               name: carrier.label,
               usage: carrier.usage,
             }))}

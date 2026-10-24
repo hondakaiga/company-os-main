@@ -29,7 +29,12 @@ import { saveTransportExpenses } from '@/modules/expenses/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { checkbox, integer, requiredText, text } from '@/modules/shared/form-data'
 
-import { PERFORMANCE_ITEMS, performanceReasonMessage, ZERO_COUNTS } from './domain/performance'
+import {
+  PERFORMANCE_ITEMS,
+  performanceReasonMessage,
+  ZERO_COUNTS,
+  type PerformanceItem,
+} from './domain/performance'
 import { WEEKDAYS, type Weekday } from './domain/submission'
 import {
   MAX_ENTRIES_PER_DAY,
@@ -43,8 +48,10 @@ import {
   deletePerformanceMaster,
   findDayByMemberAndDate,
   getDay,
+  insertBusiness,
   insertCarrier,
   insertSite,
+  listBusinesses,
   listCarriers,
   listDays,
   listSites,
@@ -52,8 +59,10 @@ import {
   setSubmissionException,
   setSubmissionSchedule,
   setSubmissionSetting,
+  updateBusiness,
   updateCarrier,
   updateSite,
+  type BusinessValues,
   type PerformanceRpcResult,
 } from './repository'
 
@@ -612,19 +621,25 @@ export async function createCarrierAction(
   const context = await requireMember()
   requireCapability(context, 'master.manage')
 
-  // 画面の呼び名は code＝キャリア、name＝会社名（029。利用者の指示 2026-10-23）
+  // 画面の呼び名は code＝1 段目（携帯販売ならキャリア）、name＝2 段目（会社名）（029・032）
+  const businesses = await listBusinesses(context.organizationId)
+  const business = businesses.find((item) => item.id === text(formData, 'business_id'))
+  if (business === undefined) return failure('事業が見つかりません。画面を再読み込みしてください。')
+  const { level1, level2 } = business.levels
+
   const code = requiredText(formData, 'code')
-  const name = requiredText(formData, 'name')
+  // 2 段目を使わない事業では、1 段目の名前をそのまま 2 段目にも入れる
+  const name = level2 === null ? code : requiredText(formData, 'name')
   const usage = readUsage(formData)
 
   if (code === '' || code.length > MASTER_NAME_MAX) {
-    return failure('キャリアを入力してください。', {
-      code: `キャリアを ${MASTER_NAME_MAX} 文字までで入力してください（例: docomo）。`,
+    return failure(`${level1}を入力してください。`, {
+      code: `${level1}を ${MASTER_NAME_MAX} 文字までで入力してください。`,
     })
   }
   if (name === '' || name.length > MASTER_NAME_MAX) {
-    return failure('会社名を入力してください。', {
-      name: `会社名を ${MASTER_NAME_MAX} 文字までで入力してください。`,
+    return failure(`${level2 ?? level1}を入力してください。`, {
+      name: `${level2 ?? level1}を ${MASTER_NAME_MAX} 文字までで入力してください。`,
     })
   }
   if (!Object.values(usage).some(Boolean)) {
@@ -633,17 +648,18 @@ export async function createCarrierAction(
     })
   }
 
-  // キャリアと会社名が両方同じときだけ重複（どちらかが違えば別の行として登録できる）
-  const existing = await listCarriers(context.organizationId)
+  // 同じ事業の中で 1 段目と 2 段目が両方同じときだけ重複（どちらかが違えば別の行として登録できる）
+  const existing = await listCarriers(context.organizationId, { businessId: business.id })
   if (existing.some((carrier) => carrier.code === code && carrier.name === name)) {
-    return failure('このキャリアと会社名の組み合わせは既に登録されています。', {
-      name: `「${code}／${name}」は既に登録されています。`,
+    return failure('この組み合わせは既に登録されています。', {
+      name: `「${level2 === null ? code : `${code}／${name}`}」は既に登録されています。`,
     })
   }
 
   const sortOrder = integer(formData, 'sort_order') ?? existing.length + 1
 
   const carrierId = await insertCarrier(context.organizationId, context.userId, {
+    businessId: business.id,
     code,
     name,
     sortOrder,
@@ -654,13 +670,13 @@ export async function createCarrierAction(
     action: 'performance_carrier.created',
     targetType: 'performance_carrier',
     targetId: carrierId,
-    after: { code, name, sort_order: sortOrder, usage },
+    after: { business: business.name, code, name, sort_order: sortOrder, usage },
   })
 
   revalidatePath(MASTER_PATH)
   revalidatePath(`${PERFORMANCE_PATH}/new`)
 
-  return success(`「${code}／${name}」を追加しました。`)
+  return success(`「${level2 === null ? code : `${code}／${name}`}」を追加しました。`)
 }
 
 export async function editCarrierAction(
@@ -671,21 +687,27 @@ export async function editCarrierAction(
   requireCapability(context, 'master.manage')
 
   const carrierId = requiredText(formData, 'carrier_id')
-  if (carrierId === '') return failure('対象のキャリアが指定されていません。')
+  if (carrierId === '') return failure('対象の行が指定されていません。')
 
-  const name = requiredText(formData, 'name')
+  const [all, businesses] = await Promise.all([
+    listCarriers(context.organizationId),
+    listBusinesses(context.organizationId),
+  ])
+  const before = all.find((carrier) => carrier.id === carrierId)
+  if (before === undefined) return failure('対象の行が見つかりません。')
+  const levels = businesses.find((item) => item.id === before.businessId)?.levels
+  const existing = all.filter((carrier) => carrier.businessId === before.businessId)
+
+  // 2 段目を使わない事業では、2 段目は 1 段目と同じ
+  const name = levels?.level2 === null ? before.code : requiredText(formData, 'name')
   if (name === '' || name.length > MASTER_NAME_MAX) {
-    return failure(`会社名を ${MASTER_NAME_MAX} 文字までで入力してください。`)
+    return failure(`${levels?.level2 ?? '会社名'}を ${MASTER_NAME_MAX} 文字までで入力してください。`)
   }
 
   const usage = readUsage(formData)
   if (!Object.values(usage).some(Boolean)) {
     return failure('実績項目を 1 つ以上選んでください。')
   }
-
-  const existing = await listCarriers(context.organizationId)
-  const before = existing.find((carrier) => carrier.id === carrierId)
-  if (before === undefined) return failure('対象のキャリアが見つかりません。')
 
   if (
     existing.some(
@@ -853,20 +875,24 @@ function readWeekStart(formData: FormData): Weekday | null {
 
 async function deleteMaster(
   formData: FormData,
-  kind: 'site' | 'carrier',
+  kind: 'site' | 'carrier' | 'business',
 ): Promise<ActionResult> {
   const context = await requireMember()
   requireCapability(context, 'master.manage')
 
-  const id = requiredText(formData, kind === 'site' ? 'site_id' : 'carrier_id')
+  const id = requiredText(
+    formData,
+    kind === 'site' ? 'site_id' : kind === 'carrier' ? 'carrier_id' : 'business_id',
+  )
   if (id === '') return failure('削除する対象が指定されていません。')
   if (!checkbox(formData, 'confirm')) {
     return failure('「過去の実績も消えることを確認しました」にチェックを入れてから削除してください。')
   }
 
-  const [carriers, sites] = await Promise.all([
+  const [carriers, sites, businesses] = await Promise.all([
     listCarriers(context.organizationId),
     listSites(context.organizationId),
+    listBusinesses(context.organizationId),
   ])
   const label =
     kind === 'site'
@@ -875,7 +901,9 @@ async function deleteMaster(
           const carrier = carriers.find((item) => item.id === site?.carrierId)
           return site === undefined ? null : `${site.name}（${carrier?.label ?? '—'}）`
         })()
-      : (carriers.find((item) => item.id === id)?.label ?? null)
+      : kind === 'carrier'
+        ? (carriers.find((item) => item.id === id)?.label ?? null)
+        : (businesses.find((item) => item.id === id)?.name ?? null)
   if (label === null) return failure('削除する対象が見つかりません。画面を再読み込みしてください。')
 
   const result = await deletePerformanceMaster(kind, id)
@@ -883,14 +911,22 @@ async function deleteMaster(
     return failure(
       result.reason === 'forbidden'
         ? '削除できるのは管理者・オーナーだけです。'
-        : '削除できませんでした。画面を再読み込みしてから、もう一度お試しください。',
+        : result.reason === 'last_business'
+          ? '最後の 1 つの事業は削除できません。名前や項目を変えて使ってください。'
+          : '削除できませんでした。画面を再読み込みしてから、もう一度お試しください。',
     )
   }
 
   const entries = typeof result['deleted_entries'] === 'number' ? result['deleted_entries'] : 0
   await recordAudit(context, {
-    action: kind === 'site' ? 'performance_site.deleted' : 'performance_carrier.deleted',
-    targetType: kind === 'site' ? 'performance_site' : 'performance_carrier',
+    action:
+      kind === 'site'
+        ? 'performance_site.deleted'
+        : kind === 'carrier'
+          ? 'performance_carrier.deleted'
+          : 'performance_business.deleted',
+    targetType:
+      kind === 'site' ? 'performance_site' : kind === 'carrier' ? 'performance_carrier' : 'performance_business',
     targetId: id,
     before: { label },
     after: { deleted_entries: entries, deleted_sites: result['deleted_sites'] ?? null },
@@ -915,6 +951,158 @@ export async function deleteCarrierAction(
   formData: FormData,
 ): Promise<ActionResult> {
   return deleteMaster(formData, 'carrier')
+}
+
+export async function deleteBusinessAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const result = await deleteMaster(formData, 'business')
+  if (result.status === 'success') redirect(MASTER_PATH)
+  return result
+}
+
+// =============================================================================
+// 事業（032・ADR 0019）
+//
+// 事業ごとに、階層の呼び名・項目の名前と使う項目・生産性と案件数の数え方を持つ。
+// 管理者以上が変えられる（マスタと同じ。RLS も admin 以上）。
+// =============================================================================
+
+const BUSINESS_NAME_MAX = 40
+const LEVEL_LABEL_MAX = 20
+const ITEM_LABEL_MAX = 20
+
+function readLevel(formData: FormData, name: string): string {
+  return (formData.get(name)?.toString() ?? '').trim()
+}
+
+/** 事業の入力を読んで検査する。items を読まない（追加の画面）ときは既定の項目にする */
+function readBusiness(
+  formData: FormData,
+  options: { withItems: boolean; sortOrder: number },
+): { ok: true; values: BusinessValues } | { ok: false; result: ActionResult } {
+  const name = readLevel(formData, 'name')
+  const level1 = readLevel(formData, 'level1_label')
+  const level2 = readLevel(formData, 'level2_label')
+  const level3 = readLevel(formData, 'level3_label')
+
+  if (name === '' || name.length > BUSINESS_NAME_MAX) {
+    return { ok: false, result: failure(`事業の名前を ${BUSINESS_NAME_MAX} 文字までで入れてください。`, { name: '事業の名前を入れてください。' }) }
+  }
+  if (level1 === '' || level3 === '' || level1.length > LEVEL_LABEL_MAX || level2.length > LEVEL_LABEL_MAX || level3.length > LEVEL_LABEL_MAX) {
+    return { ok: false, result: failure(`1 段目と 3 段目の呼び名を ${LEVEL_LABEL_MAX} 文字までで入れてください（2 段目は使わないなら空欄）。`) }
+  }
+  if (new Set([level1, level2, level3].filter((value) => value !== '')).size !== [level1, level2, level3].filter((value) => value !== '').length) {
+    return { ok: false, result: failure('階層の呼び名が重なっています。それぞれ別の名前にしてください。') }
+  }
+
+  const labels: Record<string, string> = {}
+  const visible: PerformanceItem[] = []
+  const productivityItems: PerformanceItem[] = []
+  const caseItems: PerformanceItem[] = []
+  const usedNames = new Set<string>()
+
+  for (const item of PERFORMANCE_ITEMS) {
+    const label = readLevel(formData, `label_${item}`)
+    const use = options.withItems ? checkbox(formData, `use_${item}`) : label !== ''
+    if (label.length > ITEM_LABEL_MAX) {
+      return { ok: false, result: failure(`項目の名前は ${ITEM_LABEL_MAX} 文字までにしてください。`) }
+    }
+    if (label !== '') labels[item] = label
+    if (!use) continue
+    if (label === '') {
+      return { ok: false, result: failure('使う項目には名前を付けてください。', { [`label_${item}`]: '名前を入れてください。' }) }
+    }
+    if (usedNames.has(label)) {
+      return { ok: false, result: failure(`「${label}」という名前の項目が 2 つあります。別の名前にしてください。`) }
+    }
+    usedNames.add(label)
+    visible.push(item)
+    if (!options.withItems || checkbox(formData, `prod_${item}`)) productivityItems.push(item)
+    if (!options.withItems || checkbox(formData, `case_${item}`)) caseItems.push(item)
+  }
+  if (visible.length === 0) {
+    return { ok: false, result: failure('項目を 1 つ以上入れてください。') }
+  }
+
+  const focusRaw = options.withItems ? text(formData, 'focus_item') : null
+  const focusItem = focusRaw !== null && (visible as string[]).includes(focusRaw) ? focusRaw : null
+
+  return {
+    ok: true,
+    values: {
+      name,
+      level1Label: level1,
+      level2Label: level2 === '' ? null : level2,
+      level3Label: level3,
+      itemLabels: labels,
+      itemsVisible: visible,
+      productivityItems,
+      focusItem,
+      caseItems,
+      sortOrder: integer(formData, 'sort_order') ?? options.sortOrder,
+    },
+  }
+}
+
+export async function createBusinessAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'master.manage')
+
+  const businesses = await listBusinesses(context.organizationId)
+  const read = readBusiness(formData, { withItems: false, sortOrder: (businesses.length + 1) * 10 })
+  if (!read.ok) return read.result
+  if (businesses.some((item) => item.name === read.values.name)) {
+    return failure(`「${read.values.name}」という事業は既にあります。`, { name: '別の名前にしてください。' })
+  }
+
+  const id = await insertBusiness(context.organizationId, context.userId, read.values)
+  await recordAudit(context, {
+    action: 'performance_business.created',
+    targetType: 'performance_business',
+    targetId: id,
+    after: read.values,
+  })
+
+  revalidatePath(MASTER_PATH)
+  revalidatePath(PERFORMANCE_PATH, 'layout')
+  redirect(`${MASTER_PATH}?b=${id}`)
+}
+
+export async function editBusinessAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'master.manage')
+
+  const businesses = await listBusinesses(context.organizationId)
+  const before = businesses.find((item) => item.id === text(formData, 'business_id'))
+  if (before === undefined) return failure('事業が見つかりません。画面を再読み込みしてください。')
+
+  const read = readBusiness(formData, { withItems: true, sortOrder: before.sortOrder })
+  if (!read.ok) return read.result
+  if (businesses.some((item) => item.id !== before.id && item.name === read.values.name)) {
+    return failure(`「${read.values.name}」という事業は既にあります。`, { name: '別の名前にしてください。' })
+  }
+
+  await updateBusiness(context.organizationId, before.id, context.userId, read.values)
+  await recordAudit(context, {
+    action: 'performance_business.updated',
+    targetType: 'performance_business',
+    targetId: before.id,
+    before: { name: before.name, levels: before.levels, items: before.itemSet.visible },
+    after: read.values,
+  })
+
+  // 名前・項目は実績の入力・集計・マスタのすべての画面に出る
+  revalidatePath(PERFORMANCE_PATH, 'layout')
+  revalidatePath(MASTER_PATH)
+  return success(`「${read.values.name}」を保存しました。`)
 }
 
 // =============================================================================

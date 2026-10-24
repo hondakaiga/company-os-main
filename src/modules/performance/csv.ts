@@ -43,14 +43,22 @@ export interface CsvDayOnlyRow {
   note: string | null
 }
 
-/** 見出し。項目の列は会社で使う項目だけ（名前は会社設定。030） */
-export function csvHeader(items: ItemSettings = DEFAULT_ITEMS): string[] {
+/** 段の列の見出し（事業ごとの呼び名。032） */
+export interface CsvLevelLabels {
+  parent: string
+  leaf: string
+}
+
+const DEFAULT_LEVELS: CsvLevelLabels = { parent: 'キャリア', leaf: '現場' }
+
+/** 見出し。項目の列は事業で使う項目だけ（名前は事業の設定。030・032） */
+export function csvHeader(items: ItemSettings = DEFAULT_ITEMS, levels: CsvLevelLabels = DEFAULT_LEVELS): string[] {
   return [
     '使用日',
     '氏名',
     '稼働',
-    'キャリア',
-    '現場',
+    levels.parent,
+    levels.leaf,
     'クライアント',
     ...items.visible.map((item) => items.labels[item]),
     '備考',
@@ -72,8 +80,9 @@ function workedLabel(worked: boolean): string {
 export function toPerformanceCsv(
   rows: ReadonlyArray<CsvEntryRow | CsvDayOnlyRow>,
   items: ItemSettings = DEFAULT_ITEMS,
+  levels: CsvLevelLabels = DEFAULT_LEVELS,
 ): string {
-  const lines: string[] = [csvRow(csvHeader(items))]
+  const lines: string[] = [csvRow(csvHeader(items, levels))]
 
   for (const row of rows) {
     if ('counts' in row) {

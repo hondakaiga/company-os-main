@@ -37,12 +37,6 @@ import {
   text,
 } from '@/modules/shared/form-data'
 
-import {
-  EXTRA_ITEMS,
-  PERFORMANCE_ITEM_LABELS,
-  PERFORMANCE_ITEMS,
-} from '@/modules/performance/domain/performance'
-
 import { isPrefecture } from '@/modules/payroll/domain/rates'
 
 import { getSettings, updateOrganization, upsertSettings } from './repository'
@@ -386,57 +380,6 @@ export async function updateLineSettings(
 // ---------------------------------------------------------------------------
 // 認証
 // ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// 実績項目（030）。名前・使う／使わない・追加の枠。オーナーのみ（会社設定のため）
-// ---------------------------------------------------------------------------
-
-export async function updatePerformanceItems(
-  _previous: ActionResult,
-  formData: FormData,
-): Promise<ActionResult> {
-  const labels: Record<string, string> = {}
-  const hidden: string[] = []
-  const usedNames = new Map<string, string>()
-
-  for (const item of PERFORMANCE_ITEMS) {
-    const name = (formData.get(`label_${item}`)?.toString() ?? '').trim()
-    const use = checkbox(formData, `use_${item}`)
-
-    if (name.length > 20) {
-      return failure('項目の名前は 20 文字までにしてください。', { [`label_${item}`]: '20 文字までです。' })
-    }
-    if (!use) {
-      hidden.push(item)
-    } else if (name === '' && (EXTRA_ITEMS as readonly string[]).includes(item)) {
-      return failure('追加する項目には名前を付けてください。', { [`label_${item}`]: '名前を入れてください。' })
-    }
-
-    const shown = name === '' ? PERFORMANCE_ITEM_LABELS[item] : name
-    if (use) {
-      const duplicate = usedNames.get(shown)
-      if (duplicate !== undefined) {
-        return failure(`「${shown}」という名前の項目が 2 つあります。別の名前にしてください。`)
-      }
-      usedNames.set(shown, item)
-    }
-    if (name !== '' && name !== PERFORMANCE_ITEM_LABELS[item]) labels[item] = name
-  }
-
-  if (hidden.length === PERFORMANCE_ITEMS.length) {
-    return failure('使う項目を 1 つ以上選んでください。')
-  }
-
-  const result = await saveSettings(
-    { performance_item_labels: labels, performance_items_hidden: hidden },
-    null,
-    '実績項目を保存しました。',
-  )
-  // 項目は実績の入力・集計・マスタのすべての画面に出る
-  revalidatePath('/performance', 'layout')
-  revalidatePath('/settings/performance')
-  return result
-}
 
 export async function updateAuthSettings(
   _previous: ActionResult,

@@ -39,7 +39,7 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/performance', label: '自分の実績', place: '実績', featureFlag: 'performance', keywords: ['じぶんのじっせき', 'じっせき', '実績一覧', '件数', '成績'] },
   { href: '/performance/schedule', label: 'カレンダー', place: '実績', featureFlag: 'performance', capability: 'performance.create', keywords: ['かれんだー', 'しゅっきんよてい', 'しふと', 'よてい', '出勤予定', 'シフト', '予定', '入れ忘れ'] },
   { href: '/performance/summary', label: '実績の全体', place: '実績', featureFlag: 'performance', viewAllOnly: true, keywords: ['じっせきのぜんたい', 'ぜんたい', 'ていしゅつ', 'みていしゅつ', '全体', 'サマリー', '提出状況', '未提出', '生産性'] },
-  { href: '/performance/carriers', label: 'キャリア別', place: '実績', featureFlag: 'performance', viewAllOnly: true, keywords: ['きゃりあべつ', 'きゃりあ', 'キャリア', '会社別', '現場別'] },
+  { href: '/performance/carriers', label: '実績の内訳', place: '実績', featureFlag: 'performance', viewAllOnly: true, keywords: ['うちわけ', 'きゃりあべつ', 'きゃりあ', 'キャリア別', 'キャリア', '会社別', '現場別'] },
   { href: '/performance/weekly', label: '週次の集計', place: '実績', featureFlag: 'performance', viewAllOnly: true, keywords: ['しゅうじのしゅうけい', 'しゅうじ', '週次', '週', '週報'] },
   { href: '/performance/submission-settings', label: '提出設定', place: '実績', featureFlag: 'performance', capability: 'performance.manage', keywords: ['ていしゅつせってい', 'ていしゅつ', '提出', '曜日', '締め'] },
 
@@ -67,7 +67,7 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/settings/partners', label: '取引先', place: '設定', capability: 'master.manage', keywords: ['とりひきさき', 'こきゃく', 'おきゃくさま', '顧客', '取引先', 'お客様', '請求先', 'クライアント'] },
   { href: '/settings/categories', label: '経費の分類', place: '設定', capability: 'master.manage', keywords: ['けいひのぶんるい', 'かんじょうかもく', 'かもく', 'ようと', '勘定科目', '科目', '用途', '分類'] },
   { href: '/settings/bank-accounts', label: '振込先', place: '設定', capability: 'master.manage', keywords: ['ふりこみさき', 'こうざ', 'ぎんこう', '口座', '銀行', '振込'] },
-  { href: '/settings/performance', label: '実績のマスタ', place: '設定', featureFlag: 'performance', capability: 'master.manage', keywords: ['じっせきのますた', 'きゃりあ', 'かいしゃめい', 'げんば', 'じっせきこうもく', 'キャリア', '会社名', '現場', '実績項目', 'マスタ'] },
+  { href: '/settings/performance', label: '実績のマスタ', place: '設定', featureFlag: 'performance', capability: 'master.manage', keywords: ['事業', 'じぎょう', 'じっせきのますた', 'きゃりあ', 'かいしゃめい', 'げんば', 'じっせきこうもく', 'キャリア', '会社名', '現場', '実績項目', 'マスタ'] },
   { href: '/settings/line', label: 'LINE 連携', place: '設定', featureFlag: 'line', keywords: ['らいん', 'らいんれんけい', 'つうち', 'ライン', 'LINE', '通知', '連携'] },
   { href: '/settings/members', label: 'メンバー', place: '設定', capability: 'organization.manage', keywords: ['めんばー', 'しゃいん', 'しょうたい', 'けんげん', '社員', '招待', '権限', 'ロール', 'オーナー', '管理者', '停止'] },
   { href: '/settings/integrations', label: '外部連携', place: '設定', capability: 'organization.manage', keywords: ['がいぶれんけい', 'ぐーぐる', 'どらいぶ', 'すぷれっどしーと', 'Google', 'グーグル', 'ドライブ', 'スプレッドシート'] },

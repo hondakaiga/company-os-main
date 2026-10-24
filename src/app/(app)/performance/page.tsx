@@ -4,18 +4,19 @@ import { redirect } from 'next/navigation'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { formatDate } from '@/modules/invoices/domain/invoice'
+import { BusinessTabs } from '@/components/business-tabs'
+import { PERFORMANCE_ITEMS, ZERO_COUNTS } from '@/modules/performance/domain/performance'
 import {
-  PERFORMANCE_ITEMS,
-  resolveItemSettings, ZERO_COUNTS
-} from '@/modules/performance/domain/performance'
-import {
+  availableModes,
   caseCount,
+  caseFormula,
   formatProductivity,
+  modeFor,
   parseProductivityMode,
   productivity,
+  productivityFormula,
+  productivityModeLabel,
   sumTotals,
-  PRODUCTIVITY_MODE_LABELS,
-  PRODUCTIVITY_MODES,
 } from '@/modules/performance/domain/productivity'
 import { describeWeekdays } from '@/modules/performance/domain/submission'
 import {
@@ -26,6 +27,7 @@ import {
   listSites,
   listSubmissionSettings,
 } from '@/modules/performance/repository'
+import { loadPerformanceScope, withBusiness } from '@/modules/performance/scope'
 import { formatYearMonth, monthRange, parseYearMonth, recentYearMonths, yearMonthOfDate } from '@/modules/shared/domain/month'
 
 export const metadata = { title: '自分の実績 | Company OS' }
@@ -44,18 +46,17 @@ function todayInJst(): string {
 export default async function PerformancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; mode?: string; deleted?: string }>
+  searchParams: Promise<{ month?: string; mode?: string; deleted?: string; b?: string }>
 }) {
   const context = await requireMember()
-  const itemSet = resolveItemSettings(
-    context.settings.performance_item_labels,
-    context.settings.performance_items_hidden,
-  )
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
 
-  const { month, mode: modeParam, deleted } = await searchParams
+  const { month, mode: modeParam, deleted, b } = await searchParams
   const today = todayInJst()
-  const mode = parseProductivityMode(modeParam)
+  const scope = await loadPerformanceScope(context.organizationId, context.settings, b)
+  const { business } = scope
+  const { itemSet, rule } = business
+  const mode = modeFor(parseProductivityMode(modeParam), rule)
   // 今月を既定にする。URL のクエリは誰でも書き換えられるので、
   // 解釈できない値は今月に倒す（空の集計を「実績 0 件」と読ませない）。
   const thisMonth = yearMonthOfDate(today) ?? { year: 2026, month: 1 }
@@ -71,7 +72,10 @@ export default async function PerformancePage({
       to: range.to,
       limit: 100,
     }),
-    listMonthlyByMember(context.organizationId, selected, { memberId: context.memberId }),
+    listMonthlyByMember(context.organizationId, selected, {
+      memberId: context.memberId,
+      businessId: scope.filterBusinessId,
+    }),
     listCarriers(context.organizationId),
     listSites(context.organizationId),
     listClients(context.organizationId),
@@ -79,6 +83,14 @@ export default async function PerformancePage({
   ])
 
   const totals = sumTotals(monthly)
+  const bParam = scope.multiple ? `&b=${business.id}` : ''
+  // 事業が複数あるときは、その事業の明細がある日だけを並べる
+  const carrierIds = new Set(carriers.filter((carrier) => carrier.businessId === business.id).map((carrier) => carrier.id))
+  const visibleDays = scope.multiple
+    ? days
+        .map((day) => ({ ...day, entries: day.entries.filter((entry) => carrierIds.has(entry.carrierId)) }))
+        .filter((day) => day.entries.length > 0 || !day.worked)
+    : days
   const mySetting = settings.find((setting) => setting.memberId === context.memberId)
 
   const carrierName = (id: string): string =>
@@ -138,34 +150,40 @@ export default async function PerformancePage({
         </p>
       )}
 
+      <BusinessTabs
+        businesses={scope.businesses}
+        selectedId={business.id}
+        hrefFor={(id) => withBusiness('/performance', { month: formatYearMonth(selected), mode }, id)}
+      />
+
       {/* ── 今月の自分 ───────────────────────────────────── */}
       <section className="panel">
-        <h2>{selected.year} 年 {selected.month} 月の自分</h2>
+        <h2>
+          {selected.year} 年 {selected.month} 月の自分{scope.multiple ? `（${business.name}）` : ''}
+        </h2>
 
-        <nav className="button-row filter-row" aria-label="生産性の表示">
-          {PRODUCTIVITY_MODES.map((item) => (
-            <Link
-              key={item}
-              href={`/performance?month=${formatYearMonth(selected)}&mode=${item}`}
-              className={item === mode ? 'button' : 'button secondary'}
-              aria-current={item === mode ? 'page' : undefined}
-            >
-              {PRODUCTIVITY_MODE_LABELS[item]}
-            </Link>
-          ))}
-        </nav>
+        {availableModes(rule).length > 1 && (
+          <nav className="button-row filter-row" aria-label="生産性の表示">
+            {availableModes(rule).map((item) => (
+              <Link
+                key={item}
+                href={`/performance?month=${formatYearMonth(selected)}&mode=${item}${bParam}`}
+                className={item === mode ? 'button' : 'button secondary'}
+                aria-current={item === mode ? 'page' : undefined}
+              >
+                {productivityModeLabel(item, rule, itemSet)}
+              </Link>
+            ))}
+          </nav>
+        )}
 
         <div className="stat-grid">
           <div className="stat emphasise">
-            <div className="stat-label">生産性（{PRODUCTIVITY_MODE_LABELS[mode]}）</div>
+            <div className="stat-label">生産性（{productivityModeLabel(mode, rule, itemSet)}）</div>
             <div className="stat-value">
-              {formatProductivity(productivity(totals.counts, totals.workedDays, mode))}
+              {formatProductivity(productivity(totals.counts, totals.workedDays, mode, rule))}
             </div>
-            <div className="stat-hint">
-              {mode === 'mnp'
-                ? `${itemSet.labels.mnp} ÷ 稼働人日`
-                : `(${itemSet.labels.mnp} + ${itemSet.labels.new}) ÷ 稼働人日`}
-            </div>
+            <div className="stat-hint">{productivityFormula(rule, itemSet, mode)}</div>
           </div>
 
           <div className="stat">
@@ -176,8 +194,8 @@ export default async function PerformancePage({
 
           <div className="stat">
             <div className="stat-label">案件数</div>
-            <div className="stat-value">{caseCount(totals.counts)}</div>
-            <div className="stat-hint">{`${itemSet.labels.mnp} + ${itemSet.labels.new} + ${itemSet.labels.up}`}</div>
+            <div className="stat-value">{caseCount(totals.counts, rule)}</div>
+            <div className="stat-hint">{caseFormula(rule, itemSet)}</div>
           </div>
 
           {itemSet.visible.map((item) => (
@@ -194,7 +212,7 @@ export default async function PerformancePage({
         {recentYearMonths(thisMonth, 6).map((item) => (
           <Link
             key={formatYearMonth(item)}
-            href={`/performance?month=${formatYearMonth(item)}&mode=${mode}`}
+            href={`/performance?month=${formatYearMonth(item)}&mode=${mode}${bParam}`}
             className={formatYearMonth(item) === formatYearMonth(selected) ? 'button' : 'button secondary'}
             aria-current={formatYearMonth(item) === formatYearMonth(selected) ? 'page' : undefined}
           >
@@ -205,9 +223,9 @@ export default async function PerformancePage({
 
       {/* ── 日ごとの一覧 ─────────────────────────────────── */}
       <section className="panel">
-        <h2>日ごとの実績（{days.length} 日分）</h2>
+        <h2>日ごとの実績（{visibleDays.length} 日分）</h2>
 
-        {days.length === 0 ? (
+        {visibleDays.length === 0 ? (
           <p className="muted">この月の実績はまだありません。</p>
         ) : (
           <div className="table-scroll">
@@ -226,7 +244,7 @@ export default async function PerformancePage({
                 </tr>
               </thead>
               <tbody>
-                {days.map((day) => {
+                {visibleDays.map((day) => {
                   const dayTotals = day.entries.reduce(
                     (acc, entry) => {
                       for (const item of PERFORMANCE_ITEMS) acc[item] += entry.counts[item]
@@ -281,13 +299,13 @@ export default async function PerformancePage({
         )}
 
         <p className="muted">
-          同じ日に複数の現場で稼働した場合も、稼働日数は 1 日です。内訳の列に現場ごとの記録が残ります。
+          同じ日に複数の{business.levels.level3}で稼働した場合も、稼働日数は 1 日です。内訳の列に{business.levels.level3}ごとの記録が残ります。
         </p>
       </section>
 
       <p>
         <Link
-          href={`/performance/csv?month=${formatYearMonth(selected)}&scope=mine`}
+          href={`/performance/csv?month=${formatYearMonth(selected)}&scope=mine${bParam}`}
           className="button secondary"
         >
           この月の実績を CSV で取得

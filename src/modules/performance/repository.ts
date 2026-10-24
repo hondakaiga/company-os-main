@@ -25,8 +25,108 @@ import {
   type UnsetMember,
   type Weekday,
 } from './domain/submission'
+import { toBusiness, type PerformanceBusiness } from './domain/business'
 import { ZERO_COUNTS, type CarrierItemUsage, type PerformanceCounts } from './domain/performance'
 import type { MonthlyTotals } from './domain/productivity'
+
+// =============================================================================
+// 事業（032）
+// =============================================================================
+
+const businessRowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  level1_label: z.string(),
+  level2_label: z.string().nullable(),
+  level3_label: z.string(),
+  item_labels: z.unknown(),
+  items_visible: z.array(z.string()),
+  productivity_items: z.array(z.string()),
+  focus_item: z.string().nullable(),
+  case_items: z.array(z.string()),
+  sort_order: z.number(),
+})
+
+const BUSINESS_SELECT =
+  'id, name, level1_label, level2_label, level3_label, item_labels, items_visible, productivity_items, focus_item, case_items, sort_order'
+
+/** 事業の一覧（削除したものは返さない。並び順・作った順）。 */
+export async function listBusinesses(organizationId: string): Promise<PerformanceBusiness[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('performance_businesses')
+    .select(BUSINESS_SELECT)
+    .eq('organization_id', organizationId)
+    .is('deleted_at', null)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(`事業の取得に失敗しました: ${error.message}`)
+  return z.array(businessRowSchema).parse(data ?? []).map(toBusiness)
+}
+
+export interface BusinessValues {
+  name: string
+  level1Label: string
+  level2Label: string | null
+  level3Label: string
+  itemLabels: Record<string, string>
+  itemsVisible: string[]
+  productivityItems: string[]
+  focusItem: string | null
+  caseItems: string[]
+  sortOrder: number
+}
+
+function businessColumns(values: BusinessValues) {
+  return {
+    name: values.name,
+    level1_label: values.level1Label,
+    level2_label: values.level2Label,
+    level3_label: values.level3Label,
+    item_labels: values.itemLabels,
+    items_visible: values.itemsVisible,
+    productivity_items: values.productivityItems,
+    focus_item: values.focusItem,
+    case_items: values.caseItems,
+    sort_order: values.sortOrder,
+  }
+}
+
+export async function insertBusiness(
+  organizationId: string,
+  actorUserId: string,
+  values: BusinessValues,
+): Promise<string> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('performance_businesses')
+    .insert({
+      organization_id: organizationId,
+      ...businessColumns(values),
+      created_by: actorUserId,
+      updated_by: actorUserId,
+    })
+    .select('id')
+    .single()
+  if (error) throw new Error(`事業の追加に失敗しました: ${error.message}`)
+  return z.object({ id: z.string() }).parse(data).id
+}
+
+export async function updateBusiness(
+  organizationId: string,
+  businessId: string,
+  actorUserId: string,
+  values: BusinessValues,
+): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('performance_businesses')
+    .update({ ...businessColumns(values), updated_by: actorUserId })
+    .eq('id', businessId)
+    .eq('organization_id', organizationId)
+    .is('deleted_at', null)
+  if (error) throw new Error(`事業の更新に失敗しました: ${error.message}`)
+}
 
 // =============================================================================
 // マスタ
@@ -34,6 +134,7 @@ import type { MonthlyTotals } from './domain/productivity'
 
 const carrierRowSchema = z.object({
   id: z.string(),
+  business_id: z.string(),
   code: z.string(),
   name: z.string(),
   sort_order: z.number(),
@@ -52,6 +153,8 @@ const carrierRowSchema = z.object({
 
 export interface Carrier {
   id: string
+  /** 属する事業（032） */
+  businessId: string
   /** キャリア（画面の呼び名。例 docomo） */
   code: string
   /** 会社名（画面の呼び名）。キャリア＋会社名で 1 行（029） */
@@ -64,11 +167,12 @@ export interface Carrier {
 }
 
 const CARRIER_SELECT =
-  'id, code, name, sort_order, is_active, uses_mnp, uses_new, uses_up, uses_card, uses_denki, uses_hikari, uses_extra1, uses_extra2, uses_extra3, uses_extra4'
+  'id, business_id, code, name, sort_order, is_active, uses_mnp, uses_new, uses_up, uses_card, uses_denki, uses_hikari, uses_extra1, uses_extra2, uses_extra3, uses_extra4'
 
 function toCarrier(row: z.infer<typeof carrierRowSchema>): Carrier {
   return {
     id: row.id,
+    businessId: row.business_id,
     code: row.code,
     name: row.name,
     label: carrierLabel(row.code, row.name),
@@ -97,7 +201,7 @@ export function carrierLabel(code: string, name: string): string {
 /** キャリアの一覧。削除したものは返さない。activeOnly にすると入力画面用に有効なものだけを返す。 */
 export async function listCarriers(
   organizationId: string,
-  options: { activeOnly?: boolean } = {},
+  options: { activeOnly?: boolean; businessId?: string } = {},
 ): Promise<Carrier[]> {
   const supabase = await createClient()
 
@@ -108,6 +212,7 @@ export async function listCarriers(
     .is('deleted_at', null)
 
   if (options.activeOnly === true) query = query.eq('is_active', true)
+  if (options.businessId !== undefined) query = query.eq('business_id', options.businessId)
 
   const { data, error } = await query
     .order('sort_order', { ascending: true })
@@ -578,7 +683,7 @@ const MONTHLY_SELECT =
 export async function listMonthlyByMember(
   organizationId: string,
   target: { year: number; month: number },
-  options: { memberId?: string } = {},
+  options: { memberId?: string; businessId?: string } = {},
 ): Promise<MonthlyByMember[]> {
   const rows = await listMonthlyByMonths(organizationId, [target], options)
   return rows.map((row) => row.totals)
@@ -600,9 +705,15 @@ export interface MonthlyRow {
 export async function listMonthlyByMonths(
   organizationId: string,
   months: ReadonlyArray<{ year: number; month: number }>,
-  options: { memberId?: string } = {},
+  options: { memberId?: string; businessId?: string } = {},
 ): Promise<MonthlyRow[]> {
   if (months.length === 0) return []
+  if (options.businessId !== undefined) {
+    return listMonthlyByMonthsForBusiness(organizationId, months, {
+      memberId: options.memberId,
+      businessId: options.businessId,
+    })
+  }
 
   const supabase = await createClient()
 
@@ -636,6 +747,76 @@ export async function listMonthlyByMonths(
             memberId: row.member_id,
             workedDays: row.worked_days ?? 0,
             submittedDays: row.submitted_days ?? 0,
+            entryCount: row.entry_count ?? 0,
+            counts: {
+              mnp: row.mnp_total ?? 0,
+              new: row.new_total ?? 0,
+              up: row.up_total ?? 0,
+              card: row.card_total ?? 0,
+              denki: row.denki_total ?? 0,
+              hikari: row.hikari_total ?? 0,
+              extra1: row.extra1_total ?? 0,
+              extra2: row.extra2_total ?? 0,
+              extra3: row.extra3_total ?? 0,
+              extra4: row.extra4_total ?? 0,
+            },
+          },
+        },
+      ]
+    })
+}
+
+/**
+ * 事業ごとの社員別集計（032）。
+ *
+ * 件数と稼働人日は事業のビュー（その事業の明細がある 人 × 日）から、
+ * 提出日数は会社全体のビューから取る（提出は事業に関係なく 1 日 1 回のため）。
+ */
+async function listMonthlyByMonthsForBusiness(
+  organizationId: string,
+  months: ReadonlyArray<{ year: number; month: number }>,
+  options: { memberId?: string; businessId: string },
+): Promise<MonthlyRow[]> {
+  const supabase = await createClient()
+  const filter = months
+    .map((item) => `and(year.eq.${item.year},month.eq.${item.month})`)
+    .join(',')
+
+  let businessQuery = supabase
+    .from('v_performance_monthly_by_member_business')
+    .select(
+      'member_id, year, month, worked_days, mnp_total, new_total, up_total, card_total, denki_total, hikari_total, extra1_total, extra2_total, extra3_total, extra4_total, entry_count',
+    )
+    .eq('organization_id', organizationId)
+    .eq('business_id', options.businessId)
+    .or(filter)
+  if (options.memberId !== undefined) businessQuery = businessQuery.eq('member_id', options.memberId)
+
+  const [businessRows, overall] = await Promise.all([
+    businessQuery,
+    listMonthlyByMonths(organizationId, months, { memberId: options.memberId }),
+  ])
+  if (businessRows.error) throw new Error(`事業の月次集計の取得に失敗しました: ${businessRows.error.message}`)
+
+  const submitted = new Map(
+    overall.map((row) => [
+      `${row.totals.memberId}|${row.yearMonth.year}|${row.yearMonth.month}`,
+      row.totals.submittedDays,
+    ]),
+  )
+
+  return z
+    .array(monthlyRowSchema.omit({ submitted_days: true }))
+    .parse(businessRows.data ?? [])
+    .flatMap((row) => {
+      if (row.member_id === null || row.year === null || row.month === null) return []
+      return [
+        {
+          yearMonth: { year: row.year, month: row.month },
+          totals: {
+            memberId: row.member_id,
+            workedDays: row.worked_days ?? 0,
+            submittedDays: submitted.get(`${row.member_id}|${row.year}|${row.month}`) ?? 0,
             entryCount: row.entry_count ?? 0,
             counts: {
               mnp: row.mnp_total ?? 0,
@@ -693,7 +874,7 @@ const rangeTotalsRowSchema = z.object({
 export async function sumRange(
   organizationId: string,
   range: { from: string; to: string },
-  options: { memberId?: string } = {},
+  options: { memberId?: string; businessId?: string } = {},
 ): Promise<MonthlyTotals> {
   const supabase = await createClient()
 
@@ -702,6 +883,7 @@ export async function sumRange(
     range_from: range.from,
     range_to: range.to,
     target_member: options.memberId ?? null,
+    target_business: options.businessId ?? null,
   })
 
   if (error) throw new Error(`期間集計の取得に失敗しました: ${error.message}`)
@@ -963,7 +1145,7 @@ export async function listEntriesInRange(
  * その現場で登録した実績の明細も消える。権限（admin 以上）の判定は DB 関数が行う。
  */
 export async function deletePerformanceMaster(
-  kind: 'site' | 'carrier',
+  kind: 'site' | 'carrier' | 'business',
   id: string,
 ): Promise<PerformanceRpcResult> {
   const supabase = await createClient()
@@ -1070,6 +1252,7 @@ export async function insertCarrier(
   organizationId: string,
   actorUserId: string,
   values: {
+    businessId: string
     code: string
     name: string
     sortOrder: number
@@ -1082,6 +1265,7 @@ export async function insertCarrier(
     .from('performance_carriers')
     .insert({
       organization_id: organizationId,
+      business_id: values.businessId,
       code: values.code,
       name: values.name,
       sort_order: values.sortOrder,

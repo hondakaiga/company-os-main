@@ -391,6 +391,10 @@ create policy payslips_select on public.payslips
 生年月日・住民税額などを持つため、本人・閲覧のみには見せません。1 人 1 行（`organization_id, member_id` で一意）で、
 DELETE は作りません。料率・税額表は法定の値なので DB ではなく `src/modules/payroll/domain/rates.ts` に期間つきで持ちます。
 
+**実績の事業（`performance_businesses`・032・ADR 0019）**: 1 社で複数の事業の実績を持つ。事業ごとに段の呼び名・項目（10 枠の名前と使う項目）・
+生産性と案件数の数え方を持つ。キャリアが `business_id` で事業に属し、現場と明細はキャリアを通じて事業に属する。
+事業ごとの社員別集計は `v_performance_monthly_by_member_business`（稼働人日はその事業の明細がある 人 × 日）。
+
 ### 4-15. LINE 連携は「本人が紐付ける」
 
 `line_accounts` はメンバーと LINE のユーザー ID を 1 対 1 で結びます。

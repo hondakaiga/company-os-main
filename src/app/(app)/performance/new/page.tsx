@@ -11,8 +11,9 @@ import {
   listSites,
 } from '@/modules/performance/repository'
 
+import { businessChoices, loadPerformanceScope } from '@/modules/performance/scope'
+
 import { transportFieldFor } from '../transport-field'
-import { resolveItemSettings } from '@/modules/performance/domain/performance'
 import { PerformanceForm, type RecentCombination } from './performance-form'
 
 export const metadata = { title: '実績を登録 | Company OS' }
@@ -51,7 +52,7 @@ export default async function NewPerformancePage({
   // クライアント（発注元）を記録する会社か。記録しない会社では取引先を読まない
   const useClients = context.settings.performance_client_enabled
 
-  const [existing, carriers, sites, clients, members, recentDays, transport] = await Promise.all([
+  const [existing, carriers, sites, clients, members, recentDays, transport, scope] = await Promise.all([
     findDayByMemberAndDate(context.organizationId, memberId, workDate),
     listCarriers(context.organizationId, { activeOnly: true }),
     listSites(context.organizationId, { activeOnly: true }),
@@ -61,6 +62,7 @@ export default async function NewPerformancePage({
     listDays(context.organizationId, { memberId, limit: 5 }),
     // 交通費の欄（会社設定で無効なら undefined）
     transportFieldFor(context, memberId, workDate),
+    loadPerformanceScope(context.organizationId, context.settings, null),
   ])
 
   // すでに登録済みの日なら、新規ではなく編集へ回す（黙って上書きしない）
@@ -96,17 +98,15 @@ export default async function NewPerformancePage({
       <h1>実績を登録</h1>
 
       <p className="muted">
-        稼働した日はキャリア・現場{useClients ? '・クライアント' : ''}ごとに件数を入力します。
+        稼働した日は{scope.multiple ? '事業・' : ''}{scope.business.levels.level1}・{scope.business.levels.level3}{useClients ? '・クライアント' : ''}ごとに件数を入力します。
         休みの日は「稼働なし」を選んで登録してください。
       </p>
 
       <PerformanceForm
-        itemSet={resolveItemSettings(
-          context.settings.performance_item_labels,
-          context.settings.performance_items_hidden,
-        )}
+        businesses={businessChoices(scope)}
         carriers={carriers.map((carrier) => ({
           id: carrier.id,
+          businessId: carrier.businessId,
           name: carrier.label,
           usage: carrier.usage,
         }))}

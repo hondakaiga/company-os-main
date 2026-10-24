@@ -1313,6 +1313,69 @@ export interface Database {
         }
         Relationships: []
       }
+      performance_businesses: {
+        Row: {
+          organization_id: string
+          id: string
+          name: string
+          level1_label: string
+          level2_label: string | null
+          level3_label: string
+          item_labels: Json
+          items_visible: string[]
+          productivity_items: string[]
+          focus_item: string | null
+          case_items: string[]
+          sort_order: number
+          is_active: boolean
+          deleted_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          name: string
+          level1_label?: string
+          level2_label?: string | null
+          level3_label?: string
+          item_labels?: Json
+          items_visible?: string[]
+          productivity_items?: string[]
+          focus_item?: string | null
+          case_items?: string[]
+          sort_order?: number
+          is_active?: boolean
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          name?: string
+          level1_label?: string
+          level2_label?: string | null
+          level3_label?: string
+          item_labels?: Json
+          items_visible?: string[]
+          productivity_items?: string[]
+          focus_item?: string | null
+          case_items?: string[]
+          sort_order?: number
+          is_active?: boolean
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       performance_carriers: {
         Row: {
           organization_id: string
@@ -1336,6 +1399,7 @@ export interface Database {
           uses_extra2: boolean
           uses_extra3: boolean
           uses_extra4: boolean
+          business_id: string
         }
         Insert: {
           organization_id: string
@@ -1359,6 +1423,7 @@ export interface Database {
           uses_extra2?: boolean
           uses_extra3?: boolean
           uses_extra4?: boolean
+          business_id: string
         }
         Update: {
           organization_id?: string
@@ -1382,6 +1447,7 @@ export interface Database {
           uses_extra2?: boolean
           uses_extra3?: boolean
           uses_extra4?: boolean
+          business_id?: string
         }
         Relationships: []
       }
@@ -2032,6 +2098,28 @@ export interface Database {
         }
         Relationships: []
       }
+      v_performance_monthly_by_member_business: {
+        Row: {
+          organization_id: string | null
+          member_id: string | null
+          business_id: string | null
+          year: number | null
+          month: number | null
+          worked_days: number | null
+          mnp_total: number | null
+          new_total: number | null
+          up_total: number | null
+          card_total: number | null
+          denki_total: number | null
+          hikari_total: number | null
+          extra1_total: number | null
+          extra2_total: number | null
+          extra3_total: number | null
+          extra4_total: number | null
+          entry_count: number | null
+        }
+        Relationships: []
+      }
       v_unsettled_by_member: {
         Row: {
           organization_id: string | null
@@ -2163,6 +2251,7 @@ export interface Database {
           range_from?: string | null
           range_to?: string | null
           target_member?: string | null
+          target_business?: string | null
           worked_days?: number | null
           submitted_days?: number | null
           mnp_total?: number | null
