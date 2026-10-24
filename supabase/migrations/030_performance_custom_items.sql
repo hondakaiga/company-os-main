@@ -132,6 +132,10 @@ grant select on public.v_performance_monthly_breakdown to authenticated;
 
 drop function if exists public.performance_range_totals(uuid, date, date, uuid);
 drop function if exists app.performance_range_totals(uuid, date, date, uuid);
+-- 032 のあとにこのファイルを流し直したとき、事業で絞る版（引数 5 つ）が残っていると呼び出しが曖昧になるため消す
+-- （032 を流し直すと作り直される）
+drop function if exists public.performance_range_totals(uuid, date, date, uuid, uuid);
+drop function if exists app.performance_range_totals(uuid, date, date, uuid, uuid);
 create or replace function app.performance_range_totals(
   target_org uuid,
   range_from date,
@@ -180,7 +184,7 @@ as $$
     and (target_member is null or d.member_id = target_member);
 $$;
 
-comment on function app.performance_range_totals is
+comment on function app.performance_range_totals(uuid, date, date, uuid) is
   '期間の合計を整数で返す（RLS は呼び出した人の権限で効く）。前月比のように月の途中で区切る集計に使う。割り算はアプリ側で行う。';
 
 create or replace function public.performance_range_totals(

@@ -296,7 +296,7 @@ as $$
     (select count(*) from ents)::bigint;
 $$;
 
-comment on function app.performance_range_totals is
+comment on function app.performance_range_totals(uuid, date, date, uuid, uuid) is
   '期間の合計を整数で返す（RLS は呼び出した人の権限で効く）。稼働人日は 人 × 日。事業を指定するとその事業の明細だけ（032）。割り算はアプリ側で行う。';
 
 create function public.performance_range_totals(
