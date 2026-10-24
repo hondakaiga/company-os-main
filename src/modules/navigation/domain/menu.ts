@@ -42,7 +42,7 @@ export interface MenuSection {
   links: MenuLink[]
 }
 
-interface LinkDefinition {
+export interface LinkDefinition {
   href: string
   label: string
   /** この操作ができる人にだけ見せる。 */
@@ -178,7 +178,8 @@ function enabled(flag: FeatureFlag | undefined, flags: FeatureFlags): boolean {
   return flags[flag] === true
 }
 
-function visible(link: LinkDefinition, role: MemberRole, flags: FeatureFlags): boolean {
+/** その人に見せてよい画面か（検索でも同じ規則を使う）。 */
+export function isLinkVisible(link: LinkDefinition, role: MemberRole, flags: FeatureFlags): boolean {
   if (!enabled(link.featureFlag, flags)) return false
   if (link.viewAllOnly === true && !canViewAll(role)) return false
   if (link.capability !== undefined && !can(role, link.capability)) return false
@@ -197,7 +198,7 @@ function visible(link: LinkDefinition, role: MemberRole, flags: FeatureFlags): b
 export function buildMenu(role: MemberRole, flags: FeatureFlags = {}): MenuSection[] {
   return SECTIONS.filter((section) => enabled(section.featureFlag, flags))
     .map((section) => {
-      const links = section.links.filter((link) => visible(link, role, flags))
+      const links = section.links.filter((link) => isLinkVisible(link, role, flags))
       return {
         key: section.key,
         label: section.label,

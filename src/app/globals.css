@@ -1653,3 +1653,50 @@ table.calendar.schedule.with-transport .sched-label { height: auto; }
 .row-delete { margin-top: 8px; }
 .row-delete > summary { cursor: pointer; color: var(--danger); font-size: 0.85rem; }
 .row-delete > form { margin-top: 8px; }
+
+/* ── 画面の検索（上の帯の虫めがね）────────────────────── */
+.screen-search { position: relative; flex: none; margin-left: auto; }
+.screen-search + .app-user { margin-left: 0; }
+.screen-search-toggle {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.screen-search-toggle:hover,
+.screen-search-toggle[aria-expanded='true'] { background: var(--surface-sunken); color: var(--text); }
+.screen-search-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 40;
+  width: min(420px, calc(100vw - 32px));
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+}
+.screen-search-panel input { width: 100%; }
+.screen-search-results { list-style: none; margin: 8px 0 0; padding: 0; max-height: 60vh; overflow-y: auto; }
+.screen-search-results li[role='option'] {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.screen-search-results li[aria-selected='true'] { background: var(--accent-tint); }
+.screen-search-results li .muted { font-size: 0.82rem; white-space: nowrap; }
+.screen-search-empty { padding: 10px 12px; }
+@media (max-width: 640px) {
+  .screen-search { margin-left: 0; }
+  .screen-search-panel { position: fixed; left: 16px; right: 16px; top: 72px; width: auto; }
+}

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 
 import { SignOutButton } from '@/app/no-access/sign-out-button'
 import { MainNav, SubNav } from '@/components/nav'
+import { ScreenSearch } from '@/components/screen-search'
 import { resolveAuth } from '@/modules/auth/context'
 import { PRODUCT_LOGO_SRC, PRODUCT_NAME } from '@/modules/shared/product'
 
@@ -70,6 +71,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
 
         <MainNav {...navProps} />
+
+        <ScreenSearch {...navProps} />
 
         <div className="app-user">
           <span className="app-user-name">{userName}</span>

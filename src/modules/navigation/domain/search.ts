@@ -1,0 +1,117 @@
+/**
+ * 画面の検索（純粋関数）。2026-10-24 利用者の指示「検索するとそのページが開く」。
+ *
+ * 【探すのは画面だけ】
+ *   利用者が選んだ範囲。人・取引先・請求書などの中身は探さない（中身は各画面の一覧で探す）。
+ *
+ * 【言い換えと読みでも見つける】
+ *   画面の名前を正確に覚えていなくても見つかるよう、よく使う言い換え（給料→給与明細、口座→振込先 等）と、
+ *   漢字に変える前のひらがな（きゅうよ 等。スマホで打ちかけでも当たるように）を画面ごとに持つ。
+ *   ひらがな・カタカナ・全角・半角・大文字小文字の違いは無視する。
+ *
+ * 【権限はメニューと同じ規則】
+ *   その人のメニューに出ない画面は、検索にも出さない（isLinkVisible を使う）。
+ *   ただし隠すのは親切のためで、実際の遮断は各ページと RLS が行う。
+ */
+
+import type { MemberRole } from '@/modules/auth/domain/roles'
+
+import { isLinkVisible, type FeatureFlags, type LinkDefinition } from './menu'
+
+export interface ScreenDefinition extends LinkDefinition {
+  /** どこにある画面か（例: 経費、設定）。結果の 2 行目に出す */
+  place: string
+  /** 言い換え */
+  keywords: readonly string[]
+}
+
+export interface ScreenHit {
+  href: string
+  label: string
+  place: string
+}
+
+export const SCREENS: readonly ScreenDefinition[] = [
+  { href: '/', label: 'ホーム', place: 'ホーム', keywords: ['ほーむ', 'とっぷ', 'トップ', '状況', 'ダッシュボード', '未精算'] },
+
+  // 実績
+  { href: '/performance/new', label: '実績を登録', place: '実績', featureFlag: 'performance', capability: 'performance.create', keywords: ['じっせきをとうろく', 'じっせき', 'にっぽう', 'けんすう', '実績入力', '件数', '日報', '稼働', '交通費'] },
+  { href: '/performance', label: '自分の実績', place: '実績', featureFlag: 'performance', keywords: ['じぶんのじっせき', 'じっせき', '実績一覧', '件数', '成績'] },
+  { href: '/performance/schedule', label: 'カレンダー', place: '実績', featureFlag: 'performance', capability: 'performance.create', keywords: ['かれんだー', 'しゅっきんよてい', 'しふと', 'よてい', '出勤予定', 'シフト', '予定', '入れ忘れ'] },
+  { href: '/performance/summary', label: '実績の全体', place: '実績', featureFlag: 'performance', viewAllOnly: true, keywords: ['じっせきのぜんたい', 'ぜんたい', 'ていしゅつ', 'みていしゅつ', '全体', 'サマリー', '提出状況', '未提出', '生産性'] },
+  { href: '/performance/carriers', label: 'キャリア別', place: '実績', featureFlag: 'performance', viewAllOnly: true, keywords: ['きゃりあべつ', 'きゃりあ', 'キャリア', '会社別', '現場別'] },
+  { href: '/performance/weekly', label: '週次の集計', place: '実績', featureFlag: 'performance', viewAllOnly: true, keywords: ['しゅうじのしゅうけい', 'しゅうじ', '週次', '週', '週報'] },
+  { href: '/performance/submission-settings', label: '提出設定', place: '実績', featureFlag: 'performance', capability: 'performance.manage', keywords: ['ていしゅつせってい', 'ていしゅつ', '提出', '曜日', '締め'] },
+
+  // 経費
+  { href: '/expenses/new', label: '経費を申請', place: '経費', capability: 'expense.create', keywords: ['けいひをしんせい', 'しんせい', 'りょうしゅうしょ', 'れしーと', 'たてかえ', '申請', '領収書', 'レシート', '立替', '経費入力'] },
+  { href: '/expenses', label: '経費の一覧', place: '経費', keywords: ['けいひのいちらん', 'けいひ', '経費', '申請一覧', '差し戻し'] },
+  { href: '/approvals', label: '承認待ち', place: '経費', capability: 'expense.approve', keywords: ['しょうにんまち', 'しょうにん', '承認', '却下', '差し戻し', 'まとめて承認'] },
+  { href: '/expenses/transport', label: '交通費', place: '経費', capability: 'expense.create', keywords: ['こうつうひ', 'でんしゃ', 'ばす', '電車', 'バス', '区間', '通勤'] },
+  { href: '/expenses/monthly', label: '月次集計', place: '経費', viewAllOnly: true, keywords: ['げつじしゅうけい', 'しゅうけい', '集計', '月次', '経費の合計'] },
+
+  // 請求書
+  { href: '/invoices/new', label: '請求書を作る', place: '請求書', capability: 'invoice.create', keywords: ['せいきゅうしょをつくる', 'せいきゅう', 'みつもり', '請求', '見積', 'インボイス', '新規請求'] },
+  { href: '/invoices', label: '請求書の一覧', place: '請求書', keywords: ['せいきゅうしょのいちらん', 'せいきゅうしょ', '請求書', '発行', '送信', '予約'] },
+  { href: '/invoices/unpaid', label: '未入金', place: '請求書', viewAllOnly: true, keywords: ['みにゅうきん', 'にゅうきん', 'かいしゅう', '入金', '回収', '売掛', '催促'] },
+  { href: '/received-invoices', label: '受け取った請求書', place: '請求書', keywords: ['うけとったせいきゅうしょ', 'じゅりょう', 'しはらい', '受領', '仕入', '支払', '届いた請求書'] },
+  { href: '/payslips', label: '給与明細', place: '請求書', featureFlag: 'payslip', keywords: ['きゅうよめいさい', 'きゅうよ', 'きゅうりょう', 'めいさい', '給与', '給料', '明細', '支払明細書', '源泉', '月ごと'] },
+  { href: '/payslips/new', label: '給与明細を作る', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよめいさいをつくる', 'きゅうよけいさん', 'こうじょ', 'しゃかいほけん', 'じゅうみんぜい', '給与計算', '給料', '控除', '社会保険', '所得税', '住民税'] },
+  { href: '/payslips/people', label: '給与（人ごと）', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよひとごと', 'ひとごと', 'ひょうじゅんほうしゅう', 'ふよう', 'じゅうみんぜい', 'ぜいりし', '人ごと', '標準報酬', '扶養', '住民税', '税理士', 'ZIP', 'まとめてダウンロード'] },
+
+  // 精算
+  { href: '/settlements', label: '精算', place: '精算', capability: 'settlement.execute', keywords: ['せいさん', 'へんきん', 'ふりこみ', '返金', '振込', '立替の精算', '支払い'] },
+
+  // 設定
+  { href: '/settings', label: '会社情報', place: '設定', capability: 'organization.manage', keywords: ['かいしゃじょうほう', 'かいしゃせってい', 'とうろくばんごう', 'じゅうしょ', 'きゅうよけいさん', 'けんこうほけん', '会社設定', '登録番号', 'インボイス', '住所', '差出人', 'メール', '機能', '給与計算', '健康保険', '都道府県'] },
+  { href: '/settings/partners', label: '取引先', place: '設定', capability: 'master.manage', keywords: ['とりひきさき', 'こきゃく', 'おきゃくさま', '顧客', '取引先', 'お客様', '請求先', 'クライアント'] },
+  { href: '/settings/categories', label: '経費の分類', place: '設定', capability: 'master.manage', keywords: ['けいひのぶんるい', 'かんじょうかもく', 'かもく', 'ようと', '勘定科目', '科目', '用途', '分類'] },
+  { href: '/settings/bank-accounts', label: '振込先', place: '設定', capability: 'master.manage', keywords: ['ふりこみさき', 'こうざ', 'ぎんこう', '口座', '銀行', '振込'] },
+  { href: '/settings/performance', label: '実績のマスタ', place: '設定', featureFlag: 'performance', capability: 'master.manage', keywords: ['じっせきのますた', 'きゃりあ', 'かいしゃめい', 'げんば', 'じっせきこうもく', 'キャリア', '会社名', '現場', '実績項目', 'マスタ'] },
+  { href: '/settings/line', label: 'LINE 連携', place: '設定', featureFlag: 'line', keywords: ['らいん', 'らいんれんけい', 'つうち', 'ライン', 'LINE', '通知', '連携'] },
+  { href: '/settings/members', label: 'メンバー', place: '設定', capability: 'organization.manage', keywords: ['めんばー', 'しゃいん', 'しょうたい', 'けんげん', '社員', '招待', '権限', 'ロール', 'オーナー', '管理者', '停止'] },
+  { href: '/settings/integrations', label: '外部連携', place: '設定', capability: 'organization.manage', keywords: ['がいぶれんけい', 'ぐーぐる', 'どらいぶ', 'すぷれっどしーと', 'Google', 'グーグル', 'ドライブ', 'スプレッドシート'] },
+]
+
+/** 比べやすい形にする（全角半角・大小・カタカナ→ひらがな・空白を揃える）。 */
+export function normaliseForSearch(value: string): string {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[ァ-ヶ]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0x60))
+    .replace(/[\s　・／/（）()「」→-]/g, '')
+}
+
+/**
+ * 入れた言葉に当たる画面を、当たりの強い順に返す。
+ * 強さ: 名前が言葉で始まる ＞ 名前に含む ＞ 言い換えが言葉で始まる ＞ 言い換え・場所に含む
+ */
+export function searchScreens(
+  query: string,
+  role: MemberRole,
+  flags: FeatureFlags,
+  limit = 8,
+): ScreenHit[] {
+  const needle = normaliseForSearch(query)
+  if (needle === '') return []
+
+  const scored: Array<{ hit: ScreenHit; score: number; order: number }> = []
+  SCREENS.forEach((screen, order) => {
+    if (!isLinkVisible(screen, role, flags)) return
+    const label = normaliseForSearch(screen.label)
+    const keywords = screen.keywords.map(normaliseForSearch)
+    const place = normaliseForSearch(screen.place)
+
+    let score = 0
+    if (label.startsWith(needle)) score = 4
+    else if (label.includes(needle)) score = 3
+    else if (keywords.some((word) => word.startsWith(needle))) score = 2
+    else if (keywords.some((word) => word.includes(needle) || needle.includes(word)) || place.includes(needle)) score = 1
+    if (score > 0) scored.push({ hit: { href: screen.href, label: screen.label, place: screen.place }, score, order })
+  })
+
+  return scored
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .slice(0, limit)
+    .map((item) => item.hit)
+}
