@@ -29,7 +29,8 @@ describe('画面の検索', () => {
   it('その人のメニューに出ない画面は出さない（権限と機能のオン・オフ）', () => {
     expect(searchScreens('会社情報', 'admin', ALL)).toEqual([])
     expect(searchScreens('給与明細を作る', 'member', ALL).map((hit) => hit.href)).not.toContain('/payslips/new')
-    expect(searchScreens('実績', 'owner', { payslip: true })).toEqual([])
+    // 実績を使っていない会社でも、オン・オフを切り替える「実績の設定」だけは出る
+    expect(searchScreens('実績', 'owner', { payslip: true }).map((hit) => hit.href)).toEqual(['/settings?tab=performance'])
   })
 
   it('空の言葉では何も出さない', () => {

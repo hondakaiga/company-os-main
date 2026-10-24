@@ -1704,3 +1704,55 @@ table.calendar.schedule.with-transport .sched-label { height: auto; }
 /* ── 実績の事業（032）──────────────────────────────── */
 .business-item-inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
 .business-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+
+/* ---------------------------------------------------------------------------
+   会社設定（タブで分け、長い説明は畳む）
+--------------------------------------------------------------------------- */
+.settings-tabs { margin-bottom: 8px; }
+.settings-tabs a { display: inline-flex; align-items: center; gap: 6px; }
+.tab-off {
+  padding: 0 6px;
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  background: var(--surface-sunken);
+  border-radius: 999px;
+}
+.settings-tabs a[aria-current='page'] .tab-off { background: var(--surface-head); }
+.settings-note { margin: 0 0 4px; }
+
+/* 2 つの入力欄を横に並べる（スマホでは縦） */
+.field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 640px) { .field-row { grid-template-columns: 1fr; } }
+
+.more-help { font-size: 0.85rem; }
+.more-help > summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--accent);
+  font-size: 0.85rem;
+}
+.more-help > .hint { margin-top: 8px; padding: 12px 14px; line-height: 1.7; background: var(--surface-sunken); border-radius: 10px; }
+
+.settings-related { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 4px 0 16px; font-size: 0.9rem; }
+
+/* 機能のオン・オフ。オフのときは、その機能の細かい項目を隠す（保存される値は変わらない） */
+.feature-form { display: flex; flex-direction: column; gap: 16px; }
+.feature-toggle { display: flex; flex-direction: column; gap: 4px; }
+.feature-form:has(.feature-toggle input[type='checkbox']:not(:checked)) .feature-sub { display: none; }
+
+/* 健康保険: 協会けんぽなら都道府県だけ、組合なら料率だけを出す */
+.payroll-insurer:has(option[value='kyokai']:checked) .union-only { display: none; }
+.payroll-insurer:has(option[value='union']:checked) .kyokai-only { display: none; }
+
+/* LINE の通知する出来事: 1 行ずつ。宛先は畳んでおく */
+.line-events { display: flex; flex-direction: column; margin-top: 6px; border-top: 1px solid var(--border); }
+.line-event { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.line-event .field.checkbox label .hint { margin-left: 4px; }
+.line-recipients { margin: 6px 0 0 26px; }
+.line-recipients > summary { cursor: pointer; font-size: 0.85rem; color: var(--text-muted); }
+.line-recipients[open] > summary { margin-bottom: 8px; }
+.line-recipients .hint { margin-bottom: 8px; }
+.line-event:has(> .field.checkbox input:not(:checked)) .line-recipients { display: none; }
+/* 1〜2 行で足りる欄（宛先・ドメインなど）は低くしておく。書くと伸ばせる */
+textarea[rows='2'] { min-height: 64px; }

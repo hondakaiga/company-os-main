@@ -63,7 +63,7 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/settlements', label: '精算', place: '精算', capability: 'settlement.execute', keywords: ['せいさん', 'へんきん', 'ふりこみ', '返金', '振込', '立替の精算', '支払い'] },
 
   // 設定
-  { href: '/settings', label: '会社情報', place: '設定', capability: 'organization.manage', keywords: ['かいしゃじょうほう', 'かいしゃせってい', 'とうろくばんごう', 'じゅうしょ', 'きゅうよけいさん', 'けんこうほけん', '会社設定', '登録番号', 'インボイス', '住所', '差出人', 'メール', '機能', '給与計算', '健康保険', '都道府県'] },
+  { href: '/settings', label: '会社情報', place: '設定', capability: 'organization.manage', keywords: ['かいしゃじょうほう', 'かいしゃせってい', 'とうろくばんごう', 'じゅうしょ', 'どめいん', '会社設定', '会社名', '登録番号', 'インボイス', '住所', '電話番号', 'ドメイン', 'ログイン制限', '機能'] },
   { href: '/settings/partners', label: '取引先', place: '設定', capability: 'master.manage', keywords: ['とりひきさき', 'こきゃく', 'おきゃくさま', '顧客', '取引先', 'お客様', '請求先', 'クライアント'] },
   { href: '/settings/categories', label: '経費の分類', place: '設定', capability: 'master.manage', keywords: ['けいひのぶんるい', 'かんじょうかもく', 'かもく', 'ようと', '勘定科目', '科目', '用途', '分類'] },
   { href: '/settings/bank-accounts', label: '振込先', place: '設定', capability: 'master.manage', keywords: ['ふりこみさき', 'こうざ', 'ぎんこう', '口座', '銀行', '振込'] },
@@ -71,6 +71,11 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/settings/line', label: 'LINE 連携', place: '設定', featureFlag: 'line', keywords: ['らいん', 'らいんれんけい', 'つうち', 'ライン', 'LINE', '通知', '連携'] },
   { href: '/settings/members', label: 'メンバー', place: '設定', capability: 'organization.manage', keywords: ['めんばー', 'しゃいん', 'しょうたい', 'けんげん', '社員', '招待', '権限', 'ロール', 'オーナー', '管理者', '停止'] },
   { href: '/settings/integrations', label: '外部連携', place: '設定', capability: 'organization.manage', keywords: ['がいぶれんけい', 'ぐーぐる', 'どらいぶ', 'すぷれっどしーと', 'Google', 'グーグル', 'ドライブ', 'スプレッドシート'] },
+  { href: '/settings?tab=invoice', label: '請求書・メールの設定', place: '会社設定', capability: 'organization.manage', keywords: ['せいきゅうしょばんごう', 'せっとうじ', 'はすう', 'しょうひぜい', 'さしだしにん', 'てんぷれーと', 'ふぁいるくぶん', '請求書番号', '接頭辞', '端数処理', '消費税', '差出人', 'BCC', 'テンプレート', '件名', '転送先', '障害の通知先', 'ファイル区分', 'フォルダ'] },
+  { href: '/settings?tab=expense', label: '経費の設定', place: '会社設定', capability: 'organization.manage', keywords: ['じこしょうにん', 'げつじしゅうけい', 'にゅうりょくきげん', '自己承認', '月次集計メール', '入力期限', '申請時に必須'] },
+  { href: '/settings?tab=performance', label: '実績の設定', place: '会社設定', capability: 'organization.manage', keywords: ['じっせきかんり', 'くらいあんと', '実績管理を使う', 'クライアント', '発注元', '実績と交通費'] },
+  { href: '/settings?tab=payroll', label: '給与の設定', place: '会社設定', capability: 'organization.manage', keywords: ['きゅうよけいさん', 'けんこうほけん', 'きょうかいけんぽ', 'こようほけん', 'めいさいばんごう', '給与計算', '健康保険', '協会けんぽ', '健康保険組合', '都道府県', '雇用保険', '明細番号', '給与明細を使う'] },
+  { href: '/settings?tab=line', label: 'LINE 通知の設定', place: '会社設定', capability: 'organization.manage', keywords: ['らいんつうち', 'つうちするできごと', 'つうすう', 'ともだちついか', 'LINE 通知', '通知する出来事', '通数', '友だち追加', 'LIFF', 'LINE でログイン'] },
 ]
 
 /** 比べやすい形にする（全角半角・大小・カタカナ→ひらがな・空白を揃える）。 */
