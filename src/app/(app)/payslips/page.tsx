@@ -28,6 +28,8 @@ import {
   type YearMonth,
 } from '@/modules/shared/domain/month'
 
+import { PayslipTabs } from './payslip-tabs'
+
 export const metadata = { title: '給与明細 | Company OS' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
@@ -99,6 +101,8 @@ export default async function PayslipsPage({
         )}
       </div>
 
+      {canManage && <PayslipTabs current="month" />}
+
       <p className="muted">
         {canManage
           ? '雇用の方には給与明細、業務委託の方には支払明細書を発行します。保存しただけでは送信されません。内容を確かめてから「本人に送る」を押してください。'
@@ -151,8 +155,6 @@ export default async function PayslipsPage({
             >
               この月に送った PDF を全員分まとめてダウンロード（ZIP）
             </a>
-            {' / '}
-            <Link href="/payslips/people">人ごとに見る</Link>
           </p>
         )}
       </section>

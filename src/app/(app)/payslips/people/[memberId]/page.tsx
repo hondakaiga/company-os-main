@@ -18,6 +18,8 @@ import { PAYSLIP_TITLES, formatPayDate } from '@/modules/payslips/domain/payslip
 import { listPayslips } from '@/modules/payslips/repository'
 import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
 
+import { PayslipTabs } from '../../payslip-tabs'
+
 import { PayrollProfileForm } from './profile-form'
 
 export const metadata = { title: '給与明細（人ごと） | Company OS' }
@@ -59,6 +61,8 @@ export default async function PayslipPersonPage({
           人ごとの一覧へ
         </Link>
       </div>
+
+      <PayslipTabs current="people" />
 
       <MonthSwitch
         label="year"
