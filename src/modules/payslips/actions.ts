@@ -38,6 +38,7 @@ import {
 import { deliverPayslip } from './delivery'
 import { loadOrganizationProfile, renderPdfForPayslip, storePayslipPdf } from './profile'
 import {
+  assignPayslipNumber,
   beginPayslipSend,
   discardPayslip,
   getPayslip,
@@ -167,7 +168,8 @@ export async function sendPayslipAction(
   const loaded = await getPayslip(context.organizationId, payslipId)
   if (loaded === null) return failure('明細が見つかりません。')
 
-  const { payslip, items } = loaded
+  const { items } = loaded
+  let { payslip } = loaded
 
   const recipients = list(formData, 'recipients')
   if (recipients.length === 0) return failure('送信先のメールアドレスを入力してください。')
@@ -180,6 +182,11 @@ export async function sendPayslipAction(
       'メール送信が設定されていないため送信できません。会社設定 → メールで差出人アドレスを設定してください。',
     )
   }
+
+  // 番号は送るときに付ける（034）。PDF に載るので、PDF を作る前に付ける
+  const numbered = await assignPayslipNumber(payslipId)
+  if (!numbered.ok) return failure(reasonMessage(numbered))
+  payslip = { ...payslip, slipNumber: String(numbered['slip_number']) }
 
   let pdfFileId: string
   try {
@@ -271,6 +278,8 @@ export async function discardPayslipAction(
   revalidatePath(PAYSLIPS_PATH)
   revalidatePath(`${PAYSLIPS_PATH}/${payslipId}`)
 
+  // 番号の無い作りかけは、番号を使っていないので「削除」になる（一覧からも消える。034）
+  if (loaded.payslip.slipNumber === null) redirect(`${PAYSLIPS_PATH}?deleted=1`)
   return success(
     `${loaded.payslip.slipNumber} を破棄しました。番号は欠番にならないよう、破棄済みとして残ります。`,
   )

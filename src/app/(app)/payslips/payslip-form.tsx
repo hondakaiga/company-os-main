@@ -55,6 +55,19 @@ export interface PayslipFormValues {
   deductions: ReadonlyArray<{ name: string; amount: number }>
 }
 
+/** 人ごとの前回の明細（新しく作るとき、前回の内容から始めるため） */
+export interface PreviousPayslip {
+  /** 例: 2026年9月分 */
+  label: string
+  kind: PayslipKind
+  earnings: ReadonlyArray<{ name: string; amount: number }>
+  deductions: ReadonlyArray<{ name: string; amount: number }>
+}
+
+function isBlank(rows: readonly Row[]): boolean {
+  return rows.every((row) => row.name.trim() === '' && row.amount.trim() === '')
+}
+
 function Submit({ label }: { label: string }) {
   const { pending } = useFormStatus()
   return (
@@ -403,18 +416,46 @@ export function PayslipForm({
   values,
   members,
   canChangeMember,
+  previousByMember,
+  appliedLabel = null,
 }: {
   values: PayslipFormValues
   members: ReadonlyArray<{ id: string; name: string }>
   /** 新規作成のときだけメンバーを選べる（作り直すときは番号も変わるため）。 */
   canChangeMember: boolean
+  /**
+   * 人ごとの前回の明細（新規作成のときだけ）。人を選ぶと、まだ何も入れていなければ前回の行を入れる。
+   * 2026-10-25 利用者の指示「二回目以降は前月を自動入力して、そこから手動編集」。
+   */
+  previousByMember?: Readonly<Record<string, PreviousPayslip>>
+  /** 最初から前回の内容を入れて開いたときの、前回の月（例: 2026年9月分） */
+  appliedLabel?: string | null
 }) {
   const [state, formAction] = useActionState(savePayslipAction, IDLE)
   const formRef = useRef<HTMLFormElement>(null)
 
+  const [memberId, setMemberId] = useState(values.memberId)
   const [kind, setKind] = useState<PayslipKind>(values.kind)
   const [earnings, setEarnings] = useState<Row[]>(() => toRows(values.earnings))
   const [deductions, setDeductions] = useState<Row[]>(() => toRows(values.deductions))
+  const [appliedFrom, setAppliedFrom] = useState<string | null>(appliedLabel)
+
+  const previous = previousByMember?.[memberId]
+
+  const applyPrevious = (item: PreviousPayslip): void => {
+    setKind(item.kind)
+    setEarnings(toRows(item.earnings))
+    setDeductions(toRows(item.deductions))
+    setAppliedFrom(item.label)
+  }
+
+  const chooseMember = (id: string): void => {
+    setMemberId(id)
+    setAppliedFrom(null)
+    const item = previousByMember?.[id]
+    // 何も入れていないときだけ自動で入れる（入れかけの内容を消さない）
+    if (item !== undefined && isBlank(earnings) && isBlank(deductions)) applyPrevious(item)
+  }
 
   const totals = useMemo(() => {
     const toItems = (rows: Row[], section: PayslipSection) =>
@@ -442,7 +483,13 @@ export function PayslipForm({
         <div className="field">
           <label htmlFor="member_id">誰の明細か</label>
           {canChangeMember ? (
-            <select id="member_id" name="member_id" defaultValue={values.memberId} required>
+            <select
+              id="member_id"
+              name="member_id"
+              value={memberId}
+              onChange={(event) => chooseMember(event.target.value)}
+              required
+            >
               <option value="">（選んでください）</option>
               {members.map((member) => (
                 <option key={member.id} value={member.id}>
@@ -455,6 +502,19 @@ export function PayslipForm({
               <input type="hidden" name="member_id" value={values.memberId} />
               <p>{members.find((member) => member.id === values.memberId)?.name ?? '—'}</p>
             </>
+          )}
+          {canChangeMember && appliedFrom !== null && (
+            <p className="hint success-hint">
+              前回（{appliedFrom}）の内容を入れました。今月の金額に直してから保存してください。
+            </p>
+          )}
+          {canChangeMember && appliedFrom === null && previous !== undefined && (
+            <div className="button-row">
+              <button type="button" className="button secondary" onClick={() => applyPrevious(previous)}>
+                前回（{previous.label}）の内容を入れる
+              </button>
+              <span className="hint">いま入っている行は置き換わります。</span>
+            </div>
           )}
         </div>
 

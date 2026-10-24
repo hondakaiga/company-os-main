@@ -30,7 +30,8 @@ export function ApproveForm({
   requestedLabel,
 }: {
   invoiceId: string
-  invoiceNumber: string
+  /** 作りかけは null（承認して送るときに番号が付く。034） */
+  invoiceNumber: string | null
   partnerName: string
   total: number
   defaultRecipients: string[]
@@ -61,10 +62,11 @@ export function ApproveForm({
     .filter((item) => item !== '')
   const ccNote = ccAddresses.length > 0 ? `\nCC: ${ccAddresses.join(', ')}` : ''
 
+  const label = invoiceNumber ?? '（番号はこのとき付きます）'
   const confirmation =
     (mode === 'now'
-      ? `「${partnerName}（${addresses.join(', ')}）」に請求書 ${invoiceNumber}（${YEN.format(total)} 円）を今すぐ送信します。\n送信後は内容を変更できません。`
-      : `「${partnerName}（${addresses.join(', ')}）」への請求書 ${invoiceNumber}（${YEN.format(total)} 円）を、${date.replaceAll('-', '/')} ${time} に送信する予約を承認します。\n予約時刻までは「修正」「破棄」で取り消せます。`) + ccNote
+      ? `「${partnerName}（${addresses.join(', ')}）」に請求書 ${label}（${YEN.format(total)} 円）を今すぐ送信します。\n送信後は内容を変更できません。`
+      : `「${partnerName}（${addresses.join(', ')}）」への請求書 ${label}（${YEN.format(total)} 円）を、${date.replaceAll('-', '/')} ${time} に送信する予約を承認します。\n予約時刻までは「修正」「破棄」で取り消せます。`) + ccNote
 
   return (
     <form action={formAction} className="stack">
@@ -133,7 +135,9 @@ export function ApproveForm({
   )
 }
 
-export function DiscardForm({ invoiceId, invoiceNumber }: { invoiceId: string; invoiceNumber: string }) {
+export function DiscardForm({ invoiceId, invoiceNumber }: { invoiceId: string; invoiceNumber: string | null }) {
+  // 番号の無い作りかけは、番号を使っていないので「削除」（一覧からも消える。034）
+  const unnumbered = invoiceNumber === null
   const [state, formAction] = useActionState(discardInvoiceAction, IDLE)
 
   return (
@@ -147,15 +151,19 @@ export function DiscardForm({ invoiceId, invoiceNumber }: { invoiceId: string; i
       )}
 
       <div className="field">
-        <label htmlFor="reason">破棄の理由（任意）</label>
+        <label htmlFor="reason">{unnumbered ? '削除の理由（任意）' : '破棄の理由（任意）'}</label>
         <input id="reason" name="reason" type="text" placeholder="例: 金額の誤り" />
       </div>
 
       <ConfirmSubmit
-        label="破棄する"
-        confirmLabel="破棄する"
+        label={unnumbered ? '削除する' : '破棄する'}
+        confirmLabel={unnumbered ? '削除する' : '破棄する'}
         pendingLabel="処理しています…"
-        confirmation={`請求書 ${invoiceNumber} を破棄します。\n番号は欠番にならないよう「破棄済み」として残り、元に戻せません。`}
+        confirmation={
+          unnumbered
+            ? 'この作りかけの請求書を削除します。\nまだ番号を付けていないので、欠番にはなりません。元に戻せません。'
+            : `請求書 ${invoiceNumber} を破棄します。\n番号は欠番にならないよう「破棄済み」として残り、元に戻せません。`
+        }
         danger
       />
     </form>

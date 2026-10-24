@@ -8,6 +8,7 @@ import { canEditPayslip } from '@/modules/payslips/domain/payslip'
 import { getPayslip } from '@/modules/payslips/repository'
 
 import { PayslipForm } from '../../payslip-form'
+import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
 export const metadata = { title: '明細を直す | Company OS' }
 
@@ -41,7 +42,7 @@ export default async function EditPayslipPage({ params }: { params: Promise<{ id
 
   return (
     <main>
-      <h1>明細を直す（{payslip.slipNumber}）</h1>
+      <h1>明細を直す（{numberOrDraft(payslip.slipNumber)}）</h1>
       <p className="muted">保存しただけでは送信されません。</p>
 
       <PayslipForm

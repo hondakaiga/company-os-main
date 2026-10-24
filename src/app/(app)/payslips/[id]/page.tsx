@@ -27,6 +27,7 @@ import { loadOrganizationProfile } from '@/modules/payslips/profile'
 import { getPayslip } from '@/modules/payslips/repository'
 
 import { DiscardPayslipForm, SendPayslipForm } from './send-forms'
+import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
 export const metadata = { title: '明細 | Company OS' }
 
@@ -67,7 +68,7 @@ export default async function PayslipDetailPage({
     <main>
       <div className="page-head">
         <h1>
-          {payslip.slipNumber}{' '}
+          {numberOrDraft(payslip.slipNumber)}{' '}
           <span className={`badge tone-${payslipStatusTone(payslip.status)}`}>
             {PAYSLIP_STATUS_LABELS[payslip.status]}
           </span>
@@ -190,9 +191,12 @@ export default async function PayslipDetailPage({
         <iframe
           className="pdf-frame"
           src={`/payslips/${payslip.id}/pdf`}
-          title={`${payslip.slipNumber} の PDF`}
+          title={`${numberOrDraft(payslip.slipNumber)} の PDF`}
         />
-        <p className="muted">本人に届くのはこの PDF です。</p>
+        <p className="muted">
+          本人に届くのはこの PDF です。
+          {payslip.slipNumber === null && '明細番号は、送るときに付きます。'}
+        </p>
       </section>
 
       {canManage && canSendPayslip(payslip.status) && (

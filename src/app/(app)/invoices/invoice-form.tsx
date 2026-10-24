@@ -62,6 +62,19 @@ export interface InvoiceFormDefaults {
 const EMPTY_ROW: ItemRowInput = { name: '', quantity: '1', unitPrice: '', taxRate: '10' }
 
 /**
+ * 取引先ごとの前回の請求書（新しく作るとき、前回の内容から始めるため）。
+ * 件名・品目名の「9月分」は、写すときに「10月分」へ進めてある。
+ */
+export interface PreviousInvoice {
+  /** 例: INV-2026-0012（9月分 業務委託） */
+  label: string
+  subject: string
+  note: string | null
+  bankAccountId: string | null
+  items: ItemRowInput[]
+}
+
+/**
  * 請求書の作成・修正フォーム（要件 6-2）。
  *
  * 【GAS 版の「請求書発行フォーム」と同じ項目・同じ動き】
@@ -80,6 +93,8 @@ export function InvoiceForm({
   taxRound,
   newPartnerChoices,
   today,
+  previousByPartner,
+  appliedLabel = null,
 }: {
   partners: readonly PartnerOption[]
   bankAccounts: readonly BankAccountOption[]
@@ -88,6 +103,13 @@ export function InvoiceForm({
   newPartnerChoices: NewPartnerChoices
   /** 請求日が空欄のときに使う日付（日本時間の今日）。 */
   today: string
+  /**
+   * 取引先ごとの前回の請求書（新規作成のときだけ）。取引先を選ぶと、まだ何も入れていなければ前回の内容を入れる。
+   * 2026-10-25 利用者の指示「二回目以降は前月を自動入力して、そこから手動編集」。
+   */
+  previousByPartner?: Readonly<Record<string, PreviousInvoice>>
+  /** 最初から前回の内容を入れて開いたときの、元の請求書 */
+  appliedLabel?: string | null
 }) {
   const [state, formAction] = useActionState(saveInvoiceAction, IDLE)
 
@@ -101,6 +123,9 @@ export function InvoiceForm({
   )
   const [bulk, setBulk] = useState(hasExemptRow ? '' : rowsToBulk(defaults.items))
   const [sendMode, setSendMode] = useState<'now' | 'schedule'>(defaults.sendMode)
+  const [subject, setSubject] = useState(defaults.subject)
+  const [note, setNote] = useState(defaults.note ?? '')
+  const [appliedFrom, setAppliedFrom] = useState<string | null>(appliedLabel)
 
   // 振込先: 既定の口座を最初から選んでおく。
   // この請求書の振込先が一覧から削除されている場合は、空（＝変更しない）で開く。
@@ -114,6 +139,35 @@ export function InvoiceForm({
   )
   const selectedBank = bankAccounts.find((account) => account.id === bankAccountId)
   const [newTermId, setNewTermId] = useState(newPartnerChoices.paymentTerms[0]?.id ?? '')
+
+  const previous = previousByPartner?.[partnerId]
+
+  const applyPrevious = (item: PreviousInvoice): void => {
+    setSubject(item.subject)
+    setNote(item.note ?? '')
+    const exempt = item.items.some((row) => row.taxRate === '0')
+    setMode(exempt ? 'rows' : 'bulk')
+    setRows([...item.items, { ...EMPTY_ROW }])
+    setBulk(exempt ? '' : rowsToBulk(item.items))
+    if (item.bankAccountId !== null && bankAccounts.some((account) => account.id === item.bankAccountId)) {
+      setBankAccountId(item.bankAccountId)
+    }
+    setAppliedFrom(item.label)
+  }
+
+  const nothingEntered =
+    subject.trim() === '' &&
+    note.trim() === '' &&
+    bulk.trim() === '' &&
+    rows.every((row) => row.name.trim() === '' && row.unitPrice.trim() === '')
+
+  const choosePartner = (id: string): void => {
+    setPartnerId(id)
+    setAppliedFrom(null)
+    const item = previousByPartner?.[id]
+    // 何も入れていないときだけ自動で入れる（入れかけの内容を消さない）
+    if (item !== undefined && nothingEntered) applyPrevious(item)
+  }
 
   const isNewPartner = partnerId === NEW_PARTNER
   const partner = partners.find((item) => item.id === partnerId)
@@ -181,7 +235,7 @@ export function InvoiceForm({
           <label htmlFor="partner_id">
             取引先 <span className="required">※必須</span>
           </label>
-          <select id="partner_id" name="partner_id" value={partnerId} onChange={(event) => setPartnerId(event.target.value)} required>
+          <select id="partner_id" name="partner_id" value={partnerId} onChange={(event) => choosePartner(event.target.value)} required>
             <option value="">選択</option>
             {partners.map((item) => (
               <option key={item.id} value={item.id}>
@@ -192,6 +246,19 @@ export function InvoiceForm({
           </select>
           {state.fieldErrors?.['partner_id'] !== undefined && <p className="hint warning">{state.fieldErrors['partner_id']}</p>}
           <p className="hint">最近請求書を作った取引先から順に並んでいます。</p>
+          {appliedFrom !== null && (
+            <p className="hint success-hint">
+              前回（{appliedFrom}）の内容を入れました（件名などの「○月」は 1 か月進めてあります）。金額と件名を確かめて直してください。
+            </p>
+          )}
+          {appliedFrom === null && previous !== undefined && (
+            <div className="button-row">
+              <button type="button" className="button secondary" onClick={() => applyPrevious(previous)}>
+                前回（{previous.label}）の内容を入れる
+              </button>
+              <span className="hint">いま入っている件名・明細・備考は置き換わります。</span>
+            </div>
+          )}
           {partner !== undefined && (
             <p className="hint">
               宛先: {partner.email ?? '（未登録。承認時に入力します）'}
@@ -293,7 +360,14 @@ export function InvoiceForm({
           <label htmlFor="subject">
             請求概要 <span className="required">※必須</span>
           </label>
-          <input id="subject" name="subject" type="text" defaultValue={defaults.subject} required />
+          <input
+            id="subject"
+            name="subject"
+            type="text"
+            value={subject}
+            onChange={(event) => setSubject(event.target.value)}
+            required
+          />
           <p className="hint">ファイル名になります。例：8月分改善コンサル費</p>
         </div>
       </section>
@@ -499,7 +573,7 @@ export function InvoiceForm({
 
         <div className="field">
           <label htmlFor="note">備考</label>
-          <textarea id="note" name="note" rows={3} defaultValue={defaults.note ?? ''} />
+          <textarea id="note" name="note" rows={3} value={note} onChange={(event) => setNote(event.target.value)} />
           <p className="hint">軽減税率の品目があるときは「※は軽減税率対象」が自動で追記されます。</p>
         </div>
 
@@ -542,7 +616,7 @@ export function InvoiceForm({
       <p className="muted">
         保存すると「送信待ち」になります。この時点では取引先に送信されません。
         承認者（管理者）が PDF を確認して「送信する」または「予約を承認」を押したときに送られます。
-        {defaults.invoiceNumber !== null ? `番号 ${defaults.invoiceNumber} は変わりません。` : '請求書番号は保存時に自動で付きます。'}
+        {defaults.invoiceNumber !== null ? `番号 ${defaults.invoiceNumber} は変わりません。` : '請求書番号は、承認者が送信・予約するときに自動で付きます（作りかけのうちは番号を使わないので、削除しても欠番になりません）。'}
       </p>
 
       <SubmitButton disabled={!parsed.ok} label={defaults.invoiceId === null ? '保存する（送信待ちにする）' : '修正を保存する'} />

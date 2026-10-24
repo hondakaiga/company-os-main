@@ -18,6 +18,7 @@ import {
   todayInJst,
   yearMonthOfDate,
 } from '@/modules/shared/domain/month'
+import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
 export const metadata = { title: '請求書 | Company OS' }
 
@@ -42,9 +43,9 @@ const TABS: Array<{
 export default async function InvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; month?: string }>
+  searchParams: Promise<{ tab?: string; month?: string; deleted?: string }>
 }) {
-  const { tab, month } = await searchParams
+  const { tab, month, deleted } = await searchParams
   const context = await requireMember()
 
   const active = TABS.find((item) => item.key === tab) ?? TABS[0]!
@@ -70,6 +71,12 @@ export default async function InvoicesPage({
           </Link>
         )}
       </div>
+
+      {deleted === '1' && (
+        <p className="notice success" role="status">
+          作りかけの請求書を削除しました（番号は使っていないので、欠番にはなりません）。
+        </p>
+      )}
 
       <p className="muted">
         作成しただけでは送信されません。{isApprover ? 'あなた' : '承認者（管理者）'}が PDF を確認して
@@ -128,7 +135,7 @@ export default async function InvoicesPage({
                 {invoices.map((invoice) => (
                   <tr key={invoice.id} className={invoice.status === 'discarded' ? 'inactive' : undefined}>
                     <td>
-                      <Link href={`/invoices/${invoice.id}`}>{invoice.invoiceNumber}</Link>
+                      <Link href={`/invoices/${invoice.id}`}>{numberOrDraft(invoice.invoiceNumber)}</Link>
                     </td>
                     <td>{invoice.billTo.name}</td>
                     <td>{invoice.subject}</td>

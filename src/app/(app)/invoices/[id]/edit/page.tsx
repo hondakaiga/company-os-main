@@ -35,7 +35,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
   return (
     <main>
       <div className="page-head">
-        <h1>{invoice.invoiceNumber} を修正</h1>
+        <h1>{invoice.invoiceNumber ?? '作りかけの請求書'} を修正</h1>
       </div>
       <p>
         <Link href={`/invoices/${id}`}>← 請求書に戻る</Link>

@@ -24,6 +24,7 @@ import { isAccountType, type BankAccountSnapshot } from '@/modules/bank-accounts
 import { buildPdfModel, type PdfIssuerInput, type PdfModel } from './domain/pdf-model'
 import { renderInvoicePdf } from './pdf'
 import type { Invoice, InvoiceItem } from './repository'
+import { previewNumber } from '@/modules/shared/domain/document-number'
 
 // ---------------------------------------------------------------------------
 // 会社情報（PDF の発行者欄・メールの差出人）
@@ -97,7 +98,7 @@ function accountTypeOrNull(value: string): 'ordinary' | 'checking' | null {
 export function pdfModelFor(invoice: Invoice, items: readonly InvoiceItem[], profile: OrganizationProfile): PdfModel {
   return buildPdfModel(
     {
-      invoiceNumber: invoice.invoiceNumber,
+      invoiceNumber: previewNumber(invoice.invoiceNumber, 'invoice'),
       issueDate: invoice.issueDate,
       dueDate: invoice.dueDate,
       subject: invoice.subject,

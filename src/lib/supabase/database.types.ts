@@ -669,8 +669,8 @@ export interface Database {
         Row: {
           organization_id: string
           id: string
-          invoice_number: string
-          sequence_number: number
+          invoice_number: string | null
+          sequence_number: number | null
           issue_year: number
           partner_id: string
           bill_to_snapshot: Json
@@ -712,8 +712,8 @@ export interface Database {
         Insert: {
           organization_id: string
           id?: string
-          invoice_number: string
-          sequence_number: number
+          invoice_number?: string | null
+          sequence_number?: number | null
           issue_year: number
           partner_id: string
           bill_to_snapshot: Json
@@ -755,8 +755,8 @@ export interface Database {
         Update: {
           organization_id?: string
           id?: string
-          invoice_number?: string
-          sequence_number?: number
+          invoice_number?: string | null
+          sequence_number?: number | null
           issue_year?: number
           partner_id?: string
           bill_to_snapshot?: Json
@@ -1223,8 +1223,8 @@ export interface Database {
           year: number
           month: number
           pay_date: string | null
-          slip_number: string
-          sequence_number: number
+          slip_number: string | null
+          sequence_number: number | null
           issue_year: number
           recipient_snapshot: Json
           gross_total: number
@@ -1256,8 +1256,8 @@ export interface Database {
           year: number
           month: number
           pay_date?: string | null
-          slip_number: string
-          sequence_number: number
+          slip_number?: string | null
+          sequence_number?: number | null
           issue_year: number
           recipient_snapshot: Json
           gross_total?: number
@@ -1289,8 +1289,8 @@ export interface Database {
           year?: number
           month?: number
           pay_date?: string | null
-          slip_number?: string
-          sequence_number?: number
+          slip_number?: string | null
+          sequence_number?: number | null
           issue_year?: number
           recipient_snapshot?: Json
           gross_total?: number
@@ -2135,6 +2135,18 @@ export interface Database {
       }
     }
     Functions: {
+      assign_invoice_number: {
+        Args: {
+          target_invoice_id?: string | null
+        }
+        Returns: Json
+      }
+      assign_payslip_number: {
+        Args: {
+          target_payslip_id?: string | null
+        }
+        Returns: Json
+      }
       begin_invoice_send: {
         Args: {
           target_invoice_id?: string | null

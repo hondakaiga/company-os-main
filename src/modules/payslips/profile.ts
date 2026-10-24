@@ -17,6 +17,7 @@ import {
 } from './domain/pdf-model'
 import { renderPayslipPdf } from './pdf'
 import type { Payslip, PayslipItem } from './repository'
+import { previewNumber } from '@/modules/shared/domain/document-number'
 
 export { loadOrganizationProfile }
 export type { OrganizationProfile }
@@ -40,7 +41,7 @@ export function payslipPdfModelFor(
 ): PayslipPdfModel {
   return buildPayslipPdfModel(
     {
-      slipNumber: payslip.slipNumber,
+      slipNumber: previewNumber(payslip.slipNumber, 'payslip'),
       kind: payslip.kind,
       year: payslip.year,
       month: payslip.month,
@@ -95,8 +96,8 @@ export async function storePayslipPdf(input: {
     folders: ['payslips', String(payslip.year), month],
     fileNames: [
       `${payslip.year}-${month}_${safeName}.pdf`,
-      `${payslip.year}-${month}_${safeName}_${payslip.slipNumber}.pdf`,
-      `${payslip.year}-${month}_${safeName}_${payslip.slipNumber}_${Date.now()}.pdf`,
+      `${payslip.year}-${month}_${safeName}_${payslip.slipNumber ?? 'draft'}.pdf`,
+      `${payslip.year}-${month}_${safeName}_${payslip.slipNumber ?? 'draft'}_${Date.now()}.pdf`,
     ],
     mimeType: 'application/pdf',
     bytes: input.pdf,

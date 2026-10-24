@@ -47,7 +47,7 @@ declare
     {"name":"立替金","quantity":1,"unit_price":1000,"tax_rate":0}
   ]'::jsonb;
   r jsonb;
-  inv1 uuid; inv2 uuid; inv3 uuid; inv4 uuid;
+  inv1 uuid; inv2 uuid; inv3 uuid; inv4 uuid; inv5 uuid;
   n1 text; n2 text;
   row_ public.invoices%rowtype;
   blocked boolean;
@@ -121,11 +121,36 @@ begin
     row_.bill_to_snapshot ->> 'contact_name' = '山田 太郎' and row_.recipients = array['keiri@sample.example.com'],
     '宛名を凍結し、送信先の初期値を取引先のメールにする'
   );
+  perform pg_temp.assert(n1 is null and row_.invoice_number is null and row_.sequence_number is null,
+    '作成した時点では番号を付けない（034）');
+
+  -- 番号は承認者（admin 以上）が送信・予約するときに付ける
+  perform set_config('role', 'authenticated', true);
+  r := public.assign_invoice_number(inv1);
+  perform pg_temp.assert(r ->> 'reason' = 'insufficient_role', 'member は番号を付けられない');
+  perform auth.set_test_user(owner_user);
+  r := public.assign_invoice_number(inv1);
+  n1 := r ->> 'invoice_number';
   perform pg_temp.assert(
     n1 = (select value #>> '{}' from public.organization_settings
            where organization_id = beta and key = 'invoice_number_prefix') || '-' || year_ || '-' || lpad((base_seq + 1)::text, 4, '0'),
     format('番号は {接頭辞}-{年}-{4桁}（%s）', n1)
   );
+  r := public.assign_invoice_number(inv1);
+  perform pg_temp.assert(r ->> 'invoice_number' = n1 and (r ->> 'assigned')::boolean = false,
+    'もう一度呼んでも同じ番号（番号を 2 つ使わない）');
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert(
+    (select last_number from public.invoice_counters
+      where organization_id = beta and year = year_::integer and doc_type = 'invoice') = base_seq + 1,
+    '連番は 1 つだけ進む');
+  blocked := false;
+  begin
+    update public.invoices set invoice_number = 'X-1' where id = inv1;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '付いた番号は書き換えられない');
+  perform auth.set_test_user(staff_user);
 
   -- 端数処理を切り替えると税額だけが変わる（修正で再計算される）
   update public.organization_settings set value = '"floor"'::jsonb
@@ -234,6 +259,15 @@ begin
 
   r := public.save_invoice(null, partner, current_date, current_date + 30, '予約する請求書', null, items);
   inv2 := (r ->> 'invoice_id')::uuid;
+
+  blocked := false;
+  begin
+    r := public.begin_invoice_send(inv2, 'schedule', now() + interval '2 hours', array['keiri@sample.example.com'], pdf);
+  exception when check_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '番号の無い請求書は予約・送信できない');
+
+  r := public.assign_invoice_number(inv2);
   n2 := r ->> 'invoice_number';
   perform pg_temp.assert(n2 = split_part(n1, '-', 1) || '-' || year_ || '-' || lpad((base_seq + 2)::text, 4, '0'),
     format('次の番号は 1 つ進む（%s）', n2));
@@ -293,12 +327,27 @@ begin
   r := public.discard_invoice(inv3, '宛先違い');
   perform pg_temp.assert((r ->> 'ok')::boolean, '作成した本人は承認前の請求書を破棄できる');
 
+  perform pg_temp.assert(
+    (select invoice_number is null and status = 'discarded' from public.invoices where id = inv3),
+    '番号の無い作りかけは、番号を使わずに破棄（削除）される');
+
   r := public.save_invoice(null, partner, current_date, current_date + 30, '次の請求書', null, items);
   inv4 := (r ->> 'invoice_id')::uuid;
+  perform auth.set_test_user(owner_user);
+  r := public.assign_invoice_number(inv4);
   perform pg_temp.assert(
-    right(r ->> 'invoice_number', 4) = lpad((base_seq + 4)::text, 4, '0'),
-    format('破棄した番号は再利用しない（次は %s）', r ->> 'invoice_number')
+    right(r ->> 'invoice_number', 4) = lpad((base_seq + 3)::text, 4, '0'),
+    format('作りかけを破棄しても欠番にならない（次は %s）', r ->> 'invoice_number')
   );
+
+  -- 番号が付いたあとで破棄したものは、破棄済みとして番号ごと残る
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '番号のあとで取りやめ', null, items);
+  inv5 := (r ->> 'invoice_id')::uuid;
+  r := public.assign_invoice_number(inv5);
+  r := public.discard_invoice(inv5, '承認前に取りやめ');
+  perform pg_temp.assert(
+    (select invoice_number is not null and status = 'discarded' from public.invoices where id = inv5),
+    '番号の付いた請求書を破棄すると、番号ごと破棄済みとして残る（欠番にしない）');
 
   perform set_config('role', 'postgres', true);
   blocked := false;
@@ -313,6 +362,7 @@ begin
   perform set_config('role', 'authenticated', true);
   perform auth.set_test_user(alpha_owner_user);
   r := public.save_invoice(null, alpha_partner, current_date, current_date + 30, 'アルファの請求書', null, items);
+  r := public.assign_invoice_number((r ->> 'invoice_id')::uuid);
   perform pg_temp.assert(right(r ->> 'invoice_number', 4) = lpad((alpha_seq + 1)::text, 4, '0'),
     format('別の会社の番号は、その会社の連番で続く（%s）', r ->> 'invoice_number'));
 
@@ -526,6 +576,7 @@ begin
   perform set_config('role', 'authenticated', true);
 
   perform auth.set_test_user(owner_user);
+  r := public.assign_invoice_number(inv);
   r := public.begin_invoice_send(inv, 'schedule', now() + interval '1 day',
          array['billing@new.example.com'], pdf, array['cc2@new.example.com', 'billing@new.example.com']);
   perform pg_temp.assert((r ->> 'ok')::boolean, '承認者が予約を承認できる');
@@ -707,6 +758,7 @@ begin
   -- 送信済みの請求書を 1 件作る
   r := public.save_invoice(null, partner, current_date, current_date + 30, '入金テスト', null, items);
   paid_inv := (r ->> 'invoice_id')::uuid;
+  r := public.assign_invoice_number(paid_inv);
   r := public.begin_invoice_send(paid_inv, 'now', null, array['keiri@sample.example.com'], pdf);
   r := public.finish_invoice_send(paid_inv, true, null);
 
@@ -966,17 +1018,12 @@ begin
   select * into row_ from public.payslips where id = slip;
   perform pg_temp.assert(row_.status = 'pending_approval', '作成した時点では未送信');
   perform pg_temp.assert(row_.recipient_snapshot ->> 'name' is not null, '宛名を凍結する');
-  perform pg_temp.assert(row_.slip_number like '%-2026-%', '番号は {接頭辞}-{年}-{4桁}');
+  perform pg_temp.assert(row_.slip_number is null, '作った時点では番号を付けない（034）');
   perform pg_temp.assert(
     (select count(*) from public.payslip_items where payslip_id = slip) = 3,
     '行が 3 つ入る');
   perform set_config('role', 'authenticated', true);
 
-  -- 番号は請求書と別の連番
-  perform pg_temp.assert(
-    (select last_number from public.invoice_counters
-      where organization_id = beta and year = 2026 and doc_type = 'payslip') = 1,
-    '明細の連番は請求書とは別に進む');
 
   raise notice '--- 明細: 受け付けない入力 ---';
 
@@ -1025,6 +1072,21 @@ begin
     '行は入れ替わる（古い行が残らない）');
 
   raise notice '--- 明細: 送信 ---';
+
+  blocked := false;
+  begin
+    r := public.begin_payslip_send(slip, array['member-b@b.example.com'], pdf);
+  exception when check_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '番号の無い明細は送信を始められない');
+
+  r := public.assign_payslip_number(slip);
+  perform pg_temp.assert(r ->> 'slip_number' like '%-2026-%', '送るときに番号 {接頭辞}-{年}-{4桁} が付く');
+  -- 番号は請求書と別の連番
+  perform pg_temp.assert(
+    (select last_number from public.invoice_counters
+      where organization_id = beta and year = 2026 and doc_type = 'payslip') = 1,
+    '明細の連番は請求書とは別に進む');
 
   r := public.begin_payslip_send(slip, array['member-b@b.example.com'], null);
   perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'pdf_required', 'PDF が無いと送信を始められない');
@@ -1082,7 +1144,10 @@ begin
   perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false),
     '破棄したあとは同じ月で作り直せる');
   slip2 := (r ->> 'payslip_id')::uuid;
-  perform pg_temp.assert((r ->> 'slip_number') <> row_.slip_number, '作り直すと番号が変わる');
+  perform pg_temp.assert(
+    (public.assign_payslip_number(slip2) ->> 'slip_number')
+      <> (select slip_number from public.payslips where id = slip),
+    '作り直すと番号が変わる');
 
   raise notice '--- 明細: 権限と組織の分離 ---';
 

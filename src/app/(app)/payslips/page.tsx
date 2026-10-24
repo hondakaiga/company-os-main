@@ -29,6 +29,7 @@ import {
 } from '@/modules/shared/domain/month'
 
 import { PayslipTabs } from './payslip-tabs'
+import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
 export const metadata = { title: '給与明細 | Company OS' }
 
@@ -47,9 +48,9 @@ const UNSENT: readonly PayslipStatus[] = ['draft', 'pending_approval', 'approved
 export default async function PayslipsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; year?: string }>
+  searchParams: Promise<{ month?: string; year?: string; deleted?: string }>
 }) {
-  const { month, year } = await searchParams
+  const { month, year, deleted } = await searchParams
   const context = await requireMember()
 
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
@@ -100,6 +101,12 @@ export default async function PayslipsPage({
           </Link>
         )}
       </div>
+
+      {deleted === '1' && (
+        <p className="notice success" role="status">
+          作りかけの明細を削除しました（番号は使っていないので、欠番にはなりません）。
+        </p>
+      )}
 
       {canManage && <PayslipTabs current="month" />}
 
@@ -189,7 +196,7 @@ function PayslipTable({
           {rows.map((row) => (
             <tr key={row.id} className={row.status === 'discarded' ? 'inactive' : undefined}>
               <td>
-                <Link href={`/payslips/${row.id}`}>{row.slipNumber}</Link>
+                <Link href={`/payslips/${row.id}`}>{numberOrDraft(row.slipNumber)}</Link>
               </td>
               <td>
                 {row.year}年{row.month}月

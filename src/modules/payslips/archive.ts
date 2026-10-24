@@ -28,7 +28,7 @@ export function safeFileName(value: string): string {
 export function archiveFileName(payslip: Payslip): string {
   const month = String(payslip.month).padStart(2, '0')
   return safeFileName(
-    `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}_${payslip.recipient.name}_${payslip.slipNumber}.pdf`,
+    `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}_${payslip.recipient.name}_${payslip.slipNumber ?? ''}.pdf`,
   )
 }
 
@@ -46,7 +46,7 @@ export async function buildPayslipArchive(
 ): Promise<ArchiveResult> {
   const targets = payslips
     .filter(isArchivable)
-    .sort((a, b) => a.year - b.year || a.month - b.month || a.slipNumber.localeCompare(b.slipNumber))
+    .sort((a, b) => a.year - b.year || a.month - b.month || (a.slipNumber ?? '').localeCompare(b.slipNumber ?? ''))
 
   if (targets.length === 0) {
     return { ok: false, status: 404, message: '送信済みの明細がありません。' }

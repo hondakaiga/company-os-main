@@ -90,15 +90,18 @@ export function DiscardPayslipForm({
   slipNumber,
 }: {
   payslipId: string
-  slipNumber: string
+  /** 作りかけは null（送るときに番号が付く。034） */
+  slipNumber: string | null
 }) {
   const [state, formAction] = useActionState(discardPayslipAction, IDLE)
   const [open, setOpen] = useState(false)
+  // 番号の無い作りかけは、番号を使っていないので「削除」（一覧からも消える）
+  const unnumbered = slipNumber === null
 
   if (!open) {
     return (
       <button type="button" className="button danger" onClick={() => setOpen(true)}>
-        破棄する
+        {unnumbered ? '削除する' : '破棄する'}
       </button>
     )
   }
@@ -108,10 +111,14 @@ export function DiscardPayslipForm({
       <input type="hidden" name="payslip_id" value={payslipId} />
       <Messages state={state} />
 
-      <p className="muted">
-        {slipNumber} を破棄します。番号は欠番にならないよう、破棄済みとして残ります。
-        送信済みの明細を直すときは、破棄してから新しい番号で作り直してください。
-      </p>
+      {unnumbered ? (
+        <p className="muted">この作りかけの明細を削除します。まだ番号を付けていないので、欠番にはなりません。</p>
+      ) : (
+        <p className="muted">
+          {slipNumber} を破棄します。番号は欠番にならないよう、破棄済みとして残ります。
+          送信済みの明細を直すときは、破棄してから新しい番号で作り直してください。
+        </p>
+      )}
 
       <div className="field">
         <label htmlFor="discard_reason">理由（任意）</label>
@@ -119,7 +126,7 @@ export function DiscardPayslipForm({
       </div>
 
       <div className="button-row">
-        <Submit label="破棄する" />
+        <Submit label={unnumbered ? '削除する' : '破棄する'} />
         <button type="button" className="button secondary" onClick={() => setOpen(false)}>
           やめる
         </button>

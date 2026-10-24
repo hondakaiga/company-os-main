@@ -33,6 +33,7 @@ import { resolveMailConfig } from '@/modules/mail/resend'
 
 import { ApproveForm, DiscardForm, RecoverForm } from './approve-form'
 import { RecordPaymentForm, VoidPaymentForm } from './payment-forms'
+import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
 export const metadata = { title: '請求書 | Company OS' }
 
@@ -94,7 +95,7 @@ export default async function InvoiceDetailPage({
     <main>
       <div className="page-head">
         <h1>
-          {invoice.invoiceNumber}{' '}
+          {numberOrDraft(invoice.invoiceNumber)}{' '}
           <span className={`badge tone-${invoiceStatusTone(invoice.status)}`}>{INVOICE_STATUS_LABELS[invoice.status]}</span>
         </h1>
         <a href={`/invoices/${invoice.id}/pdf`} target="_blank" rel="noreferrer" className="button secondary">
@@ -369,8 +370,11 @@ export default async function InvoiceDetailPage({
       {(sendable || (!isApprover && invoice.status === 'pending_approval')) && (
         <section className="panel">
           <h2>PDF の確認</h2>
-          <iframe className="pdf-frame" src={`/invoices/${invoice.id}/pdf`} title={`${invoice.invoiceNumber} の PDF`} />
-          <p className="muted">取引先に届くのはこの PDF です（承認した時点の内容で確定します）。</p>
+          <iframe className="pdf-frame" src={`/invoices/${invoice.id}/pdf`} title={`${numberOrDraft(invoice.invoiceNumber)} の PDF`} />
+          <p className="muted">
+            取引先に届くのはこの PDF です（承認した時点の内容で確定します）。
+            {invoice.invoiceNumber === null && '請求書番号は、承認して送信・予約するときに付きます。'}
+          </p>
         </section>
       )}
 
@@ -407,7 +411,7 @@ export default async function InvoiceDetailPage({
         </section>
       )}
 
-      {(editable || discardable || invoice.status === 'sent') && (
+      {(editable || discardable || invoice.status === 'sent' || can(context.role, 'invoice.create')) && (
         <section className="panel">
           <h2>そのほかの操作</h2>
           <div className="button-row">
@@ -419,6 +423,11 @@ export default async function InvoiceDetailPage({
             {invoice.status === 'sent' && can(context.role, 'invoice.create') && (
               <Link href={`/invoices/new?from=${invoice.id}`} className="button secondary">
                 訂正して再発行（新しい番号）
+              </Link>
+            )}
+            {can(context.role, 'invoice.create') && invoice.status !== 'discarded' && (
+              <Link href={`/invoices/new?copy=${invoice.id}`} className="button secondary">
+                この内容で次の月の分を作る
               </Link>
             )}
           </div>

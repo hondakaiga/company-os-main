@@ -1389,9 +1389,11 @@ begin
   select id into inv_id from public.invoices where subject = '口座テスト（選択）'
    order by created_at desc limit 1;
 
-  -- 送信済みに見立てる（トリガの検査だけを確かめたいので直接更新する）
+  -- 送信済みに見立てる（トリガの検査だけを確かめたいので直接更新する。送るものには番号が要る：034）
   update public.invoices
-     set status      = 'sent',
+     set invoice_number  = 'TEST-BANK-0001',
+         sequence_number = 9001,
+         status      = 'sent',
          approved_by = 'a0000000-0000-4000-8000-000000000002',
          approved_at = now(),
          sent_at     = now()

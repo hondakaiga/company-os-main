@@ -1756,3 +1756,6 @@ table.calendar.schedule.with-transport .sched-label { height: auto; }
 .line-event:has(> .field.checkbox input:not(:checked)) .line-recipients { display: none; }
 /* 1〜2 行で足りる欄（宛先・ドメインなど）は低くしておく。書くと伸ばせる */
 textarea[rows='2'] { min-height: 64px; }
+
+/* 前回の内容を入れたことを知らせる一言 */
+.hint.success-hint { color: var(--success); }

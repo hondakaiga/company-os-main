@@ -41,6 +41,7 @@ import {
 import { loadOrganizationProfile, renderPdfFor, storeInvoicePdf } from './profile'
 import { deliverInvoice } from './send/delivery'
 import {
+  assignInvoiceNumber,
   beginInvoiceSend,
   discardInvoice,
   getInvoice,
@@ -288,7 +289,8 @@ export async function approveInvoiceAction(
 
   const loaded = await getInvoice(context.organizationId, invoiceId)
   if (loaded === null) return failure('請求書が見つかりません。')
-  const { invoice, items } = loaded
+  const { items } = loaded
+  let { invoice } = loaded
 
   if (!canSendInvoice(invoice.status, context.role)) {
     return failure(describeInvoiceReason('not_sendable'))
@@ -305,6 +307,12 @@ export async function approveInvoiceAction(
         '環境変数 RESEND_API_KEY が入っていることを確認してください。PDF は「PDF を開く」から確認できます。',
     )
   }
+
+  // 番号は承認者が送信・予約するときに付ける（034）。PDF に載るので、PDF を作る前に付ける。
+  // 一度付いた番号は、このあと送信に失敗しても変わらない（作り直しても同じ番号）。
+  const numbered = await assignInvoiceNumber(invoiceId)
+  if (!numbered.ok) return failure(reasonMessage(numbered))
+  invoice = { ...invoice, invoiceNumber: String(numbered['invoice_number']) }
 
   // 承認者が見る PDF を、この時点の内容で作って保存する（ADR 0007 決定 3）
   const partners = await listPartners(context.organizationId)
@@ -386,7 +394,7 @@ export async function approveInvoiceAction(
     organizationId: context.organizationId,
     event: 'invoice_sent',
     context: {
-      title: invoice.invoiceNumber,
+      title: invoice.invoiceNumber ?? invoice.subject,
       amount: invoice.total,
       path: `${INVOICES_PATH}/${invoiceId}`,
     },
@@ -436,6 +444,9 @@ export async function discardInvoiceAction(
 
   revalidatePath(INVOICES_PATH)
   revalidatePath(`${INVOICES_PATH}/${invoiceId}`)
+
+  // 番号の無い作りかけは、番号を使っていないので「削除」になり、一覧からも消える（034）
+  if (invoice.invoiceNumber === null) redirect(`${INVOICES_PATH}?deleted=1`)
 
   return success(`${invoice.invoiceNumber} を破棄しました。番号は欠番にならないよう、破棄済みとして残ります。`)
 }

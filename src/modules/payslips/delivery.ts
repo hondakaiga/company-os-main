@@ -40,6 +40,9 @@ export async function deliverPayslip(
   if (payslip.status !== 'sending') {
     return { ok: false, slipNumber: payslip.slipNumber, message: 'この明細は送信中ではありません。' }
   }
+  // 送信中のものには必ず番号がある（034 の CHECK）。型のために確かめる
+  const slipNumber = payslip.slipNumber
+  if (slipNumber === null) return fail('明細番号がありません。もう一度お試しください。')
   if (payslip.pdfFileId === null) return fail('送信する PDF がありません。もう一度お試しください。')
 
   const profile = await loadOrganizationProfile(organizationId)
@@ -113,7 +116,7 @@ export async function deliverPayslip(
 
   return {
     ok: true,
-    slipNumber: payslip.slipNumber,
+    slipNumber,
     recipients: payslip.recipients,
     safeMode: config.safeMode,
   }

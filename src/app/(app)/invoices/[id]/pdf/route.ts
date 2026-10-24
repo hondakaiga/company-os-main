@@ -50,7 +50,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     bytes = (await renderPdfFor(invoice, items, profile)).bytes
   }
 
-  const fileName = encodeURIComponent(`${invoice.invoiceNumber}.pdf`)
+  const fileName = encodeURIComponent(`${invoice.invoiceNumber ?? '下書き'}.pdf`)
 
   return new NextResponse(Buffer.from(bytes), {
     headers: {

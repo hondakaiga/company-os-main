@@ -56,7 +56,8 @@ const bankSnapshotSchema = z.object({
 export const invoiceRowSchema = z.object({
   id: z.string(),
   organization_id: z.string(),
-  invoice_number: z.string(),
+  // 番号は承認者が送信・予約するときに付ける（034）。作りかけは null
+  invoice_number: z.string().nullable(),
   partner_id: z.string(),
   bill_to_snapshot: z.unknown(),
   bank_account_id: z.string().nullable(),
@@ -129,7 +130,8 @@ export interface InvoiceItem {
 export interface Invoice {
   id: string
   organizationId: string
-  invoiceNumber: string
+  /** 請求書番号。承認者が送信・予約するときに付く（034）。作りかけは null */
+  invoiceNumber: string | null
   partnerId: string
   billTo: BillTo
   /** 選んだ振込先口座。口座を削除した後も、どれを選んだかの手がかりとして残る。 */
@@ -263,7 +265,10 @@ export async function listInvoices(
     .select(INVOICE_SELECT)
     .eq('organization_id', organizationId)
     .order('issue_date', { ascending: false })
-    .order('invoice_number', { ascending: false })
+    .order('invoice_number', { ascending: false, nullsFirst: true })
+    .order('created_at', { ascending: false })
+    // 番号の無いまま破棄した作りかけは「削除」したものなので一覧に出さない（034）
+    .or('invoice_number.not.is.null,status.neq.discarded')
     .limit(filter.limit ?? 200)
 
   if (filter.statuses !== undefined && filter.statuses.length > 0) {
@@ -307,6 +312,52 @@ export async function getInvoice(
     invoice: toInvoice(invoiceRowSchema.parse(data)),
     items: z.array(itemRowSchema).parse(items ?? []).map(toItem),
   }
+}
+
+/**
+ * 取引先ごとの直近の請求書（明細つき）。新しい請求書を前回の内容から作るために使う。
+ * 破棄したものは使わない（送信済み・送信待ちのどちらでもよい）。
+ */
+export async function listLatestInvoicesByPartner(
+  organizationId: string,
+): Promise<Map<string, { invoice: Invoice; items: InvoiceItem[] }>> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('invoices')
+    .select(INVOICE_SELECT)
+    .eq('organization_id', organizationId)
+    .neq('status', 'discarded')
+    .order('issue_date', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(500)
+  if (error) throw new Error(`請求書の取得に失敗しました: ${error.message}`)
+
+  const latest = new Map<string, Invoice>()
+  for (const invoice of z.array(invoiceRowSchema).parse(data ?? []).map(toInvoice)) {
+    if (!latest.has(invoice.partnerId)) latest.set(invoice.partnerId, invoice)
+  }
+  if (latest.size === 0) return new Map()
+
+  const ids = [...latest.values()].map((invoice) => invoice.id)
+  const { data: itemRows, error: itemsError } = await supabase
+    .from('invoice_items')
+    .select('invoice_id, line_no, name, quantity, unit_price, tax_rate, line_amount')
+    .eq('organization_id', organizationId)
+    .in('invoice_id', ids)
+    .order('line_no', { ascending: true })
+  if (itemsError) throw new Error(`明細の取得に失敗しました: ${itemsError.message}`)
+
+  const itemsOf = new Map<string, InvoiceItem[]>()
+  for (const row of itemRows ?? []) {
+    const list = itemsOf.get(row.invoice_id) ?? []
+    list.push(toItem(itemRowSchema.parse(row)))
+    itemsOf.set(row.invoice_id, list)
+  }
+
+  return new Map(
+    [...latest.entries()].map(([partnerId, invoice]) => [partnerId, { invoice, items: itemsOf.get(invoice.id) ?? [] }]),
+  )
 }
 
 export interface PaymentTermWithRule {
@@ -470,6 +521,19 @@ export async function beginInvoiceSend(input: {
 
   if (error) throw new Error(`送信の開始に失敗しました: ${error.message}`)
   return parseRpc(data, '送信の開始')
+}
+
+/**
+ * 請求書に番号を付ける（034）。承認者が送信・予約する PDF を作る直前に呼ぶ。
+ * すでに付いていればその番号が返る（何度呼んでも番号は 1 つしか使わない）。
+ */
+export async function assignInvoiceNumber(invoiceId: string): Promise<RpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('assign_invoice_number', { target_invoice_id: invoiceId })
+
+  if (error) throw new Error(`請求書番号を付けられませんでした: ${error.message}`)
+  return parseRpc(data, '請求書番号の付与')
 }
 
 export async function finishInvoiceSend(

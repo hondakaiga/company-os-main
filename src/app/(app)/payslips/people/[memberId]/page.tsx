@@ -23,6 +23,7 @@ import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
 import { PayslipTabs } from '../../payslip-tabs'
 
 import { PayrollProfileForm } from './profile-form'
+import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
 export const metadata = { title: '給与明細（人ごと） | Company OS' }
 
@@ -59,9 +60,14 @@ export default async function PayslipPersonPage({
     <main>
       <div className="page-head">
         <h1>{name} さんの給与</h1>
-        <Link href={`/payslips/people?year=${selectedYear}`} className="button secondary">
-          人ごとの一覧へ
-        </Link>
+        <div className="button-row">
+          <Link href={`/payslips/new?member=${memberId}`} className="button">
+            この人の明細を作る
+          </Link>
+          <Link href={`/payslips/people?year=${selectedYear}`} className="button secondary">
+            人ごとの一覧へ
+          </Link>
+        </div>
       </div>
 
       <PayslipTabs current="people" />
@@ -109,7 +115,7 @@ export default async function PayslipPersonPage({
                     <tr key={row.id}>
                       <td>{row.month}月</td>
                       <td>
-                        <Link href={`/payslips/${row.id}`}>{row.slipNumber}</Link>
+                        <Link href={`/payslips/${row.id}`}>{numberOrDraft(row.slipNumber)}</Link>
                       </td>
                       <td>{PAYSLIP_TITLES[row.kind]}</td>
                       <td className="amount">{YEN.format(row.netTotal)} 円</td>
