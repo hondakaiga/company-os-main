@@ -57,6 +57,9 @@ import { DayDecisionButton } from './day-decision'
 
 export const metadata = { title: '実績の全体 | Company OS' }
 
+/** 事業をまとめて見るタブの ?b= の値 */
+const OVERVIEW = 'all'
+
 function todayInJst(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
 }
@@ -91,8 +94,12 @@ export default async function PerformanceSummaryPage({
   const { business } = scope
   const { itemSet, rule } = business
   const mode = modeFor(parseProductivityMode(modeParam), rule)
-  const businessId = scope.filterBusinessId
-  const bParam = scope.multiple ? `&b=${business.id}` : ''
+  // 事業が 2 つ以上あるとき、?b= が無い（または all）なら「事業をまとめて見る」タブを開く。
+  // 2026-10-25 利用者の指示「全体の中にそれぞれの事業の実績の集計を入れて、タブのタイトルは自分で決めたい」
+  const overview =
+    scope.multiple && (b === undefined || b === OVERVIEW || !scope.businesses.some((item) => item.id === b))
+  const businessId = overview ? undefined : scope.filterBusinessId
+  const bParam = scope.multiple ? `&b=${overview ? OVERVIEW : business.id}` : ''
 
   const thisMonth = yearMonthOfDate(today) ?? { year: 2026, month: 1 }
   const selected = parseYearMonth(month) ?? thisMonth
@@ -146,6 +153,31 @@ export default async function PerformanceSummaryPage({
       // 社員別の表に、その月の交通費を並べる（見るだけ。入力は経費 → 交通費）
       listTransportAmounts(context.organizationId, monthRange(selected)),
     ])
+
+  // 事業をまとめて見るタブ: 事業ごとに、その月（月の途中なら今日まで）と前月の同じ日数ぶんを集計する。
+  // 事業ごとに項目や数え方が違うので、件数を事業をまたいで足さない。
+  const businessStats = overview
+    ? await Promise.all(
+        scope.businesses.map(async (item) => {
+          const [current, before] = await Promise.all([
+            sumRange(
+              context.organizationId,
+              { from: `${selected.year}-${String(selected.month).padStart(2, '0')}-01`, to: range.currentUntil },
+              { businessId: item.id },
+            ),
+            sumRange(
+              context.organizationId,
+              { from: `${previous.year}-${String(previous.month).padStart(2, '0')}-01`, to: range.previousUntil },
+              { businessId: item.id },
+            ),
+          ])
+          const itemMode = modeFor('all', item.rule)
+          const now = productivity(current.counts, current.workedDays, itemMode, item.rule)
+          const then = productivity(before.counts, before.workedDays, itemMode, item.rule)
+          return { business: item, current, now, change: monthOverMonth(now, then) }
+        }),
+      )
+    : []
 
   const activeMembers = members.filter((member) => member.isActive)
   const { targets, unset } = toSubmissionTargets(activeMembers, settings)
@@ -206,12 +238,14 @@ export default async function PerformanceSummaryPage({
     <main>
       <div className="page-head">
         <h1>実績の全体</h1>
-        <Link
-          href={`/performance/csv?month=${formatYearMonth(selected)}&scope=all${bParam}`}
-          className="button secondary"
-        >
-          CSV で取得
-        </Link>
+        {!overview && (
+          <Link
+            href={`/performance/csv?month=${formatYearMonth(selected)}&scope=all${bParam}`}
+            className="button secondary"
+          >
+            CSV で取得
+          </Link>
+        )}
       </div>
 
       {/* ── 本日の提出状況 ───────────────────────────────── */}
@@ -262,7 +296,7 @@ export default async function PerformanceSummaryPage({
                     <th>氏名</th>
                     <th>本日</th>
                     <th className="amount">稼働日数（当月）</th>
-                    <th className="amount">生産性（当月）</th>
+                    {!overview && <th className="amount">生産性（当月）</th>}
                     <th>備考</th>
                     {canManage && <th>操作</th>}
                   </tr>
@@ -292,13 +326,15 @@ export default async function PerformanceSummaryPage({
                           </span>
                         </td>
                         <td className="amount">{own?.workedDays ?? 0}</td>
-                        <td className="amount">
-                          {formatProductivity(
-                            own === undefined
-                              ? null
-                              : productivity(own.counts, own.workedDays, mode, rule),
-                          )}
-                        </td>
+                        {!overview && (
+                          <td className="amount">
+                            {formatProductivity(
+                              own === undefined
+                                ? null
+                                : productivity(own.counts, own.workedDays, mode, rule),
+                            )}
+                          </td>
+                        )}
                         <td>
                           <span className="muted">{row.note ?? '—'}</span>
                         </td>
@@ -391,9 +427,14 @@ export default async function PerformanceSummaryPage({
         businesses={scope.businesses}
         selectedId={business.id}
         hrefFor={(id) => withBusiness('/performance/summary', { month: formatYearMonth(selected), mode }, id)}
+        lead={{
+          href: withBusiness('/performance/summary', { month: formatYearMonth(selected) }, OVERVIEW),
+          label: context.settings.performance_overview_label,
+          current: overview,
+        }}
       />
 
-      {availableModes(rule).length > 1 && (
+      {!overview && availableModes(rule).length > 1 && (
         <nav className="button-row filter-row" aria-label="生産性の表示">
           {availableModes(rule).map((item) => (
             <Link
@@ -423,7 +464,70 @@ export default async function PerformanceSummaryPage({
         ))}
       </nav>
 
-      {/* ── 全体サマリー ─────────────────────────────────── */}
+      {/* ── 事業ごとのまとめ（事業をまとめて見るタブ） ────────── */}
+      {overview && (
+        <section className="panel">
+          <h2>
+            {selected.year} 年 {selected.month} 月の事業ごとのまとめ
+          </h2>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>事業</th>
+                  <th className="amount">稼働人日</th>
+                  <th className="amount">案件数</th>
+                  <th className="amount">生産性</th>
+                  <th className="amount">前月比</th>
+                  <th>項目ごとの件数</th>
+                </tr>
+              </thead>
+              <tbody>
+                {businessStats.map(({ business: item, current, now, change: itemChange }) => {
+                  const tone = monthOverMonthTone(itemChange)
+                  return (
+                    <tr key={item.id}>
+                      <td>
+                        <Link
+                          href={withBusiness('/performance/summary', { month: formatYearMonth(selected) }, item.id)}
+                        >
+                          {item.name}
+                        </Link>
+                      </td>
+                      <td className="amount">{current.workedDays}</td>
+                      <td className="amount">{caseCount(current.counts, item.rule)}</td>
+                      <td className="amount">{formatProductivity(now)}</td>
+                      <td className="amount">
+                        <span
+                          className={tone === 'none' ? undefined : `badge tone-${tone === 'green' ? 'green' : 'red'}`}
+                        >
+                          {formatMonthOverMonth(itemChange)}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="muted">
+                          {item.itemSet.visible
+                            .map((slot) => `${item.itemSet.labels[slot]} ${current.counts[slot]}`)
+                            .join(' ／ ')}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="hint">
+            稼働人日は、その事業の実績を登録した「人 × 日」です。同じ日に 2 つの事業で働いた人は両方に数えるため、
+            事業をまたいで足した数は全体の稼働日数と一致しません。生産性・案件数は事業ごとの数え方で出しています。
+            前月比は{describeComparison(selected, range)}。事業の名前を押すと、その事業の詳しい集計（社員別・推移）が開きます。
+          </p>
+        </section>
+      )}
+
+      {/* ── 全体サマリー（事業ごとのタブ。ここから下は選んだ事業の集計） ── */}
+      {!overview && (
+        <>
       <section className="panel">
         <h2>
           {selected.year} 年 {selected.month} 月のまとめ{scope.multiple ? `（${business.name}）` : ''}
@@ -623,6 +727,8 @@ export default async function PerformanceSummaryPage({
           </div>
         )}
       </section>
+        </>
+      )}
     </main>
   )
 }

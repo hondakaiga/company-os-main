@@ -233,12 +233,19 @@ export async function updatePerformanceSettings(
   const enabled = checkbox(formData, 'performance_enabled')
   const transportInput = checkbox(formData, 'performance_transport_input')
   const clientEnabled = checkbox(formData, 'performance_client_enabled')
+  const overviewLabel = text(formData, 'performance_overview_label')
+  if (overviewLabel !== null && overviewLabel.length > 20) {
+    return failure('タブの名前は 20 文字までにしてください。', {
+      performance_overview_label: '20 文字まで',
+    })
+  }
 
   return saveSettings(
     {
       performance_enabled: enabled,
       performance_transport_input: transportInput,
       performance_client_enabled: clientEnabled,
+      ...(overviewLabel !== null ? { performance_overview_label: overviewLabel } : {}),
     },
     null,
     enabled

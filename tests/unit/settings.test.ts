@@ -92,3 +92,11 @@ describe('toSettingRows', () => {
     ])
   })
 })
+
+describe('実績の全体で事業をまとめて見るタブの名前', () => {
+  it('既定は「全事業」で、会社ごとに変えられる', () => {
+    expect(defaultOrganizationSettings().performance_overview_label).toBe('全事業')
+    const { settings } = parseOrganizationSettings([{ key: 'performance_overview_label', value: 'グループ全体' }])
+    expect(settings.performance_overview_label).toBe('グループ全体')
+  })
+})

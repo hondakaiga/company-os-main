@@ -174,6 +174,12 @@ export const organizationSettingsSchema = z.object({
    */
   performance_daily_notice_hour: z.number().int().min(0).max(23).default(22),
   /**
+   * 実績の「全体」の画面で、事業をまとめて見るタブの名前（事業が 2 つ以上あるときに出る）。
+   * 2026-10-25 利用者の指示「全体の中にそれぞれの事業の実績を集計を入れて、タブのタイトルは自分で決めたい」。
+   * 事業ごとのタブの名前は、実績のマスタの「事業の名前」。
+   */
+  performance_overview_label: z.string().trim().min(1).max(20).default('全事業'),
+  /**
    * 1 か月に送ってよい通数の上限。
    *
    * 公式アカウントの無料プランは月 200 通。既定をその値にしておき、

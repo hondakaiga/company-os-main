@@ -375,6 +375,18 @@ export function PerformanceTab({ settings }: { settings: OrganizationSettings })
                 label="実績にクライアント（発注元）も記録する"
                 defaultChecked={settings.performance_client_enabled}
               />
+              <Field
+                label="全体の画面で、事業をまとめて見るタブの名前"
+                name="performance_overview_label"
+                hint="事業が 2 つ以上あるとき、実績 →「全体」のいちばん左に出るタブです（20 文字まで）。事業ごとのタブの名前は、実績のマスタの「事業の名前」です。"
+              >
+                <TextInput
+                  name="performance_overview_label"
+                  defaultValue={settings.performance_overview_label}
+                  placeholder="全事業"
+                  hint
+                />
+              </Field>
               <More>
                 <strong>交通費も入れる</strong>: 実績の登録画面（稼働ありのとき）に金額と区間の欄が出て、前回の値が初めから入ります。
                 登録した時点でその日の交通費として申請されます（承認・精算は経費の交通費と同じ）。入れ忘れた日は 実績 →「カレンダー」で入れられます。<br />
