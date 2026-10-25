@@ -4,7 +4,7 @@
  * 【計算の結果は「下書きの行」】
  *   ここで出した金額は明細の入力欄に入るだけで、管理者が見て直してから保存する。
  *   保存される合計は従来どおり DB（app.save_payslip）が行から計算する。
- *   人ごとの事情（月の途中の入社・退職、随時改定、賞与、端数の特約など）は
+ *   個人の事情（月の途中の入社・退職、随時改定、賞与、端数の特約など）は
  *   ここでは扱えないため、必ず人の目を通す形にする。
  *
  * 【雇用（給与明細）】
@@ -89,7 +89,7 @@ export const WITHHOLDING_COLUMN_LABELS: Record<WithholdingColumn, string> = {
   otsu: '乙欄（出していない・2 か所目の勤務先）',
 }
 
-/** 人ごとの給与の設定（member_payroll_profiles） */
+/** 個人の給与の設定（member_payroll_profiles） */
 export interface PayrollProfile {
   /** 雇用か業務委託か（036）。明細の種類を決める。未設定は null */
   employmentType: EmploymentType | null
@@ -343,11 +343,11 @@ export function selectHealthRates(
   const warnings: string[] = []
   let health: number
   let care: number
-  // 協会けんぽの都道府県は、人ごとの設定（加入している事業所）があればそれ、無ければ会社の設定
+  // 協会けんぽの都道府県は、個人の設定（加入している事業所）があればそれ、無ければ会社の設定
   const kyokaiPrefecture = profile.healthPrefecture ?? company.prefecture
   if (company.healthRatePercent !== null) {
     if (profile.healthPrefecture !== null) {
-      warnings.push('健康保険組合の料率で計算しました（人ごとの都道府県は、協会けんぽのときだけ使います）。')
+      warnings.push('健康保険組合の料率で計算しました（個人の都道府県は、協会けんぽのときだけ使います）。')
     }
     health = percentToRate(company.healthRatePercent)
     care = percentToRate(company.careRatePercent ?? 0)
@@ -367,7 +367,7 @@ export function selectHealthRates(
     health = healthRow.rates[kyokaiPrefecture]
     care = careRow.rate
     basis.push(
-      `協会けんぽ ${PREFECTURE_LABELS[kyokaiPrefecture]}${profile.healthPrefecture !== null ? '（人ごとの設定）' : ''} ${formatRate(health)}（介護 ${formatRate(care)}）`,
+      `協会けんぽ ${PREFECTURE_LABELS[kyokaiPrefecture]}${profile.healthPrefecture !== null ? '（個人の設定）' : ''} ${formatRate(health)}（介護 ${formatRate(care)}）`,
     )
   } else {
     return { ok: false, message: '健康保険の都道府県（または組合の料率）が未設定です（会社設定 →「給与」のタブ）。' }
@@ -449,19 +449,19 @@ export function contractWithholding(gross: number, kind: ContractWithholding): n
 
 /**
  * 保険のチェックが入っていないために計算しなかった控除を知らせる（2026-10-25 利用者の指摘
- * 「所得税は自動なのに年金や保険が手動になっている」。人ごとの設定でチェックが外れていると、
+ * 「所得税は自動なのに年金や保険が手動になっている」。個人の設定でチェックが外れていると、
  * 黙って 0 円になっていた）。
  */
 export function coverageWarnings(profile: PayrollProfile): string[] {
   const warnings: string[] = []
   if (!profile.socialInsurance) {
     warnings.push(
-      'この方は人ごとの給与設定で「社会保険に入っている」にチェックが無いため、健康保険料・厚生年金保険料は計算していません。入っている方は、給与明細 →「人ごと」でチェックを入れ、標準報酬月額を選んでから計算し直してください。',
+      'この方は個人の給与設定で「社会保険に入っている」にチェックが無いため、健康保険料・厚生年金保険料は計算していません。入っている方は、給与明細 →「個人」でチェックを入れ、標準報酬月額を選んでから計算し直してください。',
     )
   }
   if (!profile.employmentInsurance && !profile.isOfficer) {
     warnings.push(
-      'この方は人ごとの給与設定で「雇用保険に入っている」にチェックが無いため、雇用保険料は計算していません。週 20 時間以上働く方は、給与明細 →「人ごと」でチェックを入れてから計算し直してください。',
+      'この方は個人の給与設定で「雇用保険に入っている」にチェックが無いため、雇用保険料は計算していません。週 20 時間以上働く方は、給与明細 →「個人」でチェックを入れてから計算し直してください。',
     )
   }
   return warnings

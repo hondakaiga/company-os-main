@@ -57,7 +57,7 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/received-invoices', label: '受け取った請求書', place: '請求書', keywords: ['うけとったせいきゅうしょ', 'じゅりょう', 'しはらい', '受領', '仕入', '支払', '届いた請求書'] },
   { href: '/payslips', label: '給与明細', place: '請求書', featureFlag: 'payslip', keywords: ['きゅうよめいさい', 'きゅうよ', 'きゅうりょう', 'めいさい', '給与', '給料', '明細', '支払明細書', '源泉', '月ごと'] },
   { href: '/payslips/new', label: '給与明細を作る', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよめいさいをつくる', 'きゅうよけいさん', 'こうじょ', 'しゃかいほけん', 'じゅうみんぜい', '給与計算', '給料', '控除', '社会保険', '所得税', '住民税'] },
-  { href: '/payslips/people', label: '給与（人ごと）', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよひとごと', 'ひとごと', 'ひょうじゅんほうしゅう', 'ふよう', 'じゅうみんぜい', 'ぜいりし', '人ごと', '標準報酬', '扶養', '住民税', '税理士', 'ZIP', 'まとめてダウンロード'] },
+  { href: '/payslips/people', label: '給与（個人）', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよこじん', 'こじん', 'ひとごと', '人ごと', 'ひょうじゅんほうしゅう', 'ふよう', 'じゅうみんぜい', 'ぜいりし', '個人', '標準報酬', '扶養', '住民税', '税理士', 'ZIP', 'まとめてダウンロード'] },
 
   // 精算
   { href: '/settlements', label: '精算', place: '精算', capability: 'settlement.execute', keywords: ['せいさん', 'へんきん', 'ふりこみ', '返金', '振込', '立替の精算', '支払い'] },
@@ -74,7 +74,7 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/settings?tab=invoice', label: '請求書・メールの設定', place: '会社設定', capability: 'organization.manage', keywords: ['せいきゅうしょばんごう', 'せっとうじ', 'はすう', 'しょうひぜい', 'さしだしにん', 'てんぷれーと', 'ふぁいるくぶん', '請求書番号', '接頭辞', '端数処理', '消費税', '差出人', 'BCC', 'テンプレート', '件名', '転送先', '障害の通知先', 'ファイル区分', 'フォルダ'] },
   { href: '/settings?tab=expense', label: '経費の設定', place: '会社設定', capability: 'organization.manage', keywords: ['じこしょうにん', 'げつじしゅうけい', 'にゅうりょくきげん', '自己承認', '月次集計メール', '入力期限', '申請時に必須'] },
   { href: '/settings?tab=performance', label: '実績の設定', place: '会社設定', capability: 'organization.manage', keywords: ['じっせきかんり', 'くらいあんと', '実績管理を使う', 'クライアント', '発注元', '実績と交通費'] },
-  { href: '/settings?tab=payroll', label: '給与の設定', place: '会社設定', capability: 'organization.manage', keywords: ['きゅうよけいさん', 'けんこうほけん', 'きょうかいけんぽ', 'こようほけん', 'めいさいばんごう', '給与計算', '健康保険', '協会けんぽ', '健康保険組合', '都道府県', '雇用保険', '明細番号', '給与明細を使う'] },
+  { href: '/settings?tab=payroll', label: '給与の設定', place: '会社設定', capability: 'organization.manage', keywords: ['きゅうよけいさん', 'けんこうほけん', 'きょうかいけんぽ', 'こようほけん', 'しょうよ', '給与計算', '健康保険', '協会けんぽ', '健康保険組合', '都道府県', '雇用保険', '賞与', '給与明細を使う'] },
   { href: '/settings?tab=line', label: 'LINE 通知の設定', place: '会社設定', capability: 'organization.manage', keywords: ['らいんつうち', 'つうちするできごと', 'つうすう', 'ともだちついか', 'LINE 通知', '通知する出来事', '通数', '友だち追加', 'LIFF', 'LINE でログイン'] },
 ]
 

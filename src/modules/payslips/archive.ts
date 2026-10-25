@@ -15,7 +15,7 @@ import 'server-only'
 import { readDocument } from '@/modules/files/documents'
 import { buildZip, type ZipEntry } from '@/modules/shared/domain/zip'
 
-import { PAYSLIP_TITLES } from './domain/payslip'
+import { PAYSLIP_TITLES, payslipLabel } from './domain/payslip'
 import type { Payslip } from './repository'
 
 export const ARCHIVE_MAX_BYTES = 4 * 1024 * 1024
@@ -28,7 +28,7 @@ export function safeFileName(value: string): string {
 export function archiveFileName(payslip: Payslip): string {
   const month = String(payslip.month).padStart(2, '0')
   return safeFileName(
-    `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}_${payslip.recipient.name}_${payslip.slipNumber ?? ''}.pdf`,
+    `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}_${payslip.recipient.name}.pdf`,
   )
 }
 
@@ -46,7 +46,13 @@ export async function buildPayslipArchive(
 ): Promise<ArchiveResult> {
   const targets = payslips
     .filter(isArchivable)
-    .sort((a, b) => a.year - b.year || a.month - b.month || (a.slipNumber ?? '').localeCompare(b.slipNumber ?? ''))
+    .sort(
+      (a, b) =>
+        a.year - b.year ||
+        a.month - b.month ||
+        a.recipient.name.localeCompare(b.recipient.name, 'ja') ||
+        PAYSLIP_TITLES[a.kind].localeCompare(PAYSLIP_TITLES[b.kind], 'ja'),
+    )
 
   if (targets.length === 0) {
     return { ok: false, status: 404, message: '送信済みの明細がありません。' }
@@ -60,7 +66,7 @@ export async function buildPayslipArchive(
       return {
         ok: false,
         status: 500,
-        message: `${payslip.slipNumber} の PDF が見つかりません。管理者に連絡してください。`,
+        message: `${payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month, recipientName: payslip.recipient.name })}の PDF が見つかりません。管理者に連絡してください。`,
       }
     }
     total += stored.bytes.length
@@ -68,7 +74,7 @@ export async function buildPayslipArchive(
       return {
         ok: false,
         status: 413,
-        message: '一度にまとめられる大きさを超えました。人ごと・年ごとに分けてダウンロードしてください。',
+        message: '一度にまとめられる大きさを超えました。個個人・年ごとに分けてダウンロードしてください。',
       }
     }
     entries.push({

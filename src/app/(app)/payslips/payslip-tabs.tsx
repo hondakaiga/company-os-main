@@ -2,7 +2,7 @@ import Link from 'next/link'
 
 /**
  * 給与明細の画面の上の切り替え（管理者だけ）。2026-10-24 利用者の指示で、
- * メニューのタブを「給与明細」1 つにまとめ、月ごと・人ごとはこの切り替えで移る。
+ * メニューのタブを「給与明細」1 つにまとめ、月ごと・個人はこの切り替えで移る。
  */
 export function PayslipTabs({ current }: { current: 'month' | 'people' }) {
   return (
@@ -11,7 +11,7 @@ export function PayslipTabs({ current }: { current: 'month' | 'people' }) {
         月ごと
       </Link>
       <Link href="/payslips/people" aria-current={current === 'people' ? 'page' : undefined} prefetch={false}>
-        人ごと
+        個人
       </Link>
     </nav>
   )

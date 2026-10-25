@@ -15,9 +15,9 @@ import {
   type PayslipIssuerInput,
   type PayslipPdfModel,
 } from './domain/pdf-model'
+import { PAYSLIP_TITLES } from './domain/payslip'
 import { renderPayslipPdf } from './pdf'
 import type { Payslip, PayslipItem } from './repository'
-import { previewNumber } from '@/modules/shared/domain/document-number'
 
 export { loadOrganizationProfile }
 export type { OrganizationProfile }
@@ -41,8 +41,6 @@ export function payslipPdfModelFor(
 ): PayslipPdfModel {
   return buildPayslipPdfModel(
     {
-      slipNumber: previewNumber(payslip.slipNumber, 'payslip'),
-      showNumber: profile.settings.payslip_show_number,
       kind: payslip.kind,
       year: payslip.year,
       month: payslip.month,
@@ -86,9 +84,9 @@ export async function renderPdfForPayslip(
  *   請求書は取引先ごとにまとめるが、明細は「誰の・いつの分か」で探す。
  *   年 → 月 → 人 の順に置くと、月締めの作業とフォルダの並びが一致する。
  *
- * 【名前が重なったときは番号を足す】
+ * 【名前が重なったときは時刻を足す】
  *   破棄して作り直すと同じ人・同じ月の PDF が 2 つできる。
- *   先に明細番号つきの名前へ逃がす（storeDocument が順に試す）。
+ *   時刻を足した名前へ逃がす（storeDocument が順に試す）。
  */
 export async function storePayslipPdf(input: {
   payslip: Payslip
@@ -105,9 +103,8 @@ export async function storePayslipPdf(input: {
     uploadedBy: input.uploadedBy,
     folders: ['payslips', String(payslip.year), month],
     fileNames: [
-      `${payslip.year}-${month}_${safeName}.pdf`,
-      `${payslip.year}-${month}_${safeName}_${payslip.slipNumber ?? 'draft'}.pdf`,
-      `${payslip.year}-${month}_${safeName}_${payslip.slipNumber ?? 'draft'}_${Date.now()}.pdf`,
+      `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}_${safeName}.pdf`,
+      `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}_${safeName}_${Date.now()}.pdf`,
     ],
     mimeType: 'application/pdf',
     bytes: input.pdf,

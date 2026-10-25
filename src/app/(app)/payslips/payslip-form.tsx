@@ -7,7 +7,7 @@
  *   給与明細書（雇用・毎月）: 勤怠・支給・控除。支給の行に「非課税」（通勤手当など）の印
  *   賞与明細書（雇用・オプション）: 支給・控除。前月の給与から所得税の率を選ぶ
  *   支払明細書（業務委託）: 税抜の報酬・消費税・立替経費・源泉徴収税。相手の登録番号を載せる
- *   選べる種類は、人ごとの給与設定の「雇用か業務委託か」で決まる。
+ *   選べる種類は、個人の給与設定の「雇用か業務委託か」で決まる。
  *
  * 【支給と控除を分けて並べる】
  *   1 つの並びに「金額にマイナスを入れたら控除」とすると、
@@ -89,7 +89,7 @@ export interface PayslipMemberOption {
   tradeName: string | null
 }
 
-/** 人ごと・種類ごとの前回の明細（新しく作るとき、前回の内容から始めるため） */
+/** 個人・種類ごとの前回の明細（新しく作るとき、前回の内容から始めるため） */
 export interface PreviousPayslip {
   /** 例: 2026年9月分 */
   label: string
@@ -405,11 +405,11 @@ function PayrollCalculator({
       <h2>{kind === 'contract' ? '報酬から計算' : '総額から計算'}</h2>
       <p className="hint">
         {kind === 'salary' &&
-          '総額を入れて押すと、社会保険料・雇用保険料・所得税・住民税を出して控除の欄に入れます。人ごとの前提（標準報酬月額・扶養・住民税など）は「給与明細 → 人ごと」で登録します。'}
+          '総額を入れて押すと、社会保険料・雇用保険料・所得税・住民税を出して控除の欄に入れます。個人の前提（標準報酬月額・扶養・住民税など）は「給与明細 → 個人」で登録します。'}
         {kind === 'bonus' &&
           '賞与の額を入れて押すと、標準賞与額（1,000 円未満切り捨て）から社会保険料を、前月の給与から所得税の率を選んで、控除の欄に入れます。住民税は賞与からは引きません。'}
         {kind === 'contract' &&
-          '税抜の報酬を入れて押すと、源泉徴収税を出して差引の欄に入れます（消費税を分けて書くので、源泉徴収は税抜の額にかけます）。源泉徴収の区分は「給与明細 → 人ごと」で登録します。'}
+          '税抜の報酬を入れて押すと、源泉徴収税を出して差引の欄に入れます（消費税を分けて書くので、源泉徴収は税抜の額にかけます）。源泉徴収の区分は「給与明細 → 個人」で登録します。'}
         入るのは下書きです。金額を確かめてから保存してください。
       </p>
 
@@ -549,10 +549,10 @@ export function PayslipForm({
 }: {
   values: PayslipFormValues
   members: ReadonlyArray<PayslipMemberOption>
-  /** 新規作成のときだけメンバーを選べる（作り直すときは番号も変わるため）。 */
+  /** 新規作成のときだけメンバーを選べる（直すときに人を変えると、別の人の明細になってしまうため）。 */
   canChangeMember: boolean
   /**
-   * 人ごと・種類ごとの前回の明細（新規作成のときだけ）。人を選ぶと、まだ何も入れていなければ前回の行を入れる。
+   * 個人・種類ごとの前回の明細（新規作成のときだけ）。人を選ぶと、まだ何も入れていなければ前回の行を入れる。
    * 2026-10-25 利用者の指示「二回目以降は前月を自動入力して、そこから手動編集」。
    */
   previousByMember?: Readonly<Record<string, PreviousPayslip>>
@@ -684,11 +684,11 @@ export function PayslipForm({
           </div>
           {memberId !== '' && member?.employmentType === null && (
             <p className="hint">
-              この方は「雇用か業務委託か」が未登録です。給与明細 →「人ごと」で登録すると、種類が自動で決まります。
+              この方は「雇用か業務委託か」が未登録です。給与明細 →「個人」で登録すると、種類が自動で決まります。
             </p>
           )}
           {member?.employmentType !== null && member?.employmentType !== undefined && (
-            <p className="hint">人ごとの設定: {EMPLOYMENT_TYPE_LABELS[member.employmentType]}</p>
+            <p className="hint">個人の設定: {EMPLOYMENT_TYPE_LABELS[member.employmentType]}</p>
           )}
         </fieldset>
 
@@ -731,7 +731,7 @@ export function PayslipForm({
             <p className="hint">
               {member?.registrationNumber
                 ? `登録番号 ${member.registrationNumber}${member.tradeName ? `（${member.tradeName}）` : ''} を支払明細書に載せます。`
-                : '登録番号が未登録です（適格請求書発行事業者でない方は空のままで構いません）。登録している方は、給与明細 →「人ごと」で入れると支払明細書に載ります。'}
+                : '登録番号が未登録です（適格請求書発行事業者でない方は空のままで構いません）。登録している方は、給与明細 →「個人」で入れると支払明細書に載ります。'}
             </p>
           </div>
         )}

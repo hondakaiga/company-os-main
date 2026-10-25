@@ -23,9 +23,8 @@ import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
 import { PayslipTabs } from '../../payslip-tabs'
 
 import { PayrollProfileForm } from './profile-form'
-import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
-export const metadata = { title: '給与明細（人ごと） | Company OS' }
+export const metadata = { title: '給与明細（個人） | Company OS' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
@@ -70,7 +69,7 @@ export default async function PayslipPersonPage({
             </Link>
           )}
           <Link href={`/payslips/people?year=${selectedYear}`} className="button secondary">
-            人ごとの一覧へ
+            個人の一覧へ
           </Link>
         </div>
       </div>
@@ -108,7 +107,6 @@ export default async function PayslipPersonPage({
                 <thead>
                   <tr>
                     <th>対象月</th>
-                    <th>番号</th>
                     <th>種類</th>
                     <th className="amount">差引支給額</th>
                     <th>支払日</th>
@@ -118,9 +116,8 @@ export default async function PayslipPersonPage({
                 <tbody>
                   {sent.map((row) => (
                     <tr key={row.id}>
-                      <td>{row.month}月</td>
                       <td>
-                        <Link href={`/payslips/${row.id}`}>{numberOrDraft(row.slipNumber)}</Link>
+                        <Link href={`/payslips/${row.id}`}>{row.month}月</Link>
                       </td>
                       <td>{PAYSLIP_TITLES[row.kind]}</td>
                       <td className="amount">{YEN.format(row.netTotal)} 円</td>
@@ -161,7 +158,7 @@ export default async function PayslipPersonPage({
   )
 }
 
-/** 人ごとの設定で「会社の設定と同じ」と出すための、会社の健康保険の説明。 */
+/** 個人の設定で「会社の設定と同じ」と出すための、会社の健康保険の説明。 */
 function companyHealthOf(settings: OrganizationSettings): { label: string; union: boolean } {
   const company = payrollCompanyOf(settings)
   if (company.healthRatePercent !== null) return { label: '健康保険組合', union: true }

@@ -32,9 +32,6 @@ export function formatYen(value: number): string {
 }
 
 export interface PayslipPdfInput {
-  slipNumber: string
-  /** 明細番号を PDF に載せるか（会社設定 payslip_show_number。既定は載せない。番号は法律で求められていない） */
-  showNumber?: boolean
   kind: PayslipKind
   year: number
   month: number
@@ -71,8 +68,6 @@ export interface PayslipPdfRow {
 
 interface CommonModel {
   title: string
-  /** 明細番号。載せない会社は null */
-  slipNumber: string | null
   /** 「2026年10月分」 */
   period: string
   payDateLine: string
@@ -157,7 +152,6 @@ export function buildPayslipPdfModel(payslip: PayslipPdfInput, issuer: PayslipIs
 
   const common: CommonModel = {
     title: PAYSLIP_TITLES[payslip.kind],
-    slipNumber: payslip.showNumber === false ? null : payslip.slipNumber,
     period: payslip.kind === 'bonus' ? `${payslip.year}年${payslip.month}月 賞与` : `${payslip.year}年${payslip.month}月分`,
     payDateLine:
       payslip.payDate === null || payslip.payDate === ''

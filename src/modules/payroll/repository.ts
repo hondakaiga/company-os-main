@@ -1,5 +1,5 @@
 /**
- * 人ごとの給与計算の設定（member_payroll_profiles）の読み書き。031・ADR 0018。
+ * 個人の給与計算の設定（member_payroll_profiles）の読み書き。031・ADR 0018。
  *
  * 【見られるのは admin 以上だけ】
  *   RLS がそう絞る。生年月日・住民税額は個人の情報で、閲覧専用の人にも見せない。

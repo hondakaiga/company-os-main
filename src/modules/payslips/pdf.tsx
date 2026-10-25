@@ -180,7 +180,7 @@ function Header({ model }: { model: PayslipPdfModel }) {
   return (
     <>
       <Text style={styles.meta}>
-        {model.slipNumber === null ? model.payDateLine : `${model.slipNumber}\n${model.payDateLine}`}
+        {model.payDateLine}
       </Text>
 
       <Text style={styles.title}>{model.title}</Text>
@@ -320,7 +320,7 @@ function rowCountOf(model: PayslipPdfModel): number {
 function PayslipDocument({ model }: { model: PayslipPdfModel }) {
   const { fontSize } = density(rowCountOf(model))
   return (
-    <Document title={model.slipNumber === null ? model.title : `${model.title} ${model.slipNumber}`} language="ja">
+    <Document title={`${model.title} ${model.period}`} language="ja">
       <Page size="A4" style={[styles.page, { fontSize }]}>
         <Header model={model} />
         {model.format === 'employment' ? <EmploymentBody model={model} /> : <ContractBody model={model} />}

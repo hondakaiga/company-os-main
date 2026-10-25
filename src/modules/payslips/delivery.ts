@@ -20,29 +20,26 @@ import { PAYSLIP_TITLES, renderPayslipMail } from './domain/payslip'
 import { finishPayslipSend, getPayslip } from './repository'
 
 export type PayslipDeliveryOutcome =
-  | { ok: true; slipNumber: string; recipients: string[]; safeMode: boolean }
-  | { ok: false; slipNumber: string | null; message: string }
+  | { ok: true; recipients: string[]; safeMode: boolean }
+  | { ok: false; message: string }
 
 export async function deliverPayslip(
   organizationId: string,
   payslipId: string,
 ): Promise<PayslipDeliveryOutcome> {
   const loaded = await getPayslip(organizationId, payslipId)
-  if (loaded === null) return { ok: false, slipNumber: null, message: '明細が見つかりません。' }
+  if (loaded === null) return { ok: false, message: '明細が見つかりません。' }
 
   const { payslip } = loaded
 
   const fail = async (message: string): Promise<PayslipDeliveryOutcome> => {
     await finishPayslipSend(payslipId, false, message)
-    return { ok: false, slipNumber: payslip.slipNumber, message }
+    return { ok: false, message }
   }
 
   if (payslip.status !== 'sending') {
-    return { ok: false, slipNumber: payslip.slipNumber, message: 'この明細は送信中ではありません。' }
+    return { ok: false, message: 'この明細は送信中ではありません。' }
   }
-  // 送信中のものには必ず番号がある（034 の CHECK）。型のために確かめる
-  const slipNumber = payslip.slipNumber
-  if (slipNumber === null) return fail('明細番号がありません。もう一度お試しください。')
   if (payslip.pdfFileId === null) return fail('送信する PDF がありません。もう一度お試しください。')
 
   const profile = await loadOrganizationProfile(organizationId)
@@ -116,7 +113,6 @@ export async function deliverPayslip(
 
   return {
     ok: true,
-    slipNumber,
     recipients: payslip.recipients,
     safeMode: config.safeMode,
   }

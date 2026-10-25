@@ -34,7 +34,6 @@ function sample(kind: PayslipKind, lineCount = 5) {
 
   return buildPayslipPdfModel(
     {
-      slipNumber: 'PAY-2026-0001',
       kind,
       year: 2026,
       month: 10,
@@ -109,7 +108,6 @@ describe('明細 PDF の生成', () => {
   it('控除が 1 件も無くても生成できる', async () => {
     const model = buildPayslipPdfModel(
       {
-        slipNumber: 'PAY-2026-0002',
         kind: 'contract',
         year: 2026,
         month: 10,

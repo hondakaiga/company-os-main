@@ -439,27 +439,6 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
               <p className="hint">
                 オンにすると、雇用の方に毎月の給与とは別の「賞与明細書」を作れます。賞与の社会保険料・所得税も計算します。
               </p>
-
-              <Field
-                label="明細番号の接頭辞"
-                name="payslip_number_prefix"
-                hint="請求書とは別の連番です（例: PAY-2026-0001）。"
-              >
-                <TextInput
-                  name="payslip_number_prefix"
-                  defaultValue={settings.payslip_number_prefix}
-                  placeholder="PAY"
-                  hint
-                />
-              </Field>
-              <Checkbox
-                name="payslip_show_number"
-                label="明細番号を PDF に載せる"
-                defaultChecked={settings.payslip_show_number}
-              />
-              <p className="hint">
-                給与明細・支払明細書の番号は法律で求められていないため、既定では PDF に載せません。番号はアプリの中の管理（一覧・ZIP のファイル名）に使います。
-              </p>
             </div>
           </div>
         </Form>
@@ -470,7 +449,7 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
           <h2>給与計算の前提</h2>
           <Form
             action={updatePayrollSettings}
-            description="明細の「総額から計算」で使います。人ごとの設定は 給与明細 →「人ごと」で入れます。"
+            description="明細の「総額から計算」で使います。個人の設定は 給与明細 →「個人」で入れます。"
           >
             <div className="payroll-insurer stack">
               <Field label="健康保険" name="payroll_insurer">
@@ -488,7 +467,7 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
                 <Field
                   label="協会けんぽの都道府県"
                   name="payroll_prefecture"
-                  hint="会社（社会保険の適用事業所）の都道府県。住所ではありません。別の都道府県の事業所で加入している人は、給与明細 →「人ごと」で変えられます。"
+                  hint="会社（社会保険の適用事業所）の都道府県。住所ではありません。別の都道府県の事業所で加入している人は、給与明細 →「個人」で変えられます。"
                 >
                   <Select
                     name="payroll_prefecture"
@@ -561,7 +540,7 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
       )}
 
       {settings.payslip_enabled && (
-        <Related links={[{ href: '/payslips/people', label: '給与明細 → 人ごと' }]} />
+        <Related links={[{ href: '/payslips/people', label: '給与明細 → 個人' }]} />
       )}
     </>
   )

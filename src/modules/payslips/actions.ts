@@ -38,6 +38,7 @@ import {
   isPayslipKind,
   kindsFor,
   parseAttendanceInput,
+  payslipLabel,
   type AttendanceKey,
   type ConsumptionTaxRate,
   type PayslipItemInput,
@@ -46,7 +47,6 @@ import {
 import { deliverPayslip } from './delivery'
 import { loadOrganizationProfile, renderPdfForPayslip, storePayslipPdf } from './profile'
 import {
-  assignPayslipNumber,
   beginPayslipSend,
   discardPayslip,
   getPayslip,
@@ -121,7 +121,7 @@ export async function savePayslipAction(
     return failure(
       kind === 'bonus' && !context.settings.payroll_bonus_enabled
         ? '賞与の明細は、会社設定 →「給与」のタブで「賞与の明細を使う」をオンにすると作れます。'
-        : `この方は「${profile.employmentType === 'contractor' ? '業務委託' : '雇用'}」で登録されているため、「${PAYSLIP_KIND_LABELS[kind]}」の明細は作れません。人ごとの給与設定を確かめてください。`,
+        : `この方は「${profile.employmentType === 'contractor' ? '業務委託' : '雇用'}」で登録されているため、「${PAYSLIP_KIND_LABELS[kind]}」の明細は作れません。個人の給与設定を確かめてください。`,
     )
   }
 
@@ -176,7 +176,6 @@ export async function savePayslipAction(
     targetType: 'payslip',
     targetId: savedId,
     after: {
-      slipNumber: result['slip_number'],
       memberId,
       kind,
       year,
@@ -209,8 +208,7 @@ export async function sendPayslipAction(
   const loaded = await getPayslip(context.organizationId, payslipId)
   if (loaded === null) return failure('明細が見つかりません。')
 
-  const { items } = loaded
-  let { payslip } = loaded
+  const { items, payslip } = loaded
 
   const recipients = list(formData, 'recipients')
   if (recipients.length === 0) return failure('送信先のメールアドレスを入力してください。')
@@ -224,11 +222,7 @@ export async function sendPayslipAction(
     )
   }
 
-  // 番号は送るときに付ける（034）。PDF に載るので、PDF を作る前に付ける
-  const numbered = await assignPayslipNumber(payslipId)
-  if (!numbered.ok) return failure(reasonMessage(numbered))
-  payslip = { ...payslip, slipNumber: String(numbered['slip_number']) }
-
+  // 明細には番号を付けない（037）。誰の・何月の・どの種類かで見分ける
   let pdfFileId: string
   try {
     const { bytes } = await renderPdfForPayslip(payslip, items, profile)
@@ -254,7 +248,7 @@ export async function sendPayslipAction(
       action: 'payslip.send_failed',
       targetType: 'payslip',
       targetId: payslipId,
-      after: { slipNumber: payslip.slipNumber, message: outcome.message },
+      after: { kind: payslip.kind, year: payslip.year, month: payslip.month, message: outcome.message },
     })
     revalidatePath(`${PAYSLIPS_PATH}/${payslipId}`)
     return failure(`送信できませんでした: ${outcome.message}`)
@@ -265,7 +259,9 @@ export async function sendPayslipAction(
     targetType: 'payslip',
     targetId: payslipId,
     after: {
-      slipNumber: payslip.slipNumber,
+      kind: payslip.kind,
+      year: payslip.year,
+      month: payslip.month,
       recipients: outcome.recipients,
       netTotal: payslip.netTotal,
     },
@@ -287,7 +283,7 @@ export async function sendPayslipAction(
   revalidatePath(`${PAYSLIPS_PATH}/${payslipId}`)
 
   return success(
-    `${PAYSLIP_TITLES[payslip.kind]}（${payslip.slipNumber}・${YEN.format(payslip.netTotal)} 円）を ${outcome.recipients.join(', ')} へ送信しました。` +
+    `${payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}（${YEN.format(payslip.netTotal)} 円）を ${outcome.recipients.join(', ')} へ送信しました。` +
       (outcome.safeMode
         ? '\n（セーフモードが有効なため、実際にはテスト用のアドレスにだけ届いています）'
         : ''),
@@ -313,15 +309,15 @@ export async function discardPayslipAction(
     action: 'payslip.discarded',
     targetType: 'payslip',
     targetId: payslipId,
-    after: { slipNumber: loaded.payslip.slipNumber, reason },
+    after: { kind: loaded.payslip.kind, year: loaded.payslip.year, month: loaded.payslip.month, reason },
   })
 
   revalidatePath(PAYSLIPS_PATH)
   revalidatePath(`${PAYSLIPS_PATH}/${payslipId}`)
 
-  // 番号の無い作りかけは、番号を使っていないので「削除」になる（一覧からも消える。034）
-  if (loaded.payslip.slipNumber === null) redirect(`${PAYSLIPS_PATH}?deleted=1`)
+  // 一度も送っていない作りかけは「削除」になる（一覧からも消える。037）
+  if (loaded.payslip.sentAt === null) redirect(`${PAYSLIPS_PATH}?deleted=1`)
   return success(
-    `${loaded.payslip.slipNumber} を破棄しました。番号は欠番にならないよう、破棄済みとして残ります。`,
+    `${payslipLabel({ kind: loaded.payslip.kind, year: loaded.payslip.year, month: loaded.payslip.month })}を破棄しました。送ったものなので、破棄済みとして残ります。`,
   )
 }

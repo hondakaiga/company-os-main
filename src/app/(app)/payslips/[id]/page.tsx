@@ -23,13 +23,13 @@ import {
   canEditPayslip,
   canSendPayslip,
   formatPayDate,
+  payslipLabel,
   payslipStatusTone,
 } from '@/modules/payslips/domain/payslip'
 import { loadOrganizationProfile } from '@/modules/payslips/profile'
 import { getPayslip } from '@/modules/payslips/repository'
 
 import { DiscardPayslipForm, SendPayslipForm } from './send-forms'
-import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
 export const metadata = { title: '明細 | Company OS' }
 
@@ -70,7 +70,7 @@ export default async function PayslipDetailPage({
     <main>
       <div className="page-head">
         <h1>
-          {numberOrDraft(payslip.slipNumber)}{' '}
+          {payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}{' '}
           <span className={`badge tone-${payslipStatusTone(payslip.status)}`}>
             {PAYSLIP_STATUS_LABELS[payslip.status]}
           </span>
@@ -228,11 +228,10 @@ export default async function PayslipDetailPage({
         <iframe
           className="pdf-frame"
           src={`/payslips/${payslip.id}/pdf`}
-          title={`${numberOrDraft(payslip.slipNumber)} の PDF`}
+          title={`${payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })} の PDF`}
         />
         <p className="muted">
           本人に届くのはこの PDF です。
-          {payslip.slipNumber === null && '明細番号は、送るときに付きます。'}
         </p>
       </section>
 
@@ -267,12 +266,16 @@ export default async function PayslipDetailPage({
           </div>
           {payslip.status === 'sent' && (
             <p className="muted">
-              送信済みの明細は変更できません。誤りがあった場合は破棄して、新しい番号で作り直してください。
+              送信済みの明細は変更できません。誤りがあった場合は破棄して、作り直して送り直してください。
             </p>
           )}
           {canDiscardPayslip(payslip.status) && (
             <div style={{ marginTop: 16 }}>
-              <DiscardPayslipForm payslipId={payslip.id} slipNumber={payslip.slipNumber} />
+              <DiscardPayslipForm
+                payslipId={payslip.id}
+                label={payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}
+                sent={payslip.sentAt !== null}
+              />
             </div>
           )}
         </section>

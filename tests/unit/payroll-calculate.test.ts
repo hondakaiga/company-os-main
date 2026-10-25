@@ -302,7 +302,7 @@ describe('人ごとの健康保険の都道府県（033）', () => {
     const result = calculatePayroll(input, { ...EMPLOYEE, employmentInsurance: false, healthPrefecture: 'osaka' }, TOKYO)
     // 300,000 × 10.13% ÷ 2 = 15,195
     expect(amounts(result)['健康保険料']).toBe(15195)
-    expect(result.ok && result.basis.some((line) => line.includes('大阪府（人ごとの設定）'))).toBe(true)
+    expect(result.ok && result.basis.some((line) => line.includes('大阪府（個人の設定）'))).toBe(true)
   })
 
   it('入れていなければ会社の都道府県', () => {

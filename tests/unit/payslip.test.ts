@@ -279,7 +279,6 @@ describe('PDF に出す内容', () => {
   }
 
   const input = {
-    slipNumber: 'PAY-2026-0001',
     kind: 'contract' as const,
     year: 2026,
     month: 10,
@@ -432,9 +431,8 @@ describe('PDF に出す内容', () => {
     expect(model.payDateLine).toContain('—')
   })
 
-  it('明細番号は、会社設定で載せると決めたときだけ PDF に出す', () => {
-    expect(buildPayslipPdfModel(input, issuer).slipNumber).toBe('PAY-2026-0001')
-    expect(buildPayslipPdfModel({ ...input, showNumber: false }, issuer).slipNumber).toBeNull()
+  it('明細番号は付けない（PDF にも載せない。037）', () => {
+    expect('slipNumber' in buildPayslipPdfModel(input, issuer)).toBe(false)
   })
 
   it('対象月を「2026年10月分」で出す', () => {

@@ -29,7 +29,6 @@ import {
 } from '@/modules/shared/domain/month'
 
 import { PayslipTabs } from './payslip-tabs'
-import { numberOrDraft } from '@/modules/shared/domain/document-number'
 import { PayrollRulesStatus } from '@/components/payroll-rules-status'
 
 export const metadata = { title: '給与明細 | Company OS' }
@@ -107,7 +106,7 @@ export default async function PayslipsPage({
 
       {deleted === '1' && (
         <p className="notice success" role="status">
-          作りかけの明細を削除しました（番号は使っていないので、欠番にはなりません）。
+          作りかけの明細を削除しました（本人には送っていません）。
         </p>
       )}
 
@@ -186,7 +185,6 @@ function PayslipTable({
       <table>
         <thead>
           <tr>
-            <th>番号</th>
             <th>対象月</th>
             {canManage && <th>相手</th>}
             <th>種類</th>
@@ -199,10 +197,9 @@ function PayslipTable({
           {rows.map((row) => (
             <tr key={row.id} className={row.status === 'discarded' ? 'inactive' : undefined}>
               <td>
-                <Link href={`/payslips/${row.id}`}>{numberOrDraft(row.slipNumber)}</Link>
-              </td>
-              <td>
-                {row.year}年{row.month}月
+                <Link href={`/payslips/${row.id}`}>
+                  {row.year}年{row.month}月
+                </Link>
               </td>
               {canManage && (
                 <td className="person">{nameOf(row.memberId) || row.recipient.name}</td>

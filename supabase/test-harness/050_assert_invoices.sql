@@ -1077,20 +1077,12 @@ begin
 
   raise notice '--- 明細: 送信 ---';
 
-  blocked := false;
-  begin
-    r := public.begin_payslip_send(slip, array['member-b@b.example.com'], pdf);
-  exception when check_violation then blocked := true;
-  end;
-  perform pg_temp.assert(blocked, '番号の無い明細は送信を始められない');
-
-  r := public.assign_payslip_number(slip);
-  perform pg_temp.assert(r ->> 'slip_number' like '%-2026-%', '送るときに番号 {接頭辞}-{年}-{4桁} が付く');
-  -- 番号は請求書と別の連番
+  -- 037: 明細には番号を付けない。番号が無くても送れる
+  perform set_config('role', 'postgres', true);
   perform pg_temp.assert(
-    (select last_number from public.invoice_counters
-      where organization_id = beta and year = 2026 and doc_type = 'payslip') = 1,
-    '明細の連番は請求書とは別に進む');
+    (select slip_number is null from public.payslips where id = slip),
+    '明細には番号を付けない（037）');
+  perform set_config('role', 'authenticated', true);
 
   r := public.begin_payslip_send(slip, array['member-b@b.example.com'], null);
   perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'pdf_required', 'PDF が無いと送信を始められない');
@@ -1148,10 +1140,6 @@ begin
   perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false),
     '破棄したあとは同じ月で作り直せる');
   slip2 := (r ->> 'payslip_id')::uuid;
-  perform pg_temp.assert(
-    (public.assign_payslip_number(slip2) ->> 'slip_number')
-      <> (select slip_number from public.payslips where id = slip),
-    '作り直すと番号が変わる');
 
   raise notice '--- 明細: 権限と組織の分離 ---';
 
@@ -1359,8 +1347,7 @@ begin
   end;
   perform pg_temp.assert(blocked, '給与明細と業務委託の明細は、同じ人の同じ月に 2 枚作れない（これまでどおり）');
 
-  -- 送信済みは、足した列も変えられない
-  r := public.assign_payslip_number(salary_slip);
+  -- 送信済みは、足した列も変えられない（037 から番号なしで送信済みになれる）
   perform set_config('role', 'postgres', true);
   update public.payslips set status = 'sent', sent_at = now(), approved_by = owner_member, approved_at = now()
    where id = salary_slip;

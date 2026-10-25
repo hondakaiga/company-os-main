@@ -87,16 +87,19 @@ export function SendPayslipForm({
 
 export function DiscardPayslipForm({
   payslipId,
-  slipNumber,
+  label,
+  sent,
 }: {
   payslipId: string
-  /** 作りかけは null（送るときに番号が付く。034） */
-  slipNumber: string | null
+  /** 例: 2026年9月分 給与明細書 */
+  label: string
+  /** 一度でも本人に送ったか */
+  sent: boolean
 }) {
   const [state, formAction] = useActionState(discardPayslipAction, IDLE)
   const [open, setOpen] = useState(false)
-  // 番号の無い作りかけは、番号を使っていないので「削除」（一覧からも消える）
-  const unnumbered = slipNumber === null
+  // 一度も送っていない作りかけは「削除」（一覧からも消える。037）
+  const unnumbered = !sent
 
   if (!open) {
     return (
@@ -112,11 +115,11 @@ export function DiscardPayslipForm({
       <Messages state={state} />
 
       {unnumbered ? (
-        <p className="muted">この作りかけの明細を削除します。まだ番号を付けていないので、欠番にはなりません。</p>
+        <p className="muted">この作りかけの明細を削除します（まだ本人に送っていません）。</p>
       ) : (
         <p className="muted">
-          {slipNumber} を破棄します。番号は欠番にならないよう、破棄済みとして残ります。
-          送信済みの明細を直すときは、破棄してから新しい番号で作り直してください。
+          {label}を破棄します。本人に送ったものなので、破棄済みとして残ります。
+          送信済みの明細を直すときは、破棄してから作り直して送り直してください。
         </p>
       )}
 

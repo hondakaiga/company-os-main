@@ -1,7 +1,7 @@
 'use server'
 
 /**
- * 人ごとの給与計算の設定を保存する（管理者）。031・ADR 0018。
+ * 個人の給与計算の設定を保存する（管理者）。031・ADR 0018。
  */
 
 import { revalidatePath } from 'next/cache'
@@ -197,7 +197,7 @@ export async function updatePayrollProfileAction(
 /**
  * 明細の作成画面の「総額から計算」。計算の結果を返すだけで、何も保存しない。
  *
- * 人ごとの設定（生年月日・住民税額など）をブラウザへ送らないため、計算はサーバーで行う。
+ * 個人の設定（生年月日・住民税額など）をブラウザへ送らないため、計算はサーバーで行う。
  */
 export async function calculatePayrollAction(input: {
   memberId: string
@@ -285,7 +285,7 @@ export async function calculatePayrollAction(input: {
   // 雇用形態と明細の種類が合っていなければ知らせる
   if (result.ok && profile.employmentType !== null && !kindsFor(profile.employmentType, true).includes(input.kind)) {
     result.warnings.unshift(
-      `この方は人ごとの給与設定で「${profile.employmentType === 'contractor' ? '業務委託' : '雇用'}」になっています。明細の種類を確かめてください。`,
+      `この方は個人の給与設定で「${profile.employmentType === 'contractor' ? '業務委託' : '雇用'}」になっています。明細の種類を確かめてください。`,
     )
   }
   // 法令の値の確認期限が切れていたら、結果に必ず書き添える（改正が反映されていないかもしれない）

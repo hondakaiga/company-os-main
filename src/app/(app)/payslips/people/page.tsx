@@ -1,5 +1,5 @@
 /**
- * 給与明細の「人ごと」の一覧（管理者だけ）。031・ADR 0018。
+ * 給与明細の「個人」の一覧（管理者だけ）。031・ADR 0018。
  *
  * 1 人ずつ、給与計算の設定が済んでいるかと、その年に送った明細の枚数を並べる。
  * 人を開くと、設定の編集と、送った PDF の一覧・ZIP のダウンロードができる。
@@ -18,7 +18,7 @@ import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
 
 import { PayslipTabs } from '../payslip-tabs'
 
-export const metadata = { title: '給与明細（人ごと） | Company OS' }
+export const metadata = { title: '給与明細（個人） | Company OS' }
 
 export default async function PayslipPeoplePage({
   searchParams,
@@ -60,7 +60,7 @@ export default async function PayslipPeoplePage({
 
       <p className="muted">
         人を選ぶと、給与計算の設定（社会保険・扶養・住民税など）と、送った明細の PDF を見られます。
-        税理士に渡すときは、人ごと・年ごとに PDF をまとめて ZIP でダウンロードできます。
+        税理士に渡すときは、個人・年ごとに PDF をまとめて ZIP でダウンロードできます。
       </p>
 
       <MonthSwitch

@@ -3,7 +3,7 @@
  *
  * 【書き込みはすべて DB 関数を経由する】
  *   payslips / payslip_items への直接の INSERT・UPDATE は画面からは行わない。
- *   合計を行から計算すること、番号を払い出すこと、送信済みを凍結することを
+ *   合計を行から計算すること、送信済みを凍結することを
  *   1 か所（app.*）に集約する。このファイルは呼び出しと解釈だけを受け持つ。
  *
  * 【閲覧の線引き】
@@ -45,7 +45,7 @@ const payslipRowSchema = z.object({
   year: z.number(),
   month: z.number(),
   pay_date: z.string().nullable(),
-  // 番号は送るときに付ける（034）。作りかけは null
+  // 034〜036 の間に送った明細だけが番号を持つ。037 から付けない（表示もしない）
   slip_number: z.string().nullable(),
   recipient_snapshot: z.unknown(),
   gross_total: z.number(),
@@ -83,7 +83,7 @@ export interface Payslip {
   year: number
   month: number
   payDate: string | null
-  /** 明細番号。送るときに付く（034）。作りかけは null */
+  /** 明細番号（034〜036 の間に送った明細だけ。037 から付けない・表示しない） */
   slipNumber: string | null
   recipient: PayslipRecipient
   grossTotal: number
@@ -192,8 +192,8 @@ export async function listPayslips(
     .order('year', { ascending: false })
     .order('month', { ascending: false })
     .order('created_at', { ascending: false })
-    // 番号の無いまま破棄した作りかけは「削除」したものなので一覧に出さない（034）
-    .or('slip_number.not.is.null,status.neq.discarded')
+    // 一度も送らずに破棄した作りかけは「削除」したものなので一覧に出さない（037）
+    .or('sent_at.not.is.null,status.neq.discarded')
     .limit(filter.limit ?? 200)
 
   if (filter.memberId !== undefined) query = query.eq('member_id', filter.memberId)
@@ -256,7 +256,7 @@ export async function getPayslip(
 }
 
 /**
- * 人ごと・種類ごとの直近の明細（行つき）。新しい明細を前回の内容から作るために使う。
+ * 個人・種類ごとの直近の明細（行つき）。新しい明細を前回の内容から作るために使う。
  * 破棄したものは使わない（送信済み・未送信のどちらでもよい）。
  * キーは「メンバー ID:種類」（賞与は賞与の前回、給与は給与の前回から作る）。
  */
@@ -399,19 +399,6 @@ export async function beginPayslipSend(input: {
 
   if (error) throw new Error(`送信の開始に失敗しました: ${error.message}`)
   return parseRpc(data, '送信の開始')
-}
-
-/**
- * 明細に番号を付ける（034）。送る PDF を作る直前に呼ぶ。
- * すでに付いていればその番号が返る（何度呼んでも番号は 1 つしか使わない）。
- */
-export async function assignPayslipNumber(payslipId: string): Promise<PayslipRpcResult> {
-  const supabase = await createClient()
-
-  const { data, error } = await supabase.rpc('assign_payslip_number', { target_payslip_id: payslipId })
-
-  if (error) throw new Error(`明細番号を付けられませんでした: ${error.message}`)
-  return parseRpc(data, '明細番号の付与')
 }
 
 export async function finishPayslipSend(

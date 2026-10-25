@@ -4,12 +4,11 @@ import { notFound, redirect } from 'next/navigation'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
-import { canEditPayslip } from '@/modules/payslips/domain/payslip'
+import { canEditPayslip, payslipLabel } from '@/modules/payslips/domain/payslip'
 import { getPayslip } from '@/modules/payslips/repository'
 import { getPayrollProfile } from '@/modules/payroll/repository'
 
 import { PayslipForm } from '../../payslip-form'
-import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
 export const metadata = { title: '明細を直す | Company OS' }
 
@@ -30,7 +29,7 @@ export default async function EditPayslipPage({ params }: { params: Promise<{ id
       <main>
         <h1>明細を直す</h1>
         <p className="notice error">
-          この明細はもう直せません。送信済みの明細は破棄して、新しい番号で作り直してください。
+          この明細はもう直せません。送信済みの明細は破棄して、作り直してください。
         </p>
         <p>
           <Link href={`/payslips/${payslip.id}`}>明細に戻る</Link>
@@ -46,7 +45,7 @@ export default async function EditPayslipPage({ params }: { params: Promise<{ id
 
   return (
     <main>
-      <h1>明細を直す（{numberOrDraft(payslip.slipNumber)}）</h1>
+      <h1>明細を直す（{payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}）</h1>
       <p className="muted">保存しただけでは送信されません。</p>
 
       <PayslipForm

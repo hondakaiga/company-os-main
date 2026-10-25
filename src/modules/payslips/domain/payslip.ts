@@ -107,7 +107,7 @@ export const NON_TAXABLE_LABELS: Record<PayslipKind, string> = {
 }
 
 // ---------------------------------------------------------------------------
-// 雇用形態（人ごと。036）
+// 雇用形態（個人。036）
 // ---------------------------------------------------------------------------
 
 export const EMPLOYMENT_TYPES = ['employee', 'contractor'] as const
@@ -126,7 +126,17 @@ export function kindsFor(employmentType: EmploymentType | null, bonusEnabled: bo
   return [...employment, 'contract']
 }
 
-/** 人ごと・種類ごとの前回の明細を引くキー（賞与は賞与の前回、給与は給与の前回から作る） */
+/**
+ * 明細の呼び名。番号を付けないので（037）、誰の・何月の・どの種類かで呼ぶ。
+ * 例: 「2026年9月分 給与明細書（山田 太郎）」「2026年12月 賞与明細書（山田 太郎）」
+ */
+export function payslipLabel(payslip: { kind: PayslipKind; year: number; month: number; recipientName?: string }): string {
+  const period = payslip.kind === 'bonus' ? `${payslip.year}年${payslip.month}月` : `${payslip.year}年${payslip.month}月分`
+  const who = payslip.recipientName === undefined ? '' : `（${payslip.recipientName}）`
+  return `${period} ${PAYSLIP_TITLES[payslip.kind]}${who}`
+}
+
+/** 個人・種類ごとの前回の明細を引くキー（賞与は賞与の前回、給与は給与の前回から作る） */
 export function memberKindKey(memberId: string, kind: PayslipKind): string {
   return `${memberId}:${kind}`
 }
