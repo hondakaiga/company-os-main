@@ -56,6 +56,8 @@ export const AUDIT_ACTIONS = [
   'payslip.sent',
   'payslip.send_failed',
   'payslip.discarded',
+  // 送った給与明細・賞与明細の訂正版を作った（038）。元の明細は書き換えない
+  'payslip.correction_started',
   // 送った明細の PDF をまとめて ZIP で持ち出した（031・税理士に渡す用）
   'payslip.archive_downloaded',
   // 個人の給与計算の設定（標準報酬月額・扶養・住民税など）を変えた（031）

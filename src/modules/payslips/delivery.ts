@@ -17,6 +17,7 @@ import { createResendProvider, resolveMailConfig } from '@/modules/mail/resend'
 import { loadOrganizationProfile } from '@/modules/invoices/profile'
 
 import { PAYSLIP_TITLES, renderPayslipMail } from './domain/payslip'
+import { loadCorrectionOf } from './profile'
 import { finishPayslipSend, getPayslip } from './repository'
 
 export type PayslipDeliveryOutcome =
@@ -72,6 +73,7 @@ export async function deliverPayslip(
     companyName: profile.legalName ?? profile.name,
     fromName: settings.mail_from_name,
     contactEmail: settings.contact_email,
+    correctionOf: await loadCorrectionOf(organizationId, payslip),
   })
 
   const provider = createResendProvider(config)
@@ -84,7 +86,7 @@ export async function deliverPayslip(
     text: mail.text,
     attachments: [
       {
-        filename: `${payslip.year}-${String(payslip.month).padStart(2, '0')}_${PAYSLIP_TITLES[payslip.kind]}.pdf`,
+        filename: `${payslip.year}-${String(payslip.month).padStart(2, '0')}_${PAYSLIP_TITLES[payslip.kind]}${payslip.correctsPayslipId !== null ? '（訂正）' : ''}.pdf`,
         content: pdf.bytes,
         contentType: 'application/pdf',
       },

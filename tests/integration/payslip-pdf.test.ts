@@ -16,7 +16,7 @@ import { buildPayslipPdfModel } from '@/modules/payslips/domain/pdf-model'
 import { renderPayslipPdf } from '@/modules/payslips/pdf'
 import type { PayslipKind } from '@/modules/payslips/domain/payslip'
 
-function sample(kind: PayslipKind, lineCount = 5) {
+function sample(kind: PayslipKind, lineCount = 5, correction = false) {
   const earnings = Array.from({ length: lineCount }, (_, index) => ({
     name:
       index === 1
@@ -55,6 +55,7 @@ function sample(kind: PayslipKind, lineCount = 5) {
       taxableTotal: gross,
       consumptionTaxRate: kind === 'contract' ? 10 : null,
       consumptionTax: kind === 'contract' ? Math.round(gross / 10) : 0,
+      correctionOf: correction ? { originalSentAt: '2026-10-24T03:00:00Z' } : null,
     },
     {
       companyName: 'ベータ工業',
@@ -103,6 +104,16 @@ describe('明細 PDF の生成', () => {
         expect(pages.length, `${kind} ${count} 行`).toBe(1)
       }
     }
+  })
+
+  it('訂正版（表題に「（訂正）」・備考に一文）も A4 1 枚に収める', async () => {
+    for (const count of [5, 30]) {
+      const pdf = await renderPayslipPdf(sample('salary', count, true))
+      const pages = pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []
+      expect(pages.length, `訂正版 ${count} 行`).toBe(1)
+    }
+    if (process.env['PAYSLIP_PDF_OUT_CORRECTION'])
+      writeFileSync(process.env['PAYSLIP_PDF_OUT_CORRECTION'], await renderPayslipPdf(sample('salary', 5, true)))
   })
 
   it('控除が 1 件も無くても生成できる', async () => {

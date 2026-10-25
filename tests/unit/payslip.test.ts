@@ -14,8 +14,12 @@ import {
   PAYSLIP_KINDS,
   PAYSLIP_STATUSES,
   PAYSLIP_TITLES,
+  canCorrectPayslip,
   canDiscardPayslip,
   canEditPayslip,
+  correctionNotice,
+  formatSentDate,
+  payslipBadge,
   canSendPayslip,
   checkPayslipItems,
   describePayslipReason,
@@ -268,6 +272,89 @@ describe('メールの文面', () => {
   })
 })
 
+describe('訂正版（038）', () => {
+  const sent = {
+    kind: 'salary' as const,
+    status: 'sent' as const,
+    supersededBy: null,
+    supersededAt: null,
+    correctsPayslipId: null,
+  }
+
+  it('送った給与明細書・賞与明細書だけ「直して送り直す」を出す', () => {
+    expect(canCorrectPayslip(sent)).toBe(true)
+    expect(canCorrectPayslip({ ...sent, kind: 'bonus' })).toBe(true)
+    // 支払明細書は仕入明細書を兼ねるので、破棄して作り直す
+    expect(canCorrectPayslip({ ...sent, kind: 'contract' })).toBe(false)
+    // 送る前はそのまま直す
+    expect(canCorrectPayslip({ ...sent, status: 'pending_approval' })).toBe(false)
+    expect(canCorrectPayslip({ ...sent, status: 'discarded' })).toBe(false)
+    // すでに訂正版がある
+    expect(canCorrectPayslip({ ...sent, supersededBy: 'x' })).toBe(false)
+  })
+
+  it('状態の表示: 訂正前・訂正中・訂正版', () => {
+    expect(payslipBadge({ ...sent, supersededBy: 'x', supersededAt: '2026-10-25T01:00:00Z' }, { canManage: false }).label).toBe(
+      '訂正前（訂正版あり）',
+    )
+    // 訂正中は管理者だけに見せる。本人には送信済みのまま
+    expect(payslipBadge({ ...sent, supersededBy: 'x' }, { canManage: true }).label).toBe('送信済み・訂正中')
+    expect(payslipBadge({ ...sent, supersededBy: 'x' }, { canManage: false }).label).toBe('送信済み')
+    expect(payslipBadge({ ...sent, correctsPayslipId: 'o' }, { canManage: true }).label).toBe('送信済み（訂正版）')
+    expect(
+      payslipBadge({ ...sent, status: 'pending_approval', correctsPayslipId: 'o' }, { canManage: true }).label,
+    ).toBe('送信待ち（未送信）（訂正版）')
+    expect(payslipBadge(sent, { canManage: true })).toEqual({ label: '送信済み', tone: 'green' })
+  })
+
+  it('送った日は日本時間で出す', () => {
+    // 2026-10-24 23:30 UTC は日本時間で 10/25
+    expect(formatSentDate('2026-10-24T23:30:00Z')).toBe('2026/10/25')
+    expect(formatSentDate('2026-10-24T03:00:00+00:00')).toBe('2026/10/24')
+  })
+
+  it('メール: 件名の頭に【訂正】、本文の最初の段落のあとに訂正の一文', () => {
+    const mail = renderPayslipMail({
+      subjectTemplate: '{{year}}年{{month}}月分の{{title}}',
+      bodyTemplate: '',
+      kind: 'salary',
+      year: 2026,
+      month: 9,
+      recipientName: '本田 海河',
+      companyName: 'ベータ工業株式会社',
+      fromName: null,
+      contactEmail: null,
+      correctionOf: { originalSentAt: '2026-10-10T01:00:00Z' },
+    })
+    expect(mail.subject).toBe('【訂正】2026年9月分の給与明細書')
+    expect(mail.text.startsWith('本田 海河 様\n\n【訂正】2026/10/10 にお送りした明細')).toBe(true)
+    expect(mail.text).toContain(correctionNotice('2026-10-10T01:00:00Z'))
+    expect(mail.text).not.toMatch(/[0-9]{1,3},[0-9]{3}/)
+  })
+
+  it('メール: 訂正版でなければ何も足さない', () => {
+    const mail = renderPayslipMail({
+      subjectTemplate: '{{title}}',
+      bodyTemplate: '',
+      kind: 'salary',
+      year: 2026,
+      month: 9,
+      recipientName: '本田 海河',
+      companyName: 'ベータ工業株式会社',
+      fromName: null,
+      contactEmail: null,
+    })
+    expect(mail.subject).toBe('給与明細書')
+    expect(mail.text).not.toContain('訂正')
+  })
+
+  it('理由の日本語がある', () => {
+    for (const reason of ['not_correctable_kind', 'not_correctable', 'already_corrected', 'has_correction', 'correction_locked']) {
+      expect(describePayslipReason(reason)).not.toContain('処理を完了できませんでした')
+    }
+  })
+})
+
 describe('PDF に出す内容', () => {
   const issuer = {
     companyName: 'ベータ工業',
@@ -289,6 +376,17 @@ describe('PDF に出す内容', () => {
     deductions: [{ name: '源泉徴収税', amount: 33_693 }],
     totals: { gross: 330_000, deduction: 33_693, net: 296_307 },
   }
+
+  it('訂正版は表題に「（訂正）」、備考の頭に訂正の一文', () => {
+    const model = buildPayslipPdfModel(
+      { ...input, kind: 'salary', correctionOf: { originalSentAt: '2026-10-10T01:00:00Z' } },
+      issuer,
+    )
+    expect(model.title).toBe('給与明細書（訂正）')
+    expect(model.notes[0]).toBe(correctionNotice('2026-10-10T01:00:00Z'))
+    expect(model.notes).toContain('10 月分のご精算です。')
+    expect(buildPayslipPdfModel({ ...input, kind: 'salary' }, issuer).title).toBe('給与明細書')
+  })
 
   it('表題と差引の呼び方が種類で変わる（給与明細書・賞与明細書・支払明細書）', () => {
     const contract = buildPayslipPdfModel(input, issuer)

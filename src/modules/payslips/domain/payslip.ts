@@ -274,6 +274,72 @@ export function canDiscardPayslip(status: PayslipStatus): boolean {
   return status !== 'sending' && status !== 'discarded'
 }
 
+// ---------------------------------------------------------------------------
+// 訂正版（038・ADR 0022）
+//
+//   送った給与明細書・賞与明細書は、写した「訂正版」を直して送り直す。
+//   送ったもの自体は書き換えない（本人の手元の PDF と会社の記録をずらさない）。
+//   支払明細書（業務委託）は仕入明細書を兼ねるので、これまでどおり破棄して作り直す。
+// ---------------------------------------------------------------------------
+
+/** 訂正版を作れる種類（雇用の明細だけ） */
+export const CORRECTABLE_KINDS: readonly PayslipKind[] = ['salary', 'bonus']
+
+export interface CorrectionState {
+  kind: PayslipKind
+  status: PayslipStatus
+  /** 訂正版を作ったとき、その訂正版 */
+  supersededBy: string | null
+  /** 訂正版を送った日時（入っていれば「訂正前」） */
+  supersededAt: string | null
+  /** 訂正版のとき、元の明細 */
+  correctsPayslipId: string | null
+}
+
+/** 「直して送り直す」を出すか。送信済みで、まだ訂正版が無い給与・賞与の明細だけ */
+export function canCorrectPayslip(payslip: CorrectionState): boolean {
+  return (
+    CORRECTABLE_KINDS.includes(payslip.kind) && payslip.status === 'sent' && payslip.supersededBy === null
+  )
+}
+
+/**
+ * 一覧・詳細に出す状態。
+ *   訂正前   … 訂正版を送ったあとの元の明細（本人にも見える）
+ *   訂正中   … 訂正版を作って、まだ送っていない元の明細（管理者だけ。本人には「送信済み」のまま）
+ *   訂正版   … 状態のあとに「（訂正版）」を付ける
+ */
+export function payslipBadge(
+  payslip: CorrectionState,
+  viewer: { canManage: boolean },
+): { label: string; tone: ReturnType<typeof payslipStatusTone> } {
+  if (payslip.status === 'sent' && payslip.supersededAt !== null) {
+    return { label: '訂正前（訂正版あり）', tone: 'gray' }
+  }
+  if (payslip.status === 'sent' && payslip.supersededBy !== null && viewer.canManage) {
+    return { label: '送信済み・訂正中', tone: 'orange' }
+  }
+  const base = PAYSLIP_STATUS_LABELS[payslip.status]
+  return {
+    label: payslip.correctsPayslipId !== null && payslip.status !== 'discarded' ? `${base}（訂正版）` : base,
+    tone: payslipStatusTone(payslip.status),
+  }
+}
+
+/** 'YYYY-MM-DDTHH:mm…'（UTC）→ 日本時間の 'YYYY/MM/DD' */
+export function formatSentDate(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value.slice(0, 10).replaceAll('-', '/')
+  const jst = new Date(date.getTime() + 9 * 60 * 60 * 1000)
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${jst.getUTCFullYear()}/${pad(jst.getUTCMonth() + 1)}/${pad(jst.getUTCDate())}`
+}
+
+/** 訂正版の PDF・メールに載せる一文 */
+export function correctionNotice(originalSentAt: string): string {
+  return `${formatSentDate(originalSentAt)} にお送りした明細に誤りがあったため、訂正したものです。先にお送りした明細に代えて、こちらをお使いください。`
+}
+
 export const PAYSLIP_SECTIONS = ['earning', 'deduction'] as const
 export type PayslipSection = (typeof PAYSLIP_SECTIONS)[number]
 
@@ -385,7 +451,7 @@ const REASON_MESSAGES: Record<string, string> = {
   invalid_item: '明細の内容を確かめてください（項目名と金額）。',
   deduction_exceeds_gross: '控除の合計が支給の合計を超えています。',
   payslip_not_found: '明細が見つかりません。',
-  not_editable: 'この明細はもう直せません。送信済みの明細は破棄して作り直してください。',
+  not_editable: 'この明細はもう直せません。送信済みの給与明細書・賞与明細書は「直して送り直す」から訂正版を作ってください（支払明細書は破棄して作り直します）。',
   not_sendable: 'この明細は送信できる状態ではありません。画面を再読み込みしてください。',
   not_sending: 'この明細は送信中ではありません。画面を再読み込みしてください。',
   not_discardable: 'この明細は破棄できません（送信中・破棄済み）。',
@@ -396,6 +462,12 @@ const REASON_MESSAGES: Record<string, string> = {
   bonus_disabled: '賞与は会社設定で使うことにしていません（会社設定 →「給与」のタブで「賞与の明細を使う」をオン）。',
   invalid_attendance: '勤怠の欄を確かめてください（0〜999.9 の数。給与明細書だけに入れられます）。',
   invalid_tax_rate: '消費税率を選び直してください（業務委託の明細だけ。10% か 8%）。',
+  // 訂正版（038）
+  not_correctable_kind: '支払明細書（業務委託）は訂正版を作れません。破棄して作り直してください。',
+  not_correctable: '送信済みの明細だけ訂正版を作れます。送る前の明細は「直す」からそのまま直せます。',
+  already_corrected: 'この明細にはすでに訂正版があります。訂正版の方を直してください。',
+  has_correction: 'この明細には訂正版があるため破棄できません。訂正をやめるときは、訂正版の方を削除してください。',
+  correction_locked: '訂正版は、元の明細と同じ人・同じ月・同じ種類のままにしてください。',
   // 1 人 1 月 1 枚の制約に当たったとき（賞与は給与とは別に 1 枚）
   duplicate_month: 'その人のその月の明細（賞与は賞与の明細）はすでにあります。既存の明細を直すか、破棄してください。',
 }
@@ -452,6 +524,8 @@ export interface PayslipMailInput {
   companyName: string
   fromName: string | null
   contactEmail: string | null
+  /** 訂正版を送るとき、元の明細を送った日時（038） */
+  correctionOf?: { originalSentAt: string } | null
 }
 
 /** テンプレートで使える差し込み項目。金額は意図的に含めない。 */
@@ -485,9 +559,19 @@ export function renderPayslipMail(input: PayslipMailInput): { subject: string; t
   const bodyTemplate =
     input.bodyTemplate.trim() === '' ? DEFAULT_PAYSLIP_MAIL_BODY : input.bodyTemplate
 
-  const text = fillTemplate(bodyTemplate, values)
+  let text = fillTemplate(bodyTemplate, values)
     .replace(/\n{3,}/g, '\n\n')
     .trimEnd()
+  let subject = fillTemplate(input.subjectTemplate, values).trim()
 
-  return { subject: fillTemplate(input.subjectTemplate, values).trim(), text }
+  // 訂正版は、件名の頭と本文の最初の段落のあとに訂正であることを書く（文面の設定に関わらず）
+  const correction = input.correctionOf ?? null
+  if (correction !== null) {
+    subject = `【訂正】${subject}`
+    const note = `【訂正】${correctionNotice(correction.originalSentAt)}`
+    const cut = text.indexOf('\n\n')
+    text = cut === -1 ? `${note}\n\n${text}` : `${text.slice(0, cut)}\n\n${note}${text.slice(cut)}`
+  }
+
+  return { subject, text }
 }

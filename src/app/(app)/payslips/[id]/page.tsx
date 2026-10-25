@@ -17,19 +17,21 @@ import {
   EARNING_LABELS,
   NET_LABELS,
   formatAttendanceValue,
-  PAYSLIP_STATUS_LABELS,
   PAYSLIP_TITLES,
+  canCorrectPayslip,
   canDiscardPayslip,
   canEditPayslip,
   canSendPayslip,
   formatPayDate,
+  formatSentDate,
+  isEmploymentKind,
+  payslipBadge,
   payslipLabel,
-  payslipStatusTone,
 } from '@/modules/payslips/domain/payslip'
 import { loadOrganizationProfile } from '@/modules/payslips/profile'
 import { getPayslip } from '@/modules/payslips/repository'
 
-import { DiscardPayslipForm, SendPayslipForm } from './send-forms'
+import { CorrectPayslipForm, DiscardPayslipForm, SendPayslipForm } from './send-forms'
 
 export const metadata = { title: '明細 | Company OS' }
 
@@ -43,9 +45,9 @@ export default async function PayslipDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ saved?: string }>
+  searchParams: Promise<{ saved?: string; correction?: string }>
 }) {
-  const [{ id }, { saved }] = await Promise.all([params, searchParams])
+  const [{ id }, { saved, correction }] = await Promise.all([params, searchParams])
   const context = await requireMember()
 
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
@@ -63,6 +65,15 @@ export default async function PayslipDetailPage({
       : resolveMailConfig(profile.settings.mail_from_address, profile.settings.mail_from_name) !==
         null
 
+  // 訂正版なら元の明細（送った日を出す）。本人にも見える（送ったものなので。038）
+  const original =
+    payslip.correctsPayslipId === null
+      ? null
+      : ((await getPayslip(context.organizationId, payslip.correctsPayslipId))?.payslip ?? null)
+  const badge = payslipBadge(payslip, { canManage })
+  const correctable = canCorrectPayslip(payslip)
+  const discardable = canDiscardPayslip(payslip.status) && payslip.supersededBy === null
+
   const earnings = items.filter((item) => item.section === 'earning')
   const deductions = items.filter((item) => item.section === 'deduction')
 
@@ -71,9 +82,7 @@ export default async function PayslipDetailPage({
       <div className="page-head">
         <h1>
           {payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}{' '}
-          <span className={`badge tone-${payslipStatusTone(payslip.status)}`}>
-            {PAYSLIP_STATUS_LABELS[payslip.status]}
-          </span>
+          <span className={`badge tone-${badge.tone}`}>{badge.label}</span>
         </h1>
         <a
           href={`/payslips/${payslip.id}/pdf`}
@@ -95,6 +104,36 @@ export default async function PayslipDetailPage({
           {canManage
             ? ' 下の PDF を確かめてから「本人に送る」を押してください。この時点ではまだ送信されていません。'
             : ''}
+        </p>
+      )}
+
+      {correction === 'cancelled' && (
+        <p className="notice success" role="status">
+          訂正をやめました（作りかけの訂正版を削除しました）。本人には、この明細が見えたままです。
+        </p>
+      )}
+
+      {original !== null && (
+        <p className="notice" role="note">
+          この明細は、
+          {original.sentAt !== null ? `${formatSentDate(original.sentAt)} に送った` : '先に送った'}
+          明細の訂正版です。
+          {payslip.sentAt === null && canManage && ' 直して保存したら、下の「訂正版を本人に送る」を押してください。送るまでは、本人には元の明細が見えたままです。'}{' '}
+          <Link href={`/payslips/${original.id}`}>元の明細を開く</Link>
+        </p>
+      )}
+
+      {payslip.supersededAt !== null && payslip.supersededBy !== null && (
+        <p className="notice" role="note">
+          この明細は訂正前のものです。{formatSentDate(payslip.supersededAt)} に訂正版を送りました。{' '}
+          <Link href={`/payslips/${payslip.supersededBy}`}>訂正版を開く</Link>
+        </p>
+      )}
+
+      {payslip.supersededAt === null && payslip.supersededBy !== null && canManage && (
+        <p className="notice" role="note">
+          この明細の訂正版を作っています（まだ送っていません）。本人には、この明細が見えたままです。{' '}
+          <Link href={`/payslips/${payslip.supersededBy}`}>訂正版を開く</Link>
         </p>
       )}
 
@@ -237,7 +276,9 @@ export default async function PayslipDetailPage({
 
       {canManage && canSendPayslip(payslip.status) && (
         <section className="panel">
-          <h2>{payslip.status === 'approved' ? '再送する' : '本人に送る'}</h2>
+          <h2>
+            {payslip.status === 'approved' ? '再送する' : original !== null ? '訂正版を本人に送る' : '本人に送る'}
+          </h2>
           {!mailReady ? (
             <p className="notice error">
               メール送信の設定がまだのため送信できません。会社設定 → メールで「差出人アドレス」を設定し、
@@ -249,12 +290,25 @@ export default async function PayslipDetailPage({
               recipientName={payslip.recipient.name}
               defaultRecipients={payslip.recipients}
               isRetry={payslip.status === 'approved'}
+              isCorrection={original !== null}
             />
           )}
         </section>
       )}
 
-      {canManage && (canEditPayslip(payslip.status) || canDiscardPayslip(payslip.status)) && (
+      {canManage && correctable && (
+        <section className="panel">
+          <h2>直して送り直す</h2>
+          <p className="muted">
+            送った明細に誤りがあったときに使います。この明細の内容を写した「訂正版」ができるので、直して本人に送ってください。
+            送った明細そのものは書き換えず、「訂正前」として残ります（本人の手元の PDF と記録がずれないようにするため）。
+            訂正版を送るまでは、本人にはこの明細が見えたままです。
+          </p>
+          <CorrectPayslipForm payslipId={payslip.id} />
+        </section>
+      )}
+
+      {canManage && (canEditPayslip(payslip.status) || discardable) && (
         <section className="panel">
           <h2>そのほかの操作</h2>
           <div className="button-row">
@@ -264,17 +318,20 @@ export default async function PayslipDetailPage({
               </Link>
             )}
           </div>
-          {payslip.status === 'sent' && (
+          {payslip.status === 'sent' && !isEmploymentKind(payslip.kind) && (
             <p className="muted">
-              送信済みの明細は変更できません。誤りがあった場合は破棄して、作り直して送り直してください。
+              送信済みの支払明細書は変更できません。誤りがあった場合は破棄して、作り直して送り直してください
+              （支払明細書は仕入明細書を兼ねるため、訂正版は作りません）。
             </p>
           )}
-          {canDiscardPayslip(payslip.status) && (
+          {discardable && (
             <div style={{ marginTop: 16 }}>
               <DiscardPayslipForm
                 payslipId={payslip.id}
                 label={payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}
                 sent={payslip.sentAt !== null}
+                correctable={correctable}
+                isCorrection={original !== null}
               />
             </div>
           )}

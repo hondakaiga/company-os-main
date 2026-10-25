@@ -6,6 +6,7 @@
  *   作成・修正 → savePayslipAction   （管理者。保存＝送信待ち。送信はされない）
  *   送信       → sendPayslipAction   （管理者。PDF を作って確定させ、本人へ送る）
  *   破棄       → discardPayslipAction（管理者）
+ *   訂正       → correctPayslipAction（管理者。送った給与・賞与の明細を写した訂正版を作る。038）
  *
  * 【権限・状態の最終判定は DB 関数が行う】
  *   ここで先に確かめるのは、利用者に分かりやすいメッセージを返すためと、
@@ -45,12 +46,13 @@ import {
   type PayslipSection,
 } from './domain/payslip'
 import { deliverPayslip } from './delivery'
-import { loadOrganizationProfile, renderPdfForPayslip, storePayslipPdf } from './profile'
+import { loadCorrectionOf, loadOrganizationProfile, renderPdfForPayslip, storePayslipPdf } from './profile'
 import {
   beginPayslipSend,
   discardPayslip,
   getPayslip,
   savePayslip,
+  startPayslipCorrection,
   type PayslipRpcResult,
 } from './repository'
 
@@ -223,9 +225,12 @@ export async function sendPayslipAction(
   }
 
   // 明細には番号を付けない（037）。誰の・何月の・どの種類かで見分ける
+  // 訂正版なら、元の明細を送った日を PDF とメールに載せる（038）
+  const correctionOf = await loadCorrectionOf(context.organizationId, payslip)
+
   let pdfFileId: string
   try {
-    const { bytes } = await renderPdfForPayslip(payslip, items, profile)
+    const { bytes } = await renderPdfForPayslip(payslip, items, profile, correctionOf)
     pdfFileId = await storePayslipPdf({
       payslip,
       pdf: bytes,
@@ -264,6 +269,7 @@ export async function sendPayslipAction(
       month: payslip.month,
       recipients: outcome.recipients,
       netTotal: payslip.netTotal,
+      correctsPayslipId: payslip.correctsPayslipId,
     },
   })
 
@@ -273,7 +279,7 @@ export async function sendPayslipAction(
     event: 'payslip_issued',
     memberId: payslip.memberId,
     context: {
-      title: PAYSLIP_TITLES[payslip.kind],
+      title: correctionOf !== null ? `${PAYSLIP_TITLES[payslip.kind]}（訂正）` : PAYSLIP_TITLES[payslip.kind],
       period: `${payslip.year}年${payslip.month}月分`,
       path: `${PAYSLIPS_PATH}/${payslipId}`,
     },
@@ -281,9 +287,10 @@ export async function sendPayslipAction(
 
   revalidatePath(PAYSLIPS_PATH)
   revalidatePath(`${PAYSLIPS_PATH}/${payslipId}`)
+  if (payslip.correctsPayslipId !== null) revalidatePath(`${PAYSLIPS_PATH}/${payslip.correctsPayslipId}`)
 
   return success(
-    `${payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}（${YEN.format(payslip.netTotal)} 円）を ${outcome.recipients.join(', ')} へ送信しました。` +
+    `${payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}${correctionOf !== null ? 'の訂正版' : ''}（${YEN.format(payslip.netTotal)} 円）を ${outcome.recipients.join(', ')} へ送信しました。` +
       (outcome.safeMode
         ? '\n（セーフモードが有効なため、実際にはテスト用のアドレスにだけ届いています）'
         : ''),
@@ -315,9 +322,64 @@ export async function discardPayslipAction(
   revalidatePath(PAYSLIPS_PATH)
   revalidatePath(`${PAYSLIPS_PATH}/${payslipId}`)
 
+  // 作りかけの訂正版を削除したら、元の明細へ戻る（訂正をやめた。038）
+  const original = loaded.payslip.correctsPayslipId
+  if (original !== null) {
+    revalidatePath(`${PAYSLIPS_PATH}/${original}`)
+    if (loaded.payslip.sentAt === null) redirect(`${PAYSLIPS_PATH}/${original}?correction=cancelled`)
+  }
+
   // 一度も送っていない作りかけは「削除」になる（一覧からも消える。037）
   if (loaded.payslip.sentAt === null) redirect(`${PAYSLIPS_PATH}?deleted=1`)
   return success(
     `${payslipLabel({ kind: loaded.payslip.kind, year: loaded.payslip.year, month: loaded.payslip.month })}を破棄しました。送ったものなので、破棄済みとして残ります。`,
   )
+}
+
+/**
+ * 送った給与明細書・賞与明細書を直して送り直す（038・ADR 0022）。
+ *
+ * 【送ったものは書き換えない】
+ *   元の明細を写した「訂正版」（送信待ち）を作り、その編集画面へ移る。
+ *   訂正版を送るまで、本人には元の明細が見えたまま。送ると元の明細は「訂正前」になる。
+ *   支払明細書（業務委託）は仕入明細書を兼ねるので、これまでどおり破棄して作り直す。
+ */
+export async function correctPayslipAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'payslip.manage')
+
+  const payslipId = requiredText(formData, 'payslip_id')
+  const loaded = await getPayslip(context.organizationId, payslipId)
+  if (loaded === null) return failure('明細が見つかりません。')
+
+  const result = await startPayslipCorrection(payslipId)
+  if (!result.ok) {
+    // すでに訂正版があるときは、その訂正版を開く
+    if (result.reason === 'already_corrected' && typeof result['payslip_id'] === 'string') {
+      redirect(`${PAYSLIPS_PATH}/${result['payslip_id']}`)
+    }
+    return failure(reasonMessage(result))
+  }
+
+  const correctionId = String(result['payslip_id'])
+
+  await recordAudit(context, {
+    action: 'payslip.correction_started',
+    targetType: 'payslip',
+    targetId: correctionId,
+    after: {
+      originalId: payslipId,
+      kind: loaded.payslip.kind,
+      year: loaded.payslip.year,
+      month: loaded.payslip.month,
+    },
+  })
+
+  revalidatePath(PAYSLIPS_PATH)
+  revalidatePath(`${PAYSLIPS_PATH}/${payslipId}`)
+
+  redirect(`${PAYSLIPS_PATH}/${correctionId}/edit`)
 }

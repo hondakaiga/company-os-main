@@ -17,7 +17,7 @@ import {
 } from './domain/pdf-model'
 import { PAYSLIP_TITLES } from './domain/payslip'
 import { renderPayslipPdf } from './pdf'
-import type { Payslip, PayslipItem } from './repository'
+import { getPayslip, type Payslip, type PayslipItem } from './repository'
 
 export { loadOrganizationProfile }
 export type { OrganizationProfile }
@@ -34,10 +34,25 @@ export function issuerForPayslip(profile: OrganizationProfile): PayslipIssuerInp
   }
 }
 
+/**
+ * 訂正版なら、元の明細を送った日時（038）。PDF とメールに「◯月◯日にお送りした明細の訂正」と書くのに使う。
+ * 訂正版でなければ null。
+ */
+export async function loadCorrectionOf(
+  organizationId: string,
+  payslip: Payslip,
+): Promise<{ originalSentAt: string } | null> {
+  if (payslip.correctsPayslipId === null) return null
+  const original = await getPayslip(organizationId, payslip.correctsPayslipId)
+  const sentAt = original?.payslip.sentAt ?? null
+  return sentAt === null ? null : { originalSentAt: sentAt }
+}
+
 export function payslipPdfModelFor(
   payslip: Payslip,
   items: readonly PayslipItem[],
   profile: OrganizationProfile,
+  correctionOf: { originalSentAt: string } | null = null,
 ): PayslipPdfModel {
   return buildPayslipPdfModel(
     {
@@ -63,6 +78,7 @@ export function payslipPdfModelFor(
       taxableTotal: payslip.taxableTotal,
       consumptionTaxRate: payslip.consumptionTaxRate,
       consumptionTax: payslip.consumptionTax,
+      correctionOf,
     },
     issuerForPayslip(profile),
   )
@@ -72,8 +88,9 @@ export async function renderPdfForPayslip(
   payslip: Payslip,
   items: readonly PayslipItem[],
   profile: OrganizationProfile,
+  correctionOf: { originalSentAt: string } | null = null,
 ): Promise<{ model: PayslipPdfModel; bytes: Buffer }> {
-  const model = payslipPdfModelFor(payslip, items, profile)
+  const model = payslipPdfModelFor(payslip, items, profile, correctionOf)
   return { model, bytes: await renderPayslipPdf(model) }
 }
 
@@ -97,14 +114,16 @@ export async function storePayslipPdf(input: {
   const { payslip } = input
   const month = String(payslip.month).padStart(2, '0')
   const safeName = payslip.recipient.name.replace(/[\\/:*?"<>|]/g, '_')
+  // 訂正版は名前で見分けられるようにする（038）
+  const suffix = payslip.correctsPayslipId !== null ? '（訂正）' : ''
 
   return storeDocument({
     organizationId: input.organizationId,
     uploadedBy: input.uploadedBy,
     folders: ['payslips', String(payslip.year), month],
     fileNames: [
-      `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}_${safeName}.pdf`,
-      `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}_${safeName}_${Date.now()}.pdf`,
+      `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}${suffix}_${safeName}.pdf`,
+      `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}${suffix}_${safeName}_${Date.now()}.pdf`,
     ],
     mimeType: 'application/pdf',
     bytes: input.pdf,

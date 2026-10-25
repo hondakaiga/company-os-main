@@ -12,7 +12,7 @@ import { NextResponse } from 'next/server'
 import { AuthorizationError, requireMember } from '@/modules/auth/context'
 import { readDocument } from '@/modules/files/documents'
 import { PAYSLIP_TITLES } from '@/modules/payslips/domain/payslip'
-import { loadOrganizationProfile, renderPdfForPayslip } from '@/modules/payslips/profile'
+import { loadCorrectionOf, loadOrganizationProfile, renderPdfForPayslip } from '@/modules/payslips/profile'
 import { getPayslip } from '@/modules/payslips/repository'
 
 export const dynamic = 'force-dynamic'
@@ -49,11 +49,16 @@ export async function GET(
     bytes = stored.bytes
   } else {
     const profile = await loadOrganizationProfile(context.organizationId)
-    const rendered = await renderPdfForPayslip(payslip, items, profile)
+    const rendered = await renderPdfForPayslip(
+      payslip,
+      items,
+      profile,
+      await loadCorrectionOf(context.organizationId, payslip),
+    )
     bytes = rendered.bytes
   }
 
-  const fileName = `${payslip.year}-${String(payslip.month).padStart(2, '0')}_${PAYSLIP_TITLES[payslip.kind]}.pdf`
+  const fileName = `${payslip.year}-${String(payslip.month).padStart(2, '0')}_${PAYSLIP_TITLES[payslip.kind]}${payslip.correctsPayslipId !== null ? '（訂正）' : ''}.pdf`
 
   return new NextResponse(new Uint8Array(bytes), {
     headers: {

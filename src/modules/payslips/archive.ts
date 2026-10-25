@@ -4,6 +4,7 @@
  * 【入れるのは「送信済み」の PDF だけ】
  *   本人に届いたものと同じファイル（保存済みの PDF）を入れる。作り直さない。
  *   下書き・送信待ち・破棄した明細は入れない（確定していない／取り消した数字を渡さない）。
+ *   訂正版を送った元の明細（訂正前）も入れない。同じ人・同じ月は訂正版だけにする（038）。
  *
  * 【大きさの上限】
  *   Vercel の関数が返せる大きさ（約 4.5MB）を超えないよう、4MB で止める。
@@ -28,12 +29,13 @@ export function safeFileName(value: string): string {
 export function archiveFileName(payslip: Payslip): string {
   const month = String(payslip.month).padStart(2, '0')
   return safeFileName(
-    `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}_${payslip.recipient.name}.pdf`,
+    `${payslip.year}-${month}_${PAYSLIP_TITLES[payslip.kind]}${payslip.correctsPayslipId !== null ? '（訂正）' : ''}_${payslip.recipient.name}.pdf`,
   )
 }
 
+/** 送信済みで、訂正前でないもの（訂正版を送ったら、まとめには訂正版だけを入れる。038） */
 export function isArchivable(payslip: Payslip): boolean {
-  return payslip.status === 'sent' && payslip.pdfFileId !== null
+  return payslip.status === 'sent' && payslip.pdfFileId !== null && payslip.supersededAt === null
 }
 
 export type ArchiveResult =
@@ -74,7 +76,7 @@ export async function buildPayslipArchive(
       return {
         ok: false,
         status: 413,
-        message: '一度にまとめられる大きさを超えました。個個人・年ごとに分けてダウンロードしてください。',
+        message: '一度にまとめられる大きさを超えました。個人・年ごとに分けてダウンロードしてください。',
       }
     }
     entries.push({

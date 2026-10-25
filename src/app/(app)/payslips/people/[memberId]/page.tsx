@@ -119,7 +119,10 @@ export default async function PayslipPersonPage({
                       <td>
                         <Link href={`/payslips/${row.id}`}>{row.month}月</Link>
                       </td>
-                      <td>{PAYSLIP_TITLES[row.kind]}</td>
+                      <td>
+                        {PAYSLIP_TITLES[row.kind]}
+                        {row.correctsPayslipId !== null ? '（訂正版）' : ''}
+                      </td>
                       <td className="amount">{YEN.format(row.netTotal)} 円</td>
                       <td>{formatPayDate(row.payDate)}</td>
                       <td>
@@ -136,7 +139,7 @@ export default async function PayslipPersonPage({
         )}
         {payslips.length > sent.length && (
           <p className="muted">
-            まだ送っていない明細・破棄した明細は、ここには出しません（「給与明細」の一覧で確かめられます）。
+            まだ送っていない明細・破棄した明細・訂正前の明細は、ここには出しません（「給与明細」の一覧で確かめられます）。
           </p>
         )}
       </section>

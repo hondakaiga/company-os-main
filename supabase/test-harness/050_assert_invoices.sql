@@ -1368,6 +1368,170 @@ begin
 end;
 $$;
 
+
+-- =============================================================================
+-- 038: 送った給与明細を直して送り直す（訂正版）
+-- =============================================================================
+do $$
+declare
+  beta  uuid := (select id from public.organizations where slug = 'beta');
+  owner_user uuid; owner_member uuid; staff_user uuid; staff_member uuid;
+  r jsonb;
+  original uuid; fix1 uuid; fix2 uuid; contract_slip uuid; unsent uuid;
+  row_ public.payslips%rowtype;
+  blocked boolean;
+  items jsonb := jsonb_build_array(
+    jsonb_build_object('section','earning','name','基本給','amount',250000),
+    jsonb_build_object('section','earning','name','通勤手当','amount',12000,'taxable',false),
+    jsonb_build_object('section','deduction','name','所得税','amount',5000));
+begin
+  raise notice '--- 明細: 訂正版（038） ---';
+
+  select m.user_id, m.id into owner_user, owner_member from public.organization_members m
+   where m.organization_id = beta and m.role = 'owner' and m.user_id is not null limit 1;
+  select m.user_id, m.id into staff_user, staff_member from public.organization_members m
+   where m.organization_id = beta and m.role = 'member' and m.user_id is not null limit 1;
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(owner_user);
+
+  -- 本人（staff）の 2026 年 3 月の給与明細を作って送る
+  r := public.save_payslip(null, staff_member, 'salary', 2026, 3, '2026-03-25', null, items,
+         jsonb_build_object('work_days', 20), null);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '訂正の試験用の給与明細を作れる');
+  original := (r ->> 'payslip_id')::uuid;
+
+  r := public.start_payslip_correction(original);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'not_correctable', '送る前の明細は訂正版を作らない（そのまま直す）');
+
+  perform set_config('role', 'postgres', true);
+  update public.payslips set status = 'sent', sent_at = now() - interval '1 day',
+         approved_by = owner_member, approved_at = now()
+   where id = original;
+
+  -- 本人は訂正版を作れない
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(staff_user);
+  r := public.start_payslip_correction(original);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'insufficient_role', '本人（member）は訂正版を作れない');
+
+  perform auth.set_test_user(owner_user);
+  r := public.start_payslip_correction(original);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '送った給与明細から訂正版を作れる');
+  fix1 := (r ->> 'payslip_id')::uuid;
+
+  perform set_config('role', 'postgres', true);
+  select * into row_ from public.payslips where id = fix1;
+  perform pg_temp.assert(row_.status = 'pending_approval' and row_.corrects_payslip_id = original
+                         and row_.sent_at is null and row_.attendance ->> 'work_days' = '20'
+                         and row_.gross_total = 262000,
+    '訂正版は送信待ちで、元の内容（勤怠・合計）を写している');
+  perform pg_temp.assert(
+    (select count(*) from public.payslip_items where payslip_id = fix1) = 3
+    and (select taxable from public.payslip_items where payslip_id = fix1 and name = '通勤手当') = false,
+    '訂正版は元の行（非課税の印も）を写している');
+  perform pg_temp.assert(
+    (select superseded_by = fix1 and superseded_at is null and status = 'sent' from public.payslips where id = original),
+    '元の明細は送信済みのまま、訂正版を指す（訂正中）');
+  perform set_config('role', 'authenticated', true);
+
+  r := public.start_payslip_correction(original);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'already_corrected', '1 つの明細に訂正版は 1 つだけ');
+
+  -- 訂正中も、本人には元の明細だけが見える
+  perform auth.set_test_user(staff_user);
+  perform pg_temp.assert(
+    (select count(*) from public.payslips where id in (original, fix1)) = 1,
+    '訂正版は送るまで本人に見えない（元の明細は見える）');
+  perform auth.set_test_user(owner_user);
+
+  -- 訂正版を直す。元の明細は変わらない
+  r := public.save_payslip(fix1, staff_member, 'salary', 2026, 3, '2026-03-25', '通勤手当の誤りを訂正',
+         jsonb_build_array(
+           jsonb_build_object('section','earning','name','基本給','amount',250000),
+           jsonb_build_object('section','earning','name','通勤手当','amount',15000,'taxable',false),
+           jsonb_build_object('section','deduction','name','所得税','amount',5000)),
+         jsonb_build_object('work_days', 20), null);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '訂正版はふつうの明細と同じく直せる');
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert((select gross_total from public.payslips where id = fix1) = 265000, '訂正版の合計が変わる');
+  perform pg_temp.assert((select gross_total from public.payslips where id = original) = 262000, '元の明細は変わらない');
+  perform set_config('role', 'authenticated', true);
+
+  blocked := false;
+  begin
+    r := public.save_payslip(fix1, staff_member, 'salary', 2026, 4, '2026-04-25', null, items,
+           '{}'::jsonb, null);
+  exception when restrict_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '訂正版は元と違う月に動かせない');
+
+  blocked := false;
+  begin
+    r := public.save_payslip(null, staff_member, 'salary', 2026, 3, '2026-03-25', null, items);
+  exception when unique_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '訂正中も、同じ人の同じ月の給与明細は 1 枚（訂正版がいまの明細）');
+
+  r := public.discard_payslip(original, null);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'has_correction', '訂正版がある元の明細は破棄できない');
+
+  -- 訂正版を送ると、元の明細は「訂正前」になる
+  perform set_config('role', 'postgres', true);
+  update public.payslips set status = 'sent', sent_at = now(), approved_by = owner_member, approved_at = now()
+   where id = fix1;
+  perform pg_temp.assert(
+    (select superseded_at is not null and status = 'sent' from public.payslips where id = original),
+    '訂正版を送ると、元の明細に訂正前になった日時が入る（送信済みのまま残る）');
+
+  blocked := false;
+  begin
+    update public.payslips set superseded_at = null, gross_total = 1 where id = original;
+  exception when restrict_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '訂正前の明細も金額は書き換えられない');
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(staff_user);
+  perform pg_temp.assert(
+    (select count(*) from public.payslips where id in (original, fix1)) = 2,
+    '訂正版を送ると、本人には訂正前と訂正版の両方が見える');
+  perform auth.set_test_user(owner_user);
+
+  -- 訂正版をさらに訂正し、やめる（破棄）と、1 つ前の訂正版が「いまの明細」に戻る
+  r := public.start_payslip_correction(fix1);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '訂正版をさらに訂正できる');
+  fix2 := (r ->> 'payslip_id')::uuid;
+  r := public.discard_payslip(fix2, null);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false) and (r ->> 'original_id')::uuid = fix1,
+    '作りかけの訂正版は破棄（削除）できる');
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert(
+    (select superseded_by is null and superseded_at is null from public.payslips where id = fix1),
+    '訂正版を破棄すると、元の明細が「いまの明細」に戻る');
+  perform pg_temp.assert(
+    (select superseded_by = fix1 and superseded_at is not null from public.payslips where id = original),
+    'その前の訂正（訂正前の明細）はそのまま');
+  perform set_config('role', 'authenticated', true);
+
+  r := public.start_payslip_correction(fix1);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '破棄したあとは、また訂正版を作れる');
+
+  -- 支払明細書（業務委託）は訂正版を作らない
+  r := public.save_payslip(null, staff_member, 'contract', 2026, 2, null, null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','報酬','amount',1000)));
+  contract_slip := (r ->> 'payslip_id')::uuid;
+  perform set_config('role', 'postgres', true);
+  update public.payslips set status = 'sent', sent_at = now(), approved_by = owner_member, approved_at = now()
+   where id = contract_slip;
+  perform set_config('role', 'authenticated', true);
+  r := public.start_payslip_correction(contract_slip);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'not_correctable_kind', '支払明細書は訂正版を作らない（破棄して作り直す）');
+
+  perform set_config('role', 'postgres', true);
+end;
+$$;
+
 \echo ''
 \echo '================================================'
 \echo ' 給与明細 / 支払明細書（025）に合格しました'

@@ -58,6 +58,7 @@ SQL の正本は migration ファイルです。矛盾があれば migration が
 | `029`〜`035` | 実績のマスタ・実績項目・給与計算の設定・事業・人ごとの都道府県・番号は送るときに・給与計算 段階 1（各 ADR と handover.md を参照） |
 | `036_payslip_formats_and_bonus.sql` | 給与明細書・賞与明細書・支払明細書を別の書式に（ADR 0021）。`payslip_kind` に `bonus`（会社設定 `payroll_bonus_enabled` の会社だけ）、`payslips.attendance`（勤怠）・`taxable_total`・`consumption_tax_rate`・`consumption_tax`（業務委託の消費税。DB が計算）、`payslip_items.taxable`、`member_payroll_profiles.employment_type`・`registration_number`・`trade_name`。1 人 1 月 1 枚は賞与だけ別に 1 枚 |
 | `037_payslip_without_number.sql` | 給与明細・支払明細書に番号を付けない（ADR 0021 追記）。送信済みでも `slip_number` を持たなくてよい。作りかけの削除と送った後の破棄は `sent_at` で見分ける |
+| `038_payslip_correction.sql` | 送った給与明細書・賞与明細書の訂正版（ADR 0022）。`payslips.corrects_payslip_id`（訂正版 → 元）・`superseded_by`（元 → 訂正版）・`superseded_at`（訂正版を送った日時）。1 人 1 月 1 枚は `superseded_by` が空のもので数える。`app.start_payslip_correction`、訂正版を送った・削除したときに元へ書き戻すトリガ、訂正版の人・月・種類を固定するガード |
 
 **既存の migration ファイルは書き換えません。** 変更は必ず新しい番号のファイルで行います。
 

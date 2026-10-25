@@ -14,10 +14,9 @@ import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import {
-  PAYSLIP_STATUS_LABELS,
   PAYSLIP_TITLES,
   formatPayDate,
-  payslipStatusTone,
+  payslipBadge,
   type PayslipStatus,
 } from '@/modules/payslips/domain/payslip'
 import { listPayslips, type Payslip } from '@/modules/payslips/repository'
@@ -194,29 +193,33 @@ function PayslipTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.id} className={row.status === 'discarded' ? 'inactive' : undefined}>
-              <td>
-                <Link href={`/payslips/${row.id}`}>
-                  {row.year}年{row.month}月
-                </Link>
-              </td>
-              {canManage && (
-                <td className="person">{nameOf(row.memberId) || row.recipient.name}</td>
-              )}
-              <td>{PAYSLIP_TITLES[row.kind]}</td>
-              <td className="amount">{YEN.format(row.netTotal)} 円</td>
-              <td>{formatPayDate(row.payDate)}</td>
-              <td>
-                <span className={`badge tone-${payslipStatusTone(row.status)}`}>
-                  {PAYSLIP_STATUS_LABELS[row.status]}
-                </span>
-                {row.sendError !== null && row.status === 'approved' && (
-                  <div className="warning">送信に失敗しています</div>
+          {rows.map((row) => {
+            const badge = payslipBadge(row, { canManage })
+            return (
+              <tr
+                key={row.id}
+                className={row.status === 'discarded' || row.supersededAt !== null ? 'inactive' : undefined}
+              >
+                <td>
+                  <Link href={`/payslips/${row.id}`}>
+                    {row.year}年{row.month}月
+                  </Link>
+                </td>
+                {canManage && (
+                  <td className="person">{nameOf(row.memberId) || row.recipient.name}</td>
                 )}
-              </td>
-            </tr>
-          ))}
+                <td>{PAYSLIP_TITLES[row.kind]}</td>
+                <td className="amount">{YEN.format(row.netTotal)} 円</td>
+                <td>{formatPayDate(row.payDate)}</td>
+                <td>
+                  <span className={`badge tone-${badge.tone}`}>{badge.label}</span>
+                  {row.sendError !== null && row.status === 'approved' && (
+                    <div className="warning">送信に失敗しています</div>
+                  )}
+                </td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>

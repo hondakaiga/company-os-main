@@ -1296,6 +1296,9 @@ export interface Database {
           taxable_total: number
           consumption_tax_rate: number | null
           consumption_tax: number
+          corrects_payslip_id: string | null
+          superseded_by: string | null
+          superseded_at: string | null
         }
         Insert: {
           organization_id: string
@@ -1333,6 +1336,9 @@ export interface Database {
           taxable_total?: number
           consumption_tax_rate?: number | null
           consumption_tax?: number
+          corrects_payslip_id?: string | null
+          superseded_by?: string | null
+          superseded_at?: string | null
         }
         Update: {
           organization_id?: string
@@ -1370,6 +1376,9 @@ export interface Database {
           taxable_total?: number
           consumption_tax_rate?: number | null
           consumption_tax?: number
+          corrects_payslip_id?: string | null
+          superseded_by?: string | null
+          superseded_at?: string | null
         }
         Relationships: []
       }
@@ -2470,6 +2479,12 @@ export interface Database {
           target_weekdays?: unknown | null
           target_note?: string | null
           target_uses_schedule?: boolean | null
+        }
+        Returns: Json
+      }
+      start_payslip_correction: {
+        Args: {
+          target_payslip_id?: string | null
         }
         Returns: Json
       }

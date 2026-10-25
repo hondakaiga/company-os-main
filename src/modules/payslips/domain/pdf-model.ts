@@ -20,6 +20,7 @@
 import {
   ATTENDANCE_FIELDS,
   PAYSLIP_TITLES,
+  correctionNotice,
   formatAttendanceValue,
   type Attendance,
   type PayslipKind,
@@ -50,6 +51,8 @@ export interface PayslipPdfInput {
   taxableTotal?: number
   consumptionTaxRate?: number | null
   consumptionTax?: number
+  /** 訂正版のとき、元の明細を送った日時（038）。表題に「（訂正）」を付け、備考の頭に一文を載せる */
+  correctionOf?: { originalSentAt: string } | null
 }
 
 export interface PayslipIssuerInput {
@@ -127,6 +130,7 @@ function sum(items: ReadonlyArray<{ amount: number }>): number {
 
 export function buildPayslipPdfModel(payslip: PayslipPdfInput, issuer: PayslipIssuerInput): PayslipPdfModel {
   const contract = payslip.kind === 'contract'
+  const correction = payslip.correctionOf ?? null
 
   const recipientLines: string[] = []
   const tradeName = payslip.recipient.tradeName ?? null
@@ -151,7 +155,7 @@ export function buildPayslipPdfModel(payslip: PayslipPdfInput, issuer: PayslipIs
   if (issuer.email !== null && issuer.email !== '') issuerLines.push(issuer.email)
 
   const common: CommonModel = {
-    title: PAYSLIP_TITLES[payslip.kind],
+    title: correction !== null ? `${PAYSLIP_TITLES[payslip.kind]}（訂正）` : PAYSLIP_TITLES[payslip.kind],
     period: payslip.kind === 'bonus' ? `${payslip.year}年${payslip.month}月 賞与` : `${payslip.year}年${payslip.month}月分`,
     payDateLine:
       payslip.payDate === null || payslip.payDate === ''
@@ -161,7 +165,10 @@ export function buildPayslipPdfModel(payslip: PayslipPdfInput, issuer: PayslipIs
     issuerLines,
     netLabel: contract ? 'お支払額' : '差引支給額',
     netAmount: formatYen(payslip.totals.net),
-    notes: payslip.note !== null && payslip.note !== '' ? [payslip.note] : [],
+    notes: [
+      ...(correction !== null ? [correctionNotice(correction.originalSentAt)] : []),
+      ...(payslip.note !== null && payslip.note !== '' ? [payslip.note] : []),
+    ],
   }
 
   if (contract) {

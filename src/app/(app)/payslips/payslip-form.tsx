@@ -546,6 +546,7 @@ export function PayslipForm({
   appliedLabel = null,
   bonusEnabled,
   taxRound,
+  lockTarget = false,
 }: {
   values: PayslipFormValues
   members: ReadonlyArray<PayslipMemberOption>
@@ -562,6 +563,8 @@ export function PayslipForm({
   bonusEnabled: boolean
   /** 消費税の端数処理（請求書と同じ会社設定） */
   taxRound: RoundMode
+  /** 訂正版のとき、種類と対象の年月を動かさない（元の明細と同じにする。038） */
+  lockTarget?: boolean
 }) {
   const [state, formAction] = useActionState(savePayslipAction, IDLE)
   const formRef = useRef<HTMLFormElement>(null)
@@ -666,23 +669,32 @@ export function PayslipForm({
 
         <fieldset className="field">
           <legend>明細の種類</legend>
-          <div className="choice-group">
-            {allowed.map((item) => (
-              <label key={item} className="choice">
-                <input
-                  type="radio"
-                  name="kind"
-                  value={item}
-                  checked={kind === item}
-                  onChange={() => chooseKind(item, memberId)}
-                />
-                <span>
-                  {PAYSLIP_KIND_LABELS[item]} → {PAYSLIP_TITLES[item]}
-                </span>
-              </label>
-            ))}
-          </div>
-          {memberId !== '' && member?.employmentType === null && (
+          {lockTarget ? (
+            <>
+              <input type="hidden" name="kind" value={kind} />
+              <p>
+                {PAYSLIP_KIND_LABELS[kind]} → {PAYSLIP_TITLES[kind]}
+              </p>
+            </>
+          ) : (
+            <div className="choice-group">
+              {allowed.map((item) => (
+                <label key={item} className="choice">
+                  <input
+                    type="radio"
+                    name="kind"
+                    value={item}
+                    checked={kind === item}
+                    onChange={() => chooseKind(item, memberId)}
+                  />
+                  <span>
+                    {PAYSLIP_KIND_LABELS[item]} → {PAYSLIP_TITLES[item]}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+          {!lockTarget && memberId !== '' && member?.employmentType === null && (
             <p className="hint">
               この方は「雇用か業務委託か」が未登録です。給与明細 →「個人」で登録すると、種類が自動で決まります。
             </p>
@@ -695,11 +707,11 @@ export function PayslipForm({
         <div className="button-row">
           <div className="field" style={{ flex: 1 }}>
             <label htmlFor="year">対象の年</label>
-            <input id="year" name="year" type="text" inputMode="numeric" defaultValue={values.year} required />
+            <input id="year" name="year" type="text" inputMode="numeric" defaultValue={values.year} readOnly={lockTarget} required />
           </div>
           <div className="field" style={{ flex: 1 }}>
             <label htmlFor="month">対象の月</label>
-            <input id="month" name="month" type="text" inputMode="numeric" defaultValue={values.month} required />
+            <input id="month" name="month" type="text" inputMode="numeric" defaultValue={values.month} readOnly={lockTarget} required />
           </div>
           <div className="field" style={{ flex: 1 }}>
             <label htmlFor="pay_date">支払日{kind === 'contract' ? '（任意）' : ''}</label>
@@ -708,6 +720,9 @@ export function PayslipForm({
         </div>
         {kind !== 'contract' && (
           <p className="hint">支払日は、料率・税額表・住民税の月を選ぶのに使います。必ず入れてください。</p>
+        )}
+        {lockTarget && (
+          <p className="hint">訂正版は、元の明細と同じ人・同じ種類・同じ対象月のままです（支払日は直せます）。</p>
         )}
 
         {kind === 'contract' && (

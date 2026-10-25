@@ -11,7 +11,7 @@
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
-import { discardPayslipAction, sendPayslipAction } from '@/modules/payslips/actions'
+import { correctPayslipAction, discardPayslipAction, sendPayslipAction } from '@/modules/payslips/actions'
 import { IDLE, type ActionResult } from '@/modules/shared/action-result'
 
 function Messages({ state }: { state: ActionResult }) {
@@ -51,11 +51,14 @@ export function SendPayslipForm({
   recipientName,
   defaultRecipients,
   isRetry,
+  isCorrection = false,
 }: {
   payslipId: string
   recipientName: string
   defaultRecipients: readonly string[]
   isRetry: boolean
+  /** 訂正版か（038）。件名に【訂正】が付き、PDF の表題が「（訂正）」になる */
+  isCorrection?: boolean
 }) {
   const [state, formAction] = useActionState(sendPayslipAction, IDLE)
 
@@ -80,7 +83,14 @@ export function SendPayslipForm({
 
       <div className="recipient-box">{defaultRecipients.join(' / ')}</div>
 
-      <Submit label={isRetry ? '再送する' : '本人に送る'} />
+      {isCorrection && (
+        <p className="hint">
+          訂正版として送ります。メールの件名の頭に【訂正】が付き、PDF の表題は「（訂正）」になります。
+          送ると、元の明細は「訂正前」として残ります（本人にも両方が見えます）。
+        </p>
+      )}
+
+      <Submit label={isRetry ? '再送する' : isCorrection ? '訂正版を本人に送る' : '本人に送る'} />
     </form>
   )
 }
@@ -89,12 +99,18 @@ export function DiscardPayslipForm({
   payslipId,
   label,
   sent,
+  correctable = false,
+  isCorrection = false,
 }: {
   payslipId: string
   /** 例: 2026年9月分 給与明細書 */
   label: string
   /** 一度でも本人に送ったか */
   sent: boolean
+  /** 給与明細書・賞与明細書（「直して送り直す」が使える。038） */
+  correctable?: boolean
+  /** 訂正版か（038） */
+  isCorrection?: boolean
 }) {
   const [state, formAction] = useActionState(discardPayslipAction, IDLE)
   const [open, setOpen] = useState(false)
@@ -115,11 +131,17 @@ export function DiscardPayslipForm({
       <Messages state={state} />
 
       {unnumbered ? (
-        <p className="muted">この作りかけの明細を削除します（まだ本人に送っていません）。</p>
+        <p className="muted">
+          {isCorrection
+            ? 'この作りかけの訂正版を削除します（まだ本人に送っていません）。訂正をやめ、元の明細がいまの明細に戻ります。'
+            : 'この作りかけの明細を削除します（まだ本人に送っていません）。'}
+        </p>
       ) : (
         <p className="muted">
           {label}を破棄します。本人に送ったものなので、破棄済みとして残ります。
-          送信済みの明細を直すときは、破棄してから作り直して送り直してください。
+          {correctable
+            ? '金額などを直すだけなら、破棄せずに「直して送り直す」を使ってください。破棄は、別の人に送ってしまったときなど、明細そのものを取り消すときに使います。'
+            : '送信済みの明細を直すときは、破棄してから作り直して送り直してください。'}
         </p>
       )}
 
@@ -133,6 +155,24 @@ export function DiscardPayslipForm({
         <button type="button" className="button secondary" onClick={() => setOpen(false)}>
           やめる
         </button>
+      </div>
+    </form>
+  )
+}
+
+/**
+ * 送った給与明細書・賞与明細書を直して送り直す（038）。
+ * 押すと元の明細を写した訂正版ができ、その編集画面へ移る。元の明細は書き換えない。
+ */
+export function CorrectPayslipForm({ payslipId }: { payslipId: string }) {
+  const [state, formAction] = useActionState(correctPayslipAction, IDLE)
+
+  return (
+    <form action={formAction} className="stack">
+      <input type="hidden" name="payslip_id" value={payslipId} />
+      <Messages state={state} />
+      <div className="button-row">
+        <Submit label="直して送り直す" />
       </div>
     </form>
   )

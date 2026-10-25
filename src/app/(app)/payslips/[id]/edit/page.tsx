@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
-import { canEditPayslip, payslipLabel } from '@/modules/payslips/domain/payslip'
+import { canCorrectPayslip, canEditPayslip, formatSentDate, payslipLabel } from '@/modules/payslips/domain/payslip'
 import { getPayslip } from '@/modules/payslips/repository'
 import { getPayrollProfile } from '@/modules/payroll/repository'
 
@@ -29,7 +29,11 @@ export default async function EditPayslipPage({ params }: { params: Promise<{ id
       <main>
         <h1>明細を直す</h1>
         <p className="notice error">
-          この明細はもう直せません。送信済みの明細は破棄して、作り直してください。
+          {canCorrectPayslip(payslip)
+            ? '送信済みの明細はそのままでは直せません。明細の画面の「直して送り直す」から訂正版を作って直してください。'
+            : payslip.supersededBy !== null
+              ? 'この明細には訂正版があります。訂正版の方を直してください。'
+              : 'この明細はもう直せません。送信済みの支払明細書は破棄して、作り直してください。'}
         </p>
         <p>
           <Link href={`/payslips/${payslip.id}`}>明細に戻る</Link>
@@ -38,15 +42,31 @@ export default async function EditPayslipPage({ params }: { params: Promise<{ id
     )
   }
 
-  const [members, profile] = await Promise.all([
+  const [members, profile, original] = await Promise.all([
     listMembers(context.organizationId),
     getPayrollProfile(context.organizationId, payslip.memberId),
+    payslip.correctsPayslipId === null
+      ? Promise.resolve(null)
+      : getPayslip(context.organizationId, payslip.correctsPayslipId),
   ])
+  const isCorrection = payslip.correctsPayslipId !== null
+  const originalSentAt = original?.payslip.sentAt ?? null
 
   return (
     <main>
-      <h1>明細を直す（{payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}）</h1>
-      <p className="muted">保存しただけでは送信されません。</p>
+      <h1>
+        {isCorrection ? '訂正版を直す' : '明細を直す'}（
+        {payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}）
+      </h1>
+      {isCorrection ? (
+        <p className="notice" role="note">
+          {originalSentAt !== null ? `${formatSentDate(originalSentAt)} に送った` : '先に送った'}
+          明細の内容を写してあります。誤りのある所を直して保存し、明細の画面で「訂正版を本人に送る」を押してください。
+          送るまでは、本人には元の明細が見えたままです。訂正をやめるときは、明細の画面で訂正版を削除します。
+        </p>
+      ) : (
+        <p className="muted">保存しただけでは送信されません。</p>
+      )}
 
       <PayslipForm
         canChangeMember={false}
@@ -59,6 +79,7 @@ export default async function EditPayslipPage({ params }: { params: Promise<{ id
         }))}
         bonusEnabled={context.settings.payroll_bonus_enabled}
         taxRound={context.settings.tax_round}
+        lockTarget={isCorrection}
         values={{
           payslipId: payslip.id,
           memberId: payslip.memberId,

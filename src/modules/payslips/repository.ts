@@ -64,6 +64,10 @@ const payslipRowSchema = z.object({
   send_attempts: z.number(),
   discarded_at: z.string().nullable(),
   discard_reason: z.string().nullable(),
+  // 訂正版（038）
+  corrects_payslip_id: z.string().nullable(),
+  superseded_by: z.string().nullable(),
+  superseded_at: z.string().nullable(),
   created_at: z.string(),
 })
 
@@ -105,6 +109,12 @@ export interface Payslip {
   sendAttempts: number
   discardedAt: string | null
   discardReason: string | null
+  /** 訂正版のとき、元の明細（038） */
+  correctsPayslipId: string | null
+  /** 訂正版を作ったとき、その訂正版。入っていれば「いまの明細」ではない（038） */
+  supersededBy: string | null
+  /** 訂正版を本人に送った日時。入っていれば「訂正前」（038） */
+  supersededAt: string | null
   createdAt: string
 }
 
@@ -121,7 +131,8 @@ const SELECT =
   'id, member_id, kind, year, month, pay_date, slip_number, recipient_snapshot,' +
   ' gross_total, deduction_total, net_total, attendance, taxable_total, consumption_tax_rate, consumption_tax,' +
   ' status, note, recipients, pdf_file_id,' +
-  ' sent_at, send_error, send_attempts, discarded_at, discard_reason, created_at'
+  ' sent_at, send_error, send_attempts, discarded_at, discard_reason,' +
+  ' corrects_payslip_id, superseded_by, superseded_at, created_at'
 
 function toRecipient(value: unknown): PayslipRecipient {
   const parsed = recipientSchema.safeParse(value)
@@ -163,6 +174,9 @@ function toPayslip(row: z.infer<typeof payslipRowSchema>): Payslip {
     sendAttempts: row.send_attempts,
     discardedAt: row.discarded_at,
     discardReason: row.discard_reason,
+    correctsPayslipId: row.corrects_payslip_id,
+    supersededBy: row.superseded_by,
+    supersededAt: row.superseded_at,
     createdAt: row.created_at,
   }
 }
@@ -270,6 +284,8 @@ export async function listLatestPayslipsByMember(
     .select(SELECT)
     .eq('organization_id', organizationId)
     .neq('status', 'discarded')
+    // 訂正版を作った元の明細は使わない（訂正版の方が新しい内容。038）
+    .is('superseded_by', null)
     .order('year', { ascending: false })
     .order('month', { ascending: false })
     .order('created_at', { ascending: false })
@@ -379,6 +395,10 @@ export async function savePayslip(input: SavePayslipInput): Promise<PayslipRpcRe
     if (error.message.includes('payslips_member_month_unique')) {
       return { ok: false, reason: 'duplicate_month' }
     }
+    // 訂正版の人・月・種類を変えようとしたとき（038 の guard_payslip_update）
+    if (error.message.includes('a correction keeps the member')) {
+      return { ok: false, reason: 'correction_locked' }
+    }
     throw new Error(`明細の保存に失敗しました: ${error.message}`)
   }
   return parseRpc(data, '明細の保存')
@@ -418,6 +438,18 @@ export async function finishPayslipSend(
   return parseRpc(data, '送信結果の記録')
 }
 
+/** 送った給与明細書・賞与明細書を写して、訂正版（送信待ち）を作る（038）。 */
+export async function startPayslipCorrection(payslipId: string): Promise<PayslipRpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('start_payslip_correction', {
+    target_payslip_id: payslipId,
+  })
+
+  if (error) throw new Error(`訂正版を作れませんでした: ${error.message}`)
+  return parseRpc(data, '訂正版の作成')
+}
+
 export async function discardPayslip(
   payslipId: string,
   reason: string | null,
@@ -440,7 +472,7 @@ export async function discardPayslip(
 /** 社会保険料等として「前月の社会保険料等控除後の給与」から引く行の名前 */
 const SOCIAL_DEDUCTION_NAMES = ['健康保険料', '介護保険料', '子ども・子育て支援金', '厚生年金保険料', '雇用保険料']
 
-/** この人の賞与（破棄したもの・作り直し中のものを除く）。年度の累計と、同じ月の合計に使う */
+/** この人の賞与（破棄したもの・訂正前のもの・いま計算している明細を除く）。年度の累計と、同じ月の合計に使う */
 export async function listBonusesForMember(
   organizationId: string,
   memberId: string,
@@ -454,6 +486,8 @@ export async function listBonusesForMember(
     .eq('member_id', memberId)
     .eq('kind', 'bonus')
     .neq('status', 'discarded')
+    // 訂正前・訂正中の元の明細は数えない（訂正版と二重に数えない。038）
+    .is('superseded_by', null)
     .not('pay_date', 'is', null)
   if (excludePayslipId !== null) query = query.neq('id', excludePayslipId)
   const { data, error } = await query
@@ -485,6 +519,8 @@ export async function findPreviousSalary(
     .eq('member_id', memberId)
     .eq('kind', 'salary')
     .neq('status', 'discarded')
+    // 訂正前・訂正中の元の明細は数えない（訂正版と二重に数えない。038）
+    .is('superseded_by', null)
     .gte('pay_date', from)
     .lt('pay_date', to)
     .order('pay_date', { ascending: false })
