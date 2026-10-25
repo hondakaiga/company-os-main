@@ -7,7 +7,7 @@
  *
  * 【雇用と業務委託は書式がまったく違う】（2026-10-25 利用者の指示「全くの別物なのでフォーマット変更必須」）
  *   雇用（給与明細書・賞与明細書）
- *     勤怠（給与だけ）→ 支給 → 控除（社会保険・税・そのほか に分ける）→ 合計（総支給額・控除合計・差引支給額）
+ *     勤怠（給与だけ）→ 支給 → 控除（社会保険料 → 税金 → そのほかの順。見出しは付けない）→ 合計（総支給額・控除合計・差引支給額）
  *   業務委託（支払明細書）
  *     支払先（屋号・登録番号）→ 報酬（税抜）・消費税・報酬の合計 → 立替経費 → 差引（源泉徴収税など）→ お支払額
  *     登録番号のある方には、インボイス制度の仕入明細書として使えるよう、確認の期限の一文を載せる
@@ -90,8 +90,11 @@ export interface EmploymentPdfModel extends CommonModel {
   earnings: PayslipPdfRow[]
   /** 総支給額 */
   earningTotal: string
-  /** 控除を「社会保険」「税」「そのほか」に分けたもの（空の組は出さない） */
-  deductionGroups: Array<{ title: string; rows: PayslipPdfRow[] }>
+  /**
+   * 控除の行。社会保険料 → 税金 → そのほかの順に並べる（見出しは付けない）。
+   * 2026-10-25 利用者の指示「（税）は不要なら無くして」で、〔社会保険〕〔税〕などの見出しをやめた。
+   */
+  deductions: PayslipPdfRow[]
   deductionTotal: string
   /** 合計の段 */
   summary: Array<{ label: string; value: string }>
@@ -224,11 +227,7 @@ export function buildPayslipPdfModel(payslip: PayslipPdfInput, issuer: PayslipIs
   const others = payslip.deductions.filter(
     (item) => !SOCIAL_NAMES.includes(item.name.trim()) && !TAX_NAMES.includes(item.name.trim()),
   )
-  const deductionGroups = [
-    { title: '社会保険', rows: rows(social) },
-    { title: '税', rows: rows(taxes) },
-    { title: 'そのほか', rows: rows(others) },
-  ].filter((group) => group.rows.length > 0)
+  const deductions = rows([...social, ...taxes, ...others])
 
   const taxable = payslip.taxableTotal ?? sum(payslip.earnings.filter((item) => item.taxable !== false))
   const nonTaxable = sum(payslip.earnings.filter((item) => item.taxable === false))
@@ -249,7 +248,7 @@ export function buildPayslipPdfModel(payslip: PayslipPdfInput, issuer: PayslipIs
       payslip.earnings[index]!.taxable === false && !row.name.includes('非課税') ? { ...row, name: `${row.name}（非課税）` } : row,
     ),
     earningTotal: formatYen(payslip.totals.gross),
-    deductionGroups,
+    deductions,
     deductionTotal: formatYen(payslip.totals.deduction),
     summary,
   }

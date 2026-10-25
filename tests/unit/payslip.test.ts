@@ -473,7 +473,7 @@ describe('PDF に出す内容', () => {
     expect(model.notes.join('')).toContain('業務委託')
   })
 
-  it('給与明細書: 勤怠を入れた項目だけ載せ、控除を社会保険・税・そのほかに分ける', () => {
+  it('給与明細書: 勤怠を入れた項目だけ載せ、控除は社会保険料 → 税金 → そのほかの順に見出しなしで並べる', () => {
     const model = buildPayslipPdfModel(
       {
         ...input,
@@ -482,12 +482,13 @@ describe('PDF に出す内容', () => {
           { name: '基本給', amount: 250_000, taxable: true },
           { name: '通勤手当', amount: 12_000, taxable: false },
         ],
+        // 入れた順がばらばらでも、社会保険料 → 税金 → そのほかに並べ直す
         deductions: [
-          { name: '健康保険料', amount: 12_475 },
-          { name: '厚生年金保険料', amount: 23_790 },
           { name: '所得税', amount: 5_000 },
-          { name: '住民税', amount: 10_000 },
           { name: '社宅費', amount: 20_000 },
+          { name: '健康保険料', amount: 12_475 },
+          { name: '住民税', amount: 10_000 },
+          { name: '厚生年金保険料', amount: 23_790 },
         ],
         totals: { gross: 262_000, deduction: 71_265, net: 190_735 },
         attendance: { work_days: 20, overtime_hours: 12.5 },
@@ -501,7 +502,7 @@ describe('PDF に出す内容', () => {
       { label: '残業時間', value: '12.5 時間' },
     ])
     expect(model.earnings[1]).toEqual({ name: '通勤手当（非課税）', amount: '12,000円' })
-    expect(model.deductionGroups.map((group) => group.title)).toEqual(['社会保険', '税', 'そのほか'])
+    expect(model.deductions.map((row) => row.name)).toEqual(['健康保険料', '厚生年金保険料', '所得税', '住民税', '社宅費'])
     expect(model.summary).toEqual([
       { label: '総支給額', value: '262,000円' },
       { label: 'うち非課税', value: '12,000円' },

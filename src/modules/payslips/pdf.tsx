@@ -8,7 +8,7 @@
  *   行が少ないふつうの明細は大きく、行が多い明細は小さくなる。
  *
  * 【書式は 2 つ】
- *   雇用（給与明細書・賞与明細書）: 勤怠（1 段）→ 支給 ｜ 控除（社会保険・税・そのほか）→ 合計の段
+ *   雇用（給与明細書・賞与明細書）: 勤怠（1 段）→ 支給 ｜ 控除（社会保険料 → 税金 → そのほかの順）→ 合計の段
  *   業務委託（支払明細書）: 報酬（税抜）・消費税・立替経費 ｜ 差引 → 合計の段。支払先の登録番号を載せる
  *
  * 【ここでは内容を決めない】
@@ -122,7 +122,6 @@ function makeStyles(k: number, longestSummary: number) {
     table: { borderTopWidth: 1, borderTopColor: INK },
     headerRow: { flexDirection: 'row', borderBottomWidth: 0.75, borderBottomColor: INK, color: INK_SUB },
     row: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE },
-    groupRow: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE, color: INK_SUB },
     subtotalRow: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: INK, fontWeight: 'bold' },
     colName: { width: '62%' },
     colAmount: { width: '38%', textAlign: 'right' },
@@ -153,7 +152,7 @@ function makeStyles(k: number, longestSummary: number) {
 
 type Styles = ReturnType<typeof makeStyles>
 
-type Line = { kind: 'row'; row: PayslipPdfRow } | { kind: 'group'; title: string }
+type Line = { kind: 'row'; row: PayslipPdfRow }
 
 function Table({
   styles,
@@ -182,18 +181,12 @@ function Table({
         {lines.length === 0 ? (
           <Text style={[cell, styles.empty]}>（なし）</Text>
         ) : (
-          lines.map((line, index) =>
-            line.kind === 'group' ? (
-              <View key={`g-${line.title}-${index}`} style={styles.groupRow}>
-                <Text style={[cell, styles.colName]}>〔{line.title}〕</Text>
-              </View>
-            ) : (
-              <View key={`r-${line.row.name}-${index}`} style={styles.row}>
-                <Text style={[cell, styles.colName]}>{line.row.name}</Text>
-                <Text style={[cell, styles.colAmount]}>{line.row.amount}</Text>
-              </View>
-            ),
-          )
+          lines.map((line, index) => (
+            <View key={`r-${line.row.name}-${index}`} style={styles.row}>
+              <Text style={[cell, styles.colName]}>{line.row.name}</Text>
+              <Text style={[cell, styles.colAmount]}>{line.row.amount}</Text>
+            </View>
+          ))
         )}
         {total !== null && (
           <View style={styles.subtotalRow}>
@@ -269,10 +262,7 @@ function Notes({ notes, styles }: { notes: string[]; styles: Styles }) {
 
 /** 給与明細書・賞与明細書 */
 function EmploymentBody({ model, styles, padY }: { model: EmploymentPdfModel; styles: Styles; padY: number }) {
-  const deductionLines: Line[] = model.deductionGroups.flatMap((group) => [
-    ...(model.deductionGroups.length > 1 ? [{ kind: 'group' as const, title: group.title }] : []),
-    ...rowsOf(group.rows),
-  ])
+  const deductionLines = rowsOf(model.deductions)
   return (
     <>
       {model.attendance.length > 0 && (
@@ -344,10 +334,7 @@ function ContractBody({ model, styles, padY }: { model: ContractPdfModel; styles
 /** 縦に並ぶ表の行の数（左右の多い方）。最初に試す大きさの目安にする */
 export function payslipRowCount(model: PayslipPdfModel): number {
   return model.format === 'employment'
-    ? Math.max(
-        model.earnings.length,
-        model.deductionGroups.reduce((sum, group) => sum + group.rows.length + (model.deductionGroups.length > 1 ? 1 : 0), 0),
-      )
+    ? Math.max(model.earnings.length, model.deductions.length)
     : Math.max(
         model.fees.length + (model.taxLine === null ? 0 : 2) + (model.expenses.length > 0 ? model.expenses.length + 4 : 0),
         model.withholdings.length,
