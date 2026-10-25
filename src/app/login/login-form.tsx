@@ -111,7 +111,11 @@ function EmailLogin({ next }: { next: string }) {
     <form className="stack" onSubmit={signIn}>
       <p className="notice">
         <strong>{email}</strong> が登録されていれば、6 桁のコードを送りました。メールに届いたコードを入力してください。
-        届くまで 1 分ほどかかることがあります。見当たらないときは迷惑メールのフォルダも確かめてください。
+      </p>
+      <p className="hint">
+        通常は数秒で届きます。見当たらないときは、メールのアプリを開き、画面を下に引いて受信を更新してください
+        （スマホのメールのアプリは、会社のメールを数分おきにしか見に行かない設定のことがあります）。迷惑メールのフォルダも確かめてください。
+        送り直すと前のコードは使えなくなるため、いちばん新しいメールのコードを入れてください。
       </p>
       {error !== null && (
         <p className="notice error" role="alert">

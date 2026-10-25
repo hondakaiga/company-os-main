@@ -170,7 +170,8 @@ export function loginCodeMail(input: { code: string; organizationName: string })
       'Company OS にログインするためのコードです。\n\n' +
       `    ${input.code}\n\n` +
       'ログイン画面の「届いたコード」の欄に入力してください。\n' +
-      `このコードの有効期限は ${EMAIL_LOGIN_RULES.codeValidMinutes} 分です。\n\n` +
+      `このコードの有効期限は ${EMAIL_LOGIN_RULES.codeValidMinutes} 分です。\n` +
+      'コードを送り直した場合は、いちばん新しいメールのコードだけが使えます。\n\n' +
       '心当たりがない場合は、このメールを破棄してください（コードを入れない限り、誰もログインできません）。\n' +
       'このコードは誰にも教えないでください。会社の担当者がコードを尋ねることはありません。\n\n' +
       `― ${input.organizationName} の Company OS から自動で送っています。\n`,

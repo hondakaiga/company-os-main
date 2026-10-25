@@ -546,6 +546,9 @@ async function buildEverything(
   await supa(tokens.supabase, 'PATCH', `/projects/${ref}/config/auth`, 'ログインの戻り先の設定', {
     site_url: appUrl,
     uri_allow_list: `${appUrl}/auth/callback`,
+    // ログインのコードの桁数。プロジェクトによって既定が 8 桁のことがあるため、
+    // 画面・メール・説明書の「6 桁」と合わせて固定する
+    mailer_otp_length: 6,
   })
   ok('設定しました')
 

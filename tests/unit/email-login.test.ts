@@ -179,5 +179,7 @@ describe('loginCodeMail', () => {
     expect(mail.subject).toContain('テスト商事')
     expect(mail.text).toContain('482913')
     expect(mail.text).toContain(`${EMAIL_LOGIN_RULES.codeValidMinutes} 分`)
+    // 送り直すと前のコードは使えなくなる（Supabase は最後に発行したコードだけを受け付ける）
+    expect(mail.text).toContain('いちばん新しいメールのコードだけ')
   })
 })
