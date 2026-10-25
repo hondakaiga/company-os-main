@@ -53,7 +53,7 @@ import { BusinessTabs } from '@/components/business-tabs'
 import { LineChart } from '@/components/line-chart'
 import { MonthCalendarTable } from '@/components/month-calendar'
 
-export const metadata = { title: '登録者別の実績 | Company OS' }
+export const metadata = { title: '登録者別の実績' }
 
 function todayInJst(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())

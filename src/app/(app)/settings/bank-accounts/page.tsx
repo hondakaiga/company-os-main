@@ -6,7 +6,7 @@ import { listBankAccounts } from '@/modules/bank-accounts/repository'
 
 import { BankAccountList, NewBankAccountForm } from './bank-account-list'
 
-export const metadata = { title: '振込先 | Company OS' }
+export const metadata = { title: '振込先' }
 
 export default async function BankAccountsPage() {
   const context = await requireMember()

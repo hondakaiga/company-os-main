@@ -159,7 +159,7 @@ export async function checkLineLoginAction(_previous: ActionResult, _formData: F
 /** LIFF アプリの名前。会社名を使い、空なら製品名にする（LINE の規則で「LINE」は使えない）。 */
 function liffDescription(label: string): string {
   const trimmed = label.trim()
-  return (trimmed.length > 0 ? trimmed : 'Company OS').slice(0, 60)
+  return (trimmed.length > 0 ? trimmed : 'Rakumy').slice(0, 60)
 }
 
 function describeLineError(error: string, status: number | null): string {

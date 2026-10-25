@@ -18,7 +18,7 @@ import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
 
 import { PayslipTabs } from '../payslip-tabs'
 
-export const metadata = { title: '給与明細（個人） | Company OS' }
+export const metadata = { title: '給与明細（個人）' }
 
 export default async function PayslipPeoplePage({
   searchParams,

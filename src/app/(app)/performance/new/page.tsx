@@ -16,7 +16,7 @@ import { businessChoices, loadPerformanceScope } from '@/modules/performance/sco
 import { transportFieldFor } from '../transport-field'
 import { PerformanceForm, type RecentCombination } from './performance-form'
 
-export const metadata = { title: '実績を登録 | Company OS' }
+export const metadata = { title: '実績を登録' }
 
 /** JST の今日。ドメイン層は現在時刻を持てないため、ここで求めて渡す。 */
 function todayInJst(): string {

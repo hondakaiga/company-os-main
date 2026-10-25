@@ -62,9 +62,9 @@ export async function notifyFailure(alert: FailureAlert): Promise<boolean> {
     const companyName = profile.legalName ?? profile.name
     const result = await provider.send({
       to: recipients,
-      subject: `[Company OS] ${alert.title}`,
+      subject: `[Rakumy] ${alert.title}`,
       text:
-        `${companyName} の Company OS で問題が起きました。\n\n` +
+        `${companyName} の Rakumy で問題が起きました。\n\n` +
         `${alert.detail}\n\n` +
         '― この通知は自動送信です。宛先は「会社設定 → メール → 障害の通知先」で変更できます。\n',
     })

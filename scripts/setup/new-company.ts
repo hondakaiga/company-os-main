@@ -120,7 +120,7 @@ async function main(): Promise<void> {
   if (!existsSync(path.join(ROOT, 'supabase/deploy/all-migrations.sql'))) {
     throw new SetupError('company-os のフォルダの中で実行してください（npm run setup:company）')
   }
-  console.log(bold('\nCompany OS 構築ツール'))
+  console.log(bold('\nRakumy 構築ツール'))
   info('質問はすべて最初にまとめて聞きます。答え終わったら、あとは待つだけです。')
   info('途中で止まっても、もう一度実行すれば続きから進みます。')
   const answersAt = process.argv.indexOf('--answers')

@@ -10,7 +10,7 @@ import { previousYearMonth, yearMonthOfDate } from '@/modules/shared/domain/mont
 
 import { PayslipForm, type PayslipMemberOption, type PreviousPayslip } from '../payslip-form'
 
-export const metadata = { title: '明細を作る | Company OS' }
+export const metadata = { title: '明細を作る' }
 
 function todayInJst(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())

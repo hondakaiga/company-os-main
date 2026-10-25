@@ -15,7 +15,7 @@ import {
   todayInJst,
 } from '../load-form-data'
 
-export const metadata = { title: '請求書の作成 | Company OS' }
+export const metadata = { title: '請求書の作成' }
 
 /**
  * 請求書の作成。

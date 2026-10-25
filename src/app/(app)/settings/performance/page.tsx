@@ -7,7 +7,7 @@ import { listBusinesses, listCarriers, listSites } from '@/modules/performance/r
 
 import { PerformanceMasterView } from './master-view'
 
-export const metadata = { title: '実績のマスタ | Company OS' }
+export const metadata = { title: '実績のマスタ' }
 
 /**
  * 実績のマスタ（事業・1〜3 段目）。032 で事業ごとのタブにした。

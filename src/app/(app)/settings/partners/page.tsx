@@ -6,7 +6,7 @@ import { can } from '@/modules/auth/domain/roles'
 import { createPartner } from '@/modules/partners/actions'
 import { listPartners, listPaymentTerms } from '@/modules/partners/repository'
 
-export const metadata = { title: '取引先 | Company OS' }
+export const metadata = { title: '取引先' }
 
 export default async function PartnersPage() {
   const context = await requireMember()

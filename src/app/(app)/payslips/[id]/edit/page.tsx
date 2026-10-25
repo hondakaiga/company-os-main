@@ -10,7 +10,7 @@ import { getPayrollProfile } from '@/modules/payroll/repository'
 
 import { PayslipForm } from '../../payslip-form'
 
-export const metadata = { title: '明細を直す | Company OS' }
+export const metadata = { title: '明細を直す' }
 
 export default async function EditPayslipPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params

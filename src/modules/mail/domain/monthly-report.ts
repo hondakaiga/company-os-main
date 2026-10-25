@@ -124,7 +124,7 @@ export function buildBody(input: MonthlyReportInput): string {
     lines.push('━━━━━━━━━━━━━━━━━━━━━━━━━━━━', `管理画面: ${input.appUrl}`, '')
   }
 
-  lines.push('このメールは Company OS から自動送信されています。')
+  lines.push('このメールは Rakumy から自動送信されています。')
 
   return lines.join('\n')
 }

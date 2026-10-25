@@ -4,7 +4,7 @@ import { Checkbox, Field, Form, TextArea } from '@/components/form'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { uploadReceivedInvoiceAction } from '@/modules/received-invoices/actions'
 
-export const metadata = { title: '受領請求書の登録 | Company OS' }
+export const metadata = { title: '受領請求書の登録' }
 
 export default async function NewReceivedInvoicePage() {
   const context = await requireMember()

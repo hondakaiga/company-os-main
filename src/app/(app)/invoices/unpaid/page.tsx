@@ -36,7 +36,7 @@ import {
 } from '@/modules/invoices/domain/receivable'
 import { listReceivables } from '@/modules/invoices/repository'
 
-export const metadata = { title: '未入金 | Company OS' }
+export const metadata = { title: '未入金' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 

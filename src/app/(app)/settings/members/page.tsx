@@ -9,7 +9,7 @@ import { listMembers } from '@/modules/members/repository'
 
 import { MemberCard } from './member-card'
 
-export const metadata = { title: 'メンバー | Company OS' }
+export const metadata = { title: 'メンバー' }
 
 const ROLE_OPTIONS = [
   { value: 'member', label: 'メンバー（経費の申請・請求書の作成）' },

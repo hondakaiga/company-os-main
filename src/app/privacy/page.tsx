@@ -1,6 +1,6 @@
 import Link from 'next/link'
 
-export const metadata = { title: 'プライバシーポリシー | Company OS' }
+export const metadata = { title: 'プライバシーポリシー' }
 
 /**
  * プライバシーポリシー（ログイン前に誰でも開ける）。
@@ -17,7 +17,7 @@ export default function PrivacyPage() {
         <p className="muted">最終更新: 2026 年 10 月 22 日</p>
 
         <p>
-          Company OS（以下「本アプリ」）は、本アプリを導入した会社（以下「運用者」）が、
+          Rakumy（以下「本アプリ」）は、本アプリを導入した会社（以下「運用者」）が、
           その会社のメンバーの業務のために使う業務アプリです。本アプリで扱う個人の情報と、その使い方を説明します。
         </p>
 
@@ -80,7 +80,7 @@ export default function PrivacyPage() {
         <p>このポリシーを変更するときは、このページを更新し、最終更新日を改めます。</p>
 
         <p style={{ marginTop: 24 }}>
-          <Link href="/about">Company OS について</Link> ・ <Link href="/login">ログイン</Link>
+          <Link href="/about">Rakumy について</Link> ・ <Link href="/login">ログイン</Link>
         </p>
       </div>
     </main>

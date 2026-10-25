@@ -21,7 +21,7 @@ import {
   PerformanceTab,
 } from './settings-sections'
 
-export const metadata = { title: '会社設定 | Company OS' }
+export const metadata = { title: '会社設定' }
 
 type Members = Awaited<ReturnType<typeof listMembers>>
 

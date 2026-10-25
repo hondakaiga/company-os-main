@@ -35,7 +35,7 @@ import {
 
 import { TransportForm, type SiteOption, type TransportDay } from './transport-form'
 
-export const metadata = { title: '交通費 | Company OS' }
+export const metadata = { title: '交通費' }
 
 function todayInJst(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())

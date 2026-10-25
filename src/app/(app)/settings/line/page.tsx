@@ -22,7 +22,7 @@ import { listMembers } from '@/modules/members/repository'
 
 import { IssueCodeForm, SendTestForm, UnlinkForm } from './link-forms'
 
-export const metadata = { title: 'LINE 連携 | Company OS' }
+export const metadata = { title: 'LINE 連携' }
 
 const STATUS_LABELS: Record<string, string> = {
   pending: 'コード発行済み（未連携）',

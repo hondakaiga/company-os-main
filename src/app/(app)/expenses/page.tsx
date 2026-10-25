@@ -19,7 +19,7 @@ import {
   yearMonthOfDate,
 } from '@/modules/shared/domain/month'
 
-export const metadata = { title: '経費 | Company OS' }
+export const metadata = { title: '経費' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 

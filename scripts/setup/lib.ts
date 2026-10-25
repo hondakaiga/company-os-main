@@ -261,7 +261,7 @@ export function richMenuSpec(input: { appUrl: string; liffId: string | null; per
     body: {
       size: { width, height },
       selected: true,
-      name: 'Company OS',
+      name: 'Rakumy',
       chatBarText: 'メニュー',
       areas: buttons.map((b, i) => ({
         bounds: { x: i * each, y: 0, width: i === buttons.length - 1 ? width - i * each : each, height },

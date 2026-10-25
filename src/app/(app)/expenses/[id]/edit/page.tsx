@@ -9,7 +9,7 @@ import { listPartners } from '@/modules/partners/repository'
 
 import { ExpenseForm } from '../../new/expense-form'
 
-export const metadata = { title: '経費を直す | Company OS' }
+export const metadata = { title: '経費を直す' }
 
 /** 今日の日付を 'YYYY-MM-DD'（JST）で返す。 */
 function todayInJst(): string {

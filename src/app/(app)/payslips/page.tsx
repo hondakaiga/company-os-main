@@ -30,7 +30,7 @@ import {
 import { PayslipTabs } from './payslip-tabs'
 import { PayrollRulesStatus } from '@/components/payroll-rules-status'
 
-export const metadata = { title: '給与明細 | Company OS' }
+export const metadata = { title: '給与明細' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 

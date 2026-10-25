@@ -10,7 +10,7 @@ import { getUnsettledTotal } from '@/modules/expenses/repository'
 import { listMembers } from '@/modules/members/repository'
 import { listUnsettledByMember } from '@/modules/settlements/repository'
 
-export const metadata = { title: 'ホーム | Company OS' }
+export const metadata = { title: 'ホーム' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 

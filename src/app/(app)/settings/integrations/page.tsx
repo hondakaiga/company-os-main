@@ -19,7 +19,7 @@ import {
 } from '@/modules/integrations/domain/integration'
 import { getIntegrations } from '@/modules/integrations/repository'
 
-export const metadata = { title: '外部連携 | Company OS' }
+export const metadata = { title: '外部連携' }
 
 export default async function IntegrationsPage() {
   const context = await requireMember()
@@ -46,7 +46,7 @@ export default async function IntegrationsPage() {
       <h1>外部連携</h1>
 
       <p className="muted">
-        すべて OFF のままでも Company OS は完全に動作します。
+        すべて OFF のままでも Rakumy は完全に動作します。
         連携は保管場所と見え方を変えるだけで、業務の可否には影響しません。
       </p>
 

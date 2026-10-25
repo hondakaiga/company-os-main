@@ -42,7 +42,7 @@ import {
 
 import { ScheduleEditor, type CalendarActual, type CalendarTransport } from './schedule-editor'
 
-export const metadata = { title: 'カレンダー | Company OS' }
+export const metadata = { title: 'カレンダー' }
 
 function todayInJst(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())

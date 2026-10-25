@@ -1,6 +1,6 @@
 import Link from 'next/link'
 
-export const metadata = { title: 'ログインに失敗しました | Company OS' }
+export const metadata = { title: 'ログインに失敗しました' }
 
 /**
  * ログイン中に Google / Supabase 側でエラーが起きた場合の画面。

@@ -55,7 +55,7 @@ import { LineChart, Sparkline } from '@/components/line-chart'
 
 import { DayDecisionButton } from './day-decision'
 
-export const metadata = { title: '実績の全体 | Company OS' }
+export const metadata = { title: '実績の全体' }
 
 /** 事業をまとめて見るタブの ?b= の値 */
 const OVERVIEW = 'all'

@@ -26,7 +26,7 @@ import {
   yearMonthOfDate,
 } from '@/modules/shared/domain/month'
 
-export const metadata = { title: '週次の実績 | Company OS' }
+export const metadata = { title: '週次の実績' }
 
 const GROUPS: readonly WeeklyGroupBy[] = ['carrier', 'company', 'site']
 

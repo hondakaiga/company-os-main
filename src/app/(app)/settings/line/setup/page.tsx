@@ -17,7 +17,7 @@ import { lineLoginEnvStatus } from '@/modules/line/login-provider'
 
 import { CheckLineLoginForm, CreateLiffForm } from '../link-forms'
 
-export const metadata = { title: 'LINE ログインの導入設定 | Company OS' }
+export const metadata = { title: 'LINE ログインの導入設定' }
 
 export default async function LineSetupPage() {
   const context = await requireMember()

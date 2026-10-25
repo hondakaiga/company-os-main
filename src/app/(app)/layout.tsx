@@ -4,7 +4,7 @@ import { SignOutButton } from '@/app/no-access/sign-out-button'
 import { MainNav, SubNav } from '@/components/nav'
 import { ScreenSearch } from '@/components/screen-search'
 import { resolveAuth } from '@/modules/auth/context'
-import { PRODUCT_LOGO_SRC, PRODUCT_NAME } from '@/modules/shared/product'
+import { PRODUCT_LOGO_ON_DARK_SRC, PRODUCT_LOGO_RATIO, PRODUCT_NAME } from '@/modules/shared/product'
 import { ROLE_LABELS } from '@/modules/auth/domain/roles'
 
 /**
@@ -45,29 +45,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="shell">
       {/*
-        上の帯（A 案）: 会社名 ／ メニュー ／ 名前・ログアウト を 1 本にまとめる。
+        上の帯: ロゴと会社名 ／ メニュー ／ 名前・ログアウト を 1 本にまとめる（紺の帯。2026-10-26）。
         スマホではメニューを画面の下へ移し、名前・ログアウトは右の人のマークの中にしまう。
       */}
       <header className="app-bar">
-        {/*
-          左端: サービス名（どの会社でも同じ。ロゴの枠もここ）と、その下に会社名。
-          2 行にまとめると、PC でもメニューの幅を削らずに両方を出せる。
-        */}
+        {/* 左端: サービスのロゴ（どの会社でも同じ）と、使っている会社の名前・自分の役割 */}
         <div className="app-brand">
-          <span className="app-mark" aria-hidden="true">
-            {PRODUCT_LOGO_SRC !== null ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={PRODUCT_LOGO_SRC} alt="" width={32} height={32} />
-            ) : (
-              PRODUCT_NAME.slice(0, 1)
-            )}
-          </span>
-          <span className="app-brand-text">
-            <span className="app-product">{PRODUCT_NAME}</span>
-            <span className="app-org">
-              <strong>{context.organizationName || '（会社名未設定）'}</strong>
-              <span className="badge app-role">{roleLabel(context.role)}</span>
-            </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className="app-logo"
+            src={PRODUCT_LOGO_ON_DARK_SRC}
+            alt={PRODUCT_NAME}
+            width={Math.round(28 * PRODUCT_LOGO_RATIO)}
+            height={28}
+          />
+          <span className="app-org">
+            <strong>{context.organizationName || '（会社名未設定）'}</strong>
+            <span className="badge app-role">{roleLabel(context.role)}</span>
           </span>
         </div>
 

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { requireMember } from '@/modules/auth/context'
 import { ROLE_LABELS } from '@/modules/auth/domain/roles'
 
-export const metadata = { title: '権限がありません | Company OS' }
+export const metadata = { title: '権限がありません' }
 
 export default async function NoPermissionPage() {
   const context = await requireMember()

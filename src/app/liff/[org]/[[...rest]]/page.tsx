@@ -7,7 +7,7 @@ import { resolveLineLoginConfig } from '@/modules/line/login-provider'
 
 import { LiffLogin } from './liff-login'
 
-export const metadata = { title: 'LINE で開く | Company OS' }
+export const metadata = { title: 'LINE で開く' }
 
 /**
  * LINE の中（LIFF）で開いたときの入口。ADR 0014。

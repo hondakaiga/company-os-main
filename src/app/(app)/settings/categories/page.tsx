@@ -6,7 +6,7 @@ import { listCategories } from '@/modules/expenses/categories/repository'
 
 import { CategoryManager } from './category-manager'
 
-export const metadata = { title: '勘定科目 | Company OS' }
+export const metadata = { title: '勘定科目' }
 
 export default async function CategoriesPage() {
   const context = await requireMember()

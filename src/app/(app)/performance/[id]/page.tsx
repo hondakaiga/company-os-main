@@ -13,7 +13,7 @@ import { businessChoices, loadPerformanceScope } from '@/modules/performance/sco
 import { PerformanceForm } from '../new/performance-form'
 import { transportFieldFor } from '../transport-field'
 
-export const metadata = { title: '実績の詳細 | Company OS' }
+export const metadata = { title: '実績の詳細' }
 
 function todayInJst(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())

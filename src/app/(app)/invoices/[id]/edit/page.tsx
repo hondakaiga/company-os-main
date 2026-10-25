@@ -13,7 +13,7 @@ import {
   todayInJst,
 } from '../../load-form-data'
 
-export const metadata = { title: '請求書の修正 | Company OS' }
+export const metadata = { title: '請求書の修正' }
 
 export default async function EditInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params

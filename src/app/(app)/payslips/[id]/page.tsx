@@ -33,7 +33,7 @@ import { getPayslip } from '@/modules/payslips/repository'
 
 import { CorrectPayslipForm, DiscardPayslipForm, SendPayslipForm } from './send-forms'
 
-export const metadata = { title: '明細 | Company OS' }
+export const metadata = { title: '明細' }
 
 /** PDF の生成とメール送信を 1 回で行うため、既定より長く取る。 */
 export const maxDuration = 60

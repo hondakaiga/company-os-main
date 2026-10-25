@@ -30,7 +30,7 @@ import {
 import { loadPerformanceScope, withBusiness } from '@/modules/performance/scope'
 import { formatYearMonth, monthRange, parseYearMonth, recentYearMonths, yearMonthOfDate } from '@/modules/shared/domain/month'
 
-export const metadata = { title: '自分の実績 | Company OS' }
+export const metadata = { title: '自分の実績' }
 
 function todayInJst(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())

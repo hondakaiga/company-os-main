@@ -15,7 +15,7 @@ import { pickBulkTransportApprovals, summarizeByPayer } from '@/modules/approval
 import { BulkTransportForm } from './bulk-transport-form'
 import { DecisionForm } from './decision-form'
 
-export const metadata = { title: '承認待ち | Company OS' }
+export const metadata = { title: '承認待ち' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 

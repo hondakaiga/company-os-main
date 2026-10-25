@@ -35,7 +35,7 @@ import { ApproveForm, DiscardForm, RecoverForm } from './approve-form'
 import { RecordPaymentForm, VoidPaymentForm } from './payment-forms'
 import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
-export const metadata = { title: '請求書 | Company OS' }
+export const metadata = { title: '請求書' }
 
 /**
  * 承認（送信）の Server Action は、この画面のルートとして実行される。

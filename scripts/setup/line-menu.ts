@@ -17,7 +17,7 @@ import { isValidSlug, richMenuSpec } from './lib'
 import { lineReplaceRichMenu, loadState, saveState } from './services'
 
 async function main(): Promise<void> {
-  console.log(bold('\nCompany OS: LINE のリッチメニューを作り直す'))
+  console.log(bold('\nRakumy: LINE のリッチメニューを作り直す'))
   const slug = await ask('会社の識別子', { validate: (v) => (isValidSlug(v) ? null : '英小文字・数字・ハイフンで') })
   const state = await loadState(slug)
   if (state === null) throw new SetupError('この識別子の記録がありません。npm run setup:company を実行した Mac で行ってください')

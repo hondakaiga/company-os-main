@@ -5,7 +5,7 @@ import { listPartners } from '@/modules/partners/repository'
 
 import { ExpenseForm } from './expense-form'
 
-export const metadata = { title: '経費を申請 | Company OS' }
+export const metadata = { title: '経費を申請' }
 
 /** 今日の日付を 'YYYY-MM-DD'（JST）で返す。 */
 function todayInJst(): string {

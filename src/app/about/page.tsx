@@ -1,6 +1,6 @@
 import Link from 'next/link'
 
-export const metadata = { title: 'Company OS について' }
+export const metadata = { title: { absolute: 'Rakumy について' } }
 
 /**
  * アプリのホームページ（ログイン前に誰でも開ける）。
@@ -12,9 +12,9 @@ export default function AboutPage() {
   return (
     <main className="centered">
       <div className="card" style={{ maxWidth: 720 }}>
-        <h1>Company OS</h1>
+        <h1>Rakumy について</h1>
         <p>
-          Company OS は、会社の中で使う業務アプリです。経費の申請と承認・精算、交通費、
+          Rakumy は、会社の中で使う業務アプリです。経費の申請と承認・精算、交通費、
           請求書の作成と送付、入金の管理、給与明細の配布、日々の実績の登録をまとめて扱います。
         </p>
         <p>

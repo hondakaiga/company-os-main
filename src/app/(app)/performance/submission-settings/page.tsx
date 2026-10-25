@@ -37,7 +37,7 @@ function exceptionRange(today: string): { from: string; to: string } {
   return { from: format(from), to: format(to) }
 }
 
-export const metadata = { title: '提出設定 | Company OS' }
+export const metadata = { title: '提出設定' }
 
 /**
  * 実績の提出設定。

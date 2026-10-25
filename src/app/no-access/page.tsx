@@ -2,7 +2,7 @@ import { accessDeniedMessage, type AccessDeniedReason } from '@/modules/auth/dom
 
 import { SignOutButton } from './sign-out-button'
 
-export const metadata = { title: 'アクセスできません | Company OS' }
+export const metadata = { title: 'アクセスできません' }
 
 const KNOWN_REASONS: readonly AccessDeniedReason[] = [
   'not_a_member',

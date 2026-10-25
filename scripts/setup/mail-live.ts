@@ -16,7 +16,7 @@ import { formatDnsRecords, isValidSlug } from './lib'
 import { deployProduction, loadState, resend, saveState, sleep, vercel, type ResendDomain } from './services'
 
 async function main(): Promise<void> {
-  console.log(bold('\nCompany OS: メールを本番の送信に切り替える'))
+  console.log(bold('\nRakumy: メールを本番の送信に切り替える'))
   const slug = await ask('会社の識別子', { validate: (v) => (isValidSlug(v) ? null : '英小文字・数字・ハイフンで') })
   const state = await loadState(slug)
   if (state === null) throw new SetupError('この識別子の記録がありません。npm run setup:company を実行した Mac で行ってください')

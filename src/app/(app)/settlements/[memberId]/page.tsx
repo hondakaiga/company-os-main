@@ -12,7 +12,7 @@ import { listSettlements } from '@/modules/settlements/repository'
 
 import { SettleForm } from './settle-form'
 
-export const metadata = { title: '社員別の精算 | Company OS' }
+export const metadata = { title: '社員別の精算' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 

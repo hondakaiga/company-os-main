@@ -23,7 +23,7 @@ import { getViewUrl } from '@/modules/files/upload'
 import { listMembers } from '@/modules/members/repository'
 import { listPartners } from '@/modules/partners/repository'
 
-export const metadata = { title: '経費の詳細 | Company OS' }
+export const metadata = { title: '経費の詳細' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
