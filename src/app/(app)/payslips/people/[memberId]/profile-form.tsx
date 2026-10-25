@@ -26,6 +26,7 @@ import {
 } from '@/modules/payroll/domain/rates'
 import { updatePayrollProfileAction } from '@/modules/payroll/actions'
 import { EMPLOYMENT_TYPE_LABELS, EMPLOYMENT_TYPES, type EmploymentType } from '@/modules/payslips/domain/payslip'
+import { BirthDateField } from '@/components/birth-date-field'
 import { IDLE } from '@/modules/shared/action-result'
 
 import { CommuteFields, LeaveEditor, ResidentTaxEditor, StandardHistoryEditor } from './profile-editors'
@@ -105,8 +106,10 @@ export function PayrollProfileForm({
           <h3>全員に入れる欄</h3>
 
           <div className="field">
-            <label htmlFor="birth_date">生年月日</label>
-            <input id="birth_date" name="birth_date" type="date" defaultValue={profile.birthDate ?? ''} />
+            <label id="birth_date-label" htmlFor="birth_date">
+              生年月日
+            </label>
+            <BirthDateField id="birth_date" name="birth_date" defaultValue={profile.birthDate} />
             <p className="hint">
               介護保険料（40〜64 歳）・厚生年金（70 歳まで）・健康保険（75 歳まで）の判定に使います。管理者だけが見られます。
             </p>

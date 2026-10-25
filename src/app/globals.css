@@ -1790,3 +1790,7 @@ textarea[rows='2'] { min-height: 64px; }
 .slip-attendance dd { margin: 0; font-variant-numeric: tabular-nums; }
 /* hidden 属性は、display を持つクラス（.stack・.field-row など）より優先する */
 [hidden] { display: none !important; }
+/* 生年月日（年・月・日の選択欄）。Safari でもカレンダーの欄に頼らず選べるように */
+.date-select { display: flex; gap: 8px; flex-wrap: wrap; }
+.date-select select { width: auto; min-width: 5.5em; }
+.date-select select:first-child { min-width: 11em; }
