@@ -6,6 +6,7 @@ import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import { canEditPayslip } from '@/modules/payslips/domain/payslip'
 import { getPayslip } from '@/modules/payslips/repository'
+import { getPayrollProfile } from '@/modules/payroll/repository'
 
 import { PayslipForm } from '../../payslip-form'
 import { numberOrDraft } from '@/modules/shared/domain/document-number'
@@ -38,7 +39,10 @@ export default async function EditPayslipPage({ params }: { params: Promise<{ id
     )
   }
 
-  const members = await listMembers(context.organizationId)
+  const [members, profile] = await Promise.all([
+    listMembers(context.organizationId),
+    getPayrollProfile(context.organizationId, payslip.memberId),
+  ])
 
   return (
     <main>
@@ -50,7 +54,12 @@ export default async function EditPayslipPage({ params }: { params: Promise<{ id
         members={members.map((member) => ({
           id: member.id,
           name: member.displayName ?? member.invitedEmail,
+          employmentType: member.id === payslip.memberId ? profile.employmentType : null,
+          registrationNumber: member.id === payslip.memberId ? profile.registrationNumber : null,
+          tradeName: member.id === payslip.memberId ? profile.tradeName : null,
         }))}
+        bonusEnabled={context.settings.payroll_bonus_enabled}
+        taxRound={context.settings.tax_round}
         values={{
           payslipId: payslip.id,
           memberId: payslip.memberId,
@@ -59,6 +68,8 @@ export default async function EditPayslipPage({ params }: { params: Promise<{ id
           month: payslip.month,
           payDate: payslip.payDate,
           note: payslip.note,
+          attendance: payslip.attendance,
+          consumptionTaxRate: payslip.consumptionTaxRate,
           earnings: items.filter((item) => item.section === 'earning'),
           deductions: items.filter((item) => item.section === 'deduction'),
         }}

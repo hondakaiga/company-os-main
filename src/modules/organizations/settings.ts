@@ -134,6 +134,12 @@ export const organizationSettingsSchema = z.object({
    * 'next_month' = 翌月徴収（支払月の前月分を引く。法律上の原則）、'same_month' = 当月徴収。
    */
   payroll_social_collection: z.enum(['next_month', 'same_month']).default('next_month'),
+  /**
+   * 賞与の明細（賞与明細書）を使うか（036・ADR 0021）。
+   * 賞与を出さない会社もあるためオプションにし、既定は使わない。
+   * オンにすると、雇用の方に毎月の給与とは別の「賞与明細書」を作れる（同じ月に 1 枚まで）。
+   */
+  payroll_bonus_enabled: z.boolean().default(false),
 
   // ── LINE 通知 ─────────────────────────────────────────────
   /**

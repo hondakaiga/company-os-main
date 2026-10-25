@@ -136,6 +136,56 @@ export function leaveExemption(premium: YearMonth, leaves: readonly LeavePeriod[
   return null
 }
 
+/**
+ * 賞与の社会保険料が、休業で免除になるか（賞与を払った月で判定）。
+ *
+ *   - 産前産後休業: 月の給与と同じ（始めた月から、終わった日の翌日の月の前月まで）
+ *   - 育児休業: 同じ月の範囲で、かつ休業が連続して 1 か月を超えるときだけ（2022 年 10 月からの決まり）。
+ *     月の給与にある「同じ月に 14 日以上」の決まりは、賞与には無い
+ *   - 育児休業の終了日が未定なら免除として扱い、uncertain を立てる（1 か月以内で終わったら直してもらう）
+ */
+export function bonusLeaveExemption(
+  pay: YearMonth,
+  leaves: readonly LeavePeriod[],
+): { leave: LeavePeriod; uncertain: boolean } | null {
+  const target = monthIndex(pay.year, pay.month)
+  for (const leave of leaves) {
+    const start = parse(leave.startsOn)
+    if (start === null) continue
+    if (target < monthIndex(start.year, start.month)) continue
+
+    if (leave.endsOn === null) return { leave, uncertain: leave.kind === 'childcare' }
+    const after = nextDayMonth(leave.endsOn)
+    if (after === null || target >= monthIndex(after.year, after.month)) continue
+    if (leave.kind === 'maternity') return { leave, uncertain: false }
+    if (longerThanOneMonth(leave.startsOn, leave.endsOn)) return { leave, uncertain: false }
+  }
+  return null
+}
+
+/**
+ * 開始日から終了日まで（両端を含む）が 1 か月を超えるか。
+ * 1 か月は、開始日の翌月の同じ日の前日まで（3/15 開始なら 4/14 まで）。それより後に終われば超える。
+ * 翌月に同じ日が無いとき（1/31 開始など）は、翌月の末日までを 1 か月とする。
+ */
+export function longerThanOneMonth(startsOn: string, endsOn: string): boolean {
+  const start = parse(startsOn)
+  const end = parse(endsOn)
+  if (start === null || end === null) return false
+  const nextYear = start.month === 12 ? start.year + 1 : start.year
+  const nextMonth = start.month === 12 ? 1 : start.month + 1
+  // 1 か月の最後の日
+  const lastDay =
+    start.day === 1
+      ? { year: start.year, month: start.month, day: daysInMonth(start.year, start.month) }
+      : start.day - 1 > daysInMonth(nextYear, nextMonth)
+        ? { year: nextYear, month: nextMonth, day: daysInMonth(nextYear, nextMonth) }
+        : { year: nextYear, month: nextMonth, day: start.day - 1 }
+  const key = (value: { year: number; month: number; day: number }): number =>
+    value.year * 10000 + value.month * 100 + value.day
+  return key(end) > key(lastDay)
+}
+
 // ---------------------------------------------------------------------------
 // 標準報酬月額の履歴
 // ---------------------------------------------------------------------------

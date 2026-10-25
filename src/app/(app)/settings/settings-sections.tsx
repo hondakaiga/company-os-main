@@ -425,10 +425,21 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
                 label="給与明細を使う"
                 defaultChecked={settings.payslip_enabled}
               />
-              <p className="hint">給与明細・支払明細書を発行します。オンにすると請求書のメニューに「給与明細」が出ます。</p>
+              <p className="hint">
+                雇用の方に給与明細書、業務委託の方に支払明細書を発行します。オンにすると上のメニューに「給与明細」が出ます。
+              </p>
             </div>
 
             <div className="feature-sub">
+              <Checkbox
+                name="payroll_bonus_enabled"
+                label="賞与の明細を使う（オプション）"
+                defaultChecked={settings.payroll_bonus_enabled}
+              />
+              <p className="hint">
+                オンにすると、雇用の方に毎月の給与とは別の「賞与明細書」を作れます。賞与の社会保険料・所得税も計算します。
+              </p>
+
               <Field
                 label="明細番号の接頭辞"
                 name="payslip_number_prefix"

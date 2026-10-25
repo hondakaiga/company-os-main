@@ -64,6 +64,11 @@ export default async function PayslipPersonPage({
           <Link href={`/payslips/new?member=${memberId}`} className="button">
             この人の明細を作る
           </Link>
+          {context.settings.payroll_bonus_enabled && profile.employmentType !== 'contractor' && (
+            <Link href={`/payslips/new?member=${memberId}&kind=bonus`} className="button secondary">
+              賞与の明細を作る
+            </Link>
+          )}
           <Link href={`/payslips/people?year=${selectedYear}`} className="button secondary">
             人ごとの一覧へ
           </Link>

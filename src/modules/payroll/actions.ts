@@ -9,6 +9,15 @@ import { revalidatePath } from 'next/cache'
 import { recordAudit } from '@/modules/audit/record'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { listMembers } from '@/modules/members/repository'
+import {
+  EMPLOYMENT_TYPES,
+  isPayslipKind,
+  kindsFor,
+  parseRegistrationNumber,
+  type EmploymentType,
+  type PayslipKind,
+} from '@/modules/payslips/domain/payslip'
+import { findPreviousSalary, listBonusesForMember } from '@/modules/payslips/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { checkbox, integer, text } from '@/modules/shared/form-data'
 
@@ -28,6 +37,7 @@ import {
   rulesReviewState,
   type ContractWithholding,
 } from './domain/rates'
+import { calculateBonus } from './domain/bonus'
 import { COMMUTE_METHODS, type CommuteMethod } from './domain/commute'
 import { parseLeavesInput, parseResidentTaxInput, parseStandardHistoryInput } from './domain/profile-json'
 import { getPayrollProfile, payrollCompanyOf, upsertPayrollProfile } from './repository'
@@ -123,7 +133,23 @@ export async function updatePayrollProfileAction(
   const residentTable = parseResidentTaxInput(text(formData, 'resident_tax_table'))
   if (!residentTable.ok) return failure(residentTable.message)
 
+  // 036: 雇用形態と、業務委託の方の登録番号・屋号
+  const employmentRaw = text(formData, 'employment_type')
+  if (employmentRaw !== null && !(EMPLOYMENT_TYPES as readonly string[]).includes(employmentRaw)) {
+    return failure('雇用か業務委託かを選んでください。')
+  }
+  const registration = parseRegistrationNumber(text(formData, 'registration_number') ?? '')
+  if (!registration.ok) {
+    return failure('登録番号は「T」と 13 桁の数字で入れてください（例: T1234567890123）。登録していない方は空のままにします。')
+  }
+  const tradeName = text(formData, 'trade_name')
+  if (tradeName !== null && tradeName.length > 100) return failure('屋号は 100 文字までです。')
+  const employmentType = employmentRaw as EmploymentType | null
+
   const profile: PayrollProfile = {
+    employmentType,
+    registrationNumber: employmentType === 'contractor' ? registration.value : null,
+    tradeName: employmentType === 'contractor' ? tradeName : null,
     birthDate,
     socialInsurance: checkbox(formData, 'social_insurance'),
     healthPrefecture: prefectureRaw,
@@ -175,12 +201,20 @@ export async function updatePayrollProfileAction(
  */
 export async function calculatePayrollAction(input: {
   memberId: string
-  kind: 'salary' | 'contract'
+  kind: PayslipKind
+  /** 給与・賞与: 支給の総額。業務委託: 源泉徴収の対象（税抜の報酬。立替経費を除く） */
   gross: number
+  /** うち非課税の通勤手当など（給与だけ） */
   commute: number
   payDate: string | null
   year: number
   month: number
+  /** 賞与: 前月の社会保険料等控除後の給与。undefined なら前月の給与明細から探す */
+  previousSalary?: number | null
+  /** 賞与: 計算の対象の期間が 6 か月を超える */
+  longPeriod?: boolean
+  /** 直している明細（賞与の累計から除く） */
+  payslipId?: string | null
 }): Promise<PayrollResult> {
   const context = await requireMember()
   requireCapability(context, 'payslip.manage')
@@ -189,8 +223,11 @@ export async function calculatePayrollAction(input: {
   if (!members.some((member) => member.id === input.memberId)) {
     return { ok: false, message: '先に「誰の明細か」を選んでください。' }
   }
-  if (input.kind !== 'salary' && input.kind !== 'contract') {
+  if (!isPayslipKind(input.kind)) {
     return { ok: false, message: '支払の種類を選んでください。' }
+  }
+  if (input.kind === 'bonus' && !context.settings.payroll_bonus_enabled) {
+    return { ok: false, message: '賞与の明細は、会社設定 →「給与」のタブでオンにすると使えます。' }
   }
   if (!Number.isSafeInteger(input.gross) || !Number.isSafeInteger(input.commute)) {
     return { ok: false, message: '金額は整数で入れてください。' }
@@ -209,9 +246,48 @@ export async function calculatePayrollAction(input: {
   if (input.payDate !== null && !isDate(input.payDate)) {
     return { ok: false, message: '支払日を正しく入れてください。' }
   }
+  if (
+    input.previousSalary !== undefined &&
+    input.previousSalary !== null &&
+    (!Number.isSafeInteger(input.previousSalary) || input.previousSalary < 0 || input.previousSalary > 100_000_000)
+  ) {
+    return { ok: false, message: '前月の給与は 0 以上の整数で入れてください。' }
+  }
 
   const profile = await getPayrollProfile(context.organizationId, input.memberId)
-  const result = calculatePayroll(input, profile, payrollCompanyOf(context.settings))
+  const company = payrollCompanyOf(context.settings)
+
+  let result: PayrollResult
+  if (input.kind === 'bonus') {
+    if (input.payDate === null) {
+      return { ok: false, message: '支払日を入れてください（賞与は、払った月の料率・上限・税額表で計算します）。' }
+    }
+    let previousSalary: number | null
+    let previousNote: string | null = null
+    if (input.previousSalary === undefined) {
+      const found = await findPreviousSalary(context.organizationId, input.memberId, input.payDate)
+      previousSalary = found?.amount ?? null
+      if (found !== null) previousNote = `前月の給与 ${found.amount.toLocaleString('ja-JP')} 円は ${found.label} から出しました（違うときは欄に入れて計算し直してください）`
+    } else {
+      previousSalary = input.previousSalary
+    }
+    const priorBonuses = await listBonusesForMember(context.organizationId, input.memberId, input.payslipId ?? null)
+    result = calculateBonus(
+      { gross: input.gross, payDate: input.payDate, previousSalary, longPeriod: input.longPeriod === true, priorBonuses },
+      profile,
+      company,
+    )
+    if (result.ok && previousNote !== null) result.basis.push(previousNote)
+  } else {
+    result = calculatePayroll({ ...input, kind: input.kind }, profile, company)
+  }
+
+  // 雇用形態と明細の種類が合っていなければ知らせる
+  if (result.ok && profile.employmentType !== null && !kindsFor(profile.employmentType, true).includes(input.kind)) {
+    result.warnings.unshift(
+      `この方は人ごとの給与設定で「${profile.employmentType === 'contractor' ? '業務委託' : '雇用'}」になっています。明細の種類を確かめてください。`,
+    )
+  }
   // 法令の値の確認期限が切れていたら、結果に必ず書き添える（改正が反映されていないかもしれない）
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
   if (result.ok && rulesReviewState(today) === 'overdue') {

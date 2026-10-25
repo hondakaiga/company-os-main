@@ -1037,8 +1037,12 @@ begin
   r := public.save_payslip(null, owner_member, 'contract', 2026, 13, null, null, items);
   perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_month', '13 月は作れない');
 
-  r := public.save_payslip(null, owner_member, 'bonus', 2026, 10, null, null, items);
+  r := public.save_payslip(null, owner_member, 'gift', 2026, 10, null, null, items);
   perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_kind', '知らない種類は作れない');
+
+  r := public.save_payslip(null, owner_member, 'bonus', 2026, 10, '2026-12-10', null, items);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'bonus_disabled',
+    '賞与はオプション。会社設定でオンにしていない会社は作れない（036）');
 
   r := public.save_payslip(null, owner_member, 'salary', 2026, 10, null, null, '[]'::jsonb);
   perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'items_required', '行が無い明細は作れない');
@@ -1188,6 +1192,192 @@ begin
     'A社の owner は B社の明細を破棄できない');
 
   perform set_config('role', 'postgres', true);
+end;
+$$;
+
+
+-- =============================================================================
+-- 036: 給与明細書・賞与明細書・支払明細書の書式
+-- =============================================================================
+do $$
+declare
+  beta  uuid := (select id from public.organizations where slug = 'beta');
+  owner_user uuid; owner_member uuid; staff_member uuid;
+  r jsonb;
+  slip uuid; bonus1 uuid;
+  row_ public.payslips%rowtype;
+  blocked boolean;
+begin
+  raise notice '--- 明細の書式（036） ---';
+
+  select m.user_id, m.id into owner_user, owner_member from public.organization_members m
+   where m.organization_id = beta and m.role = 'owner' and m.user_id is not null limit 1;
+  select m.id into staff_member from public.organization_members m
+   where m.organization_id = beta and m.role = 'member' and m.user_id is not null limit 1;
+
+  -- 業務委託の方の登録番号・屋号（宛名に凍結される）
+  insert into public.member_payroll_profiles (organization_id, member_id, employment_type, registration_number, trade_name)
+  values (beta, staff_member, 'contractor', 'T1234567890123', 'スタッフ企画')
+  on conflict (organization_id, member_id) do update
+     set employment_type = excluded.employment_type,
+         registration_number = excluded.registration_number,
+         trade_name = excluded.trade_name;
+
+  blocked := false;
+  begin
+    update public.member_payroll_profiles set registration_number = '1234567890123'
+     where organization_id = beta and member_id = staff_member;
+  exception when check_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '登録番号は T＋13 桁だけ');
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(owner_user);
+
+  -- 業務委託: 税抜の報酬に消費税 10%。立替経費は対象外
+  r := public.save_payslip(null, staff_member, 'contract', 2026, 7, '2026-08-25', null,
+         jsonb_build_array(
+           jsonb_build_object('section','earning','name','業務委託報酬','amount',300001,'taxable',true),
+           jsonb_build_object('section','earning','name','立替経費','amount',4080,'taxable',false),
+           jsonb_build_object('section','deduction','name','源泉徴収税','amount',30630)),
+         '{}'::jsonb, 10);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '業務委託の明細を消費税つきで作れる');
+  slip := (r ->> 'payslip_id')::uuid;
+  perform pg_temp.assert((r ->> 'consumption_tax')::bigint = 30000,
+    '消費税は税抜の報酬の合計 × 10% を 1 回だけ端数処理（300,001 × 10% = 30,000.1 → 30,000）');
+  perform pg_temp.assert((r ->> 'gross_total')::bigint = 300001 + 4080 + 30000, '支給の合計 = 行の合計 + 消費税');
+  perform pg_temp.assert((r ->> 'net_total')::bigint = 300001 + 4080 + 30000 - 30630, 'お支払額 = 支給の合計 − 控除');
+
+  perform set_config('role', 'postgres', true);
+  select * into row_ from public.payslips where id = slip;
+  perform pg_temp.assert(row_.taxable_total = 300001, '税の対象（税抜の報酬）だけを taxable_total に持つ');
+  perform pg_temp.assert(row_.consumption_tax_rate = 10, '消費税率を持つ');
+  perform pg_temp.assert(row_.recipient_snapshot ->> 'registration_number' = 'T1234567890123', '登録番号を宛名に凍結する');
+  perform pg_temp.assert(row_.recipient_snapshot ->> 'trade_name' = 'スタッフ企画', '屋号を宛名に凍結する');
+  perform pg_temp.assert(
+    (select taxable from public.payslip_items where payslip_id = slip and name = '立替経費') = false,
+    '行ごとに税の対象かを持つ');
+  perform set_config('role', 'authenticated', true);
+
+  r := public.save_payslip(null, owner_member, 'salary', 2026, 7, null, null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','基本給','amount',200000)),
+         '{}'::jsonb, 10);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_tax_rate', '消費税率は業務委託だけ');
+
+  r := public.save_payslip(null, staff_member, 'contract', 2026, 6, null, null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','報酬','amount',1000)),
+         '{}'::jsonb, 5);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_tax_rate', '消費税率は 10% か 8% だけ');
+
+  r := public.save_payslip(null, owner_member, 'salary', 2026, 7, null, null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','基本給','amount','x')));
+  perform pg_temp.assert(false, '数でない金額は通らない（ここには来ない）');
+exception when invalid_text_representation then
+  perform pg_temp.assert(true, '数でない金額は通らない');
+end;
+$$;
+
+do $$
+declare
+  beta  uuid := (select id from public.organizations where slug = 'beta');
+  owner_user uuid; owner_member uuid;
+  r jsonb;
+  salary_slip uuid; bonus1 uuid;
+  blocked boolean;
+begin
+  select m.user_id, m.id into owner_user, owner_member from public.organization_members m
+   where m.organization_id = beta and m.role = 'owner' and m.user_id is not null limit 1;
+
+  perform set_config('role', 'authenticated', true);
+  perform auth.set_test_user(owner_user);
+
+  -- 給与明細書: 勤怠と非課税の通勤手当
+  r := public.save_payslip(null, owner_member, 'salary', 2026, 7, '2026-07-25', null,
+         jsonb_build_array(
+           jsonb_build_object('section','earning','name','基本給','amount',250000),
+           jsonb_build_object('section','earning','name','通勤手当','amount',12000,'taxable',false),
+           jsonb_build_object('section','deduction','name','健康保険料','amount',12475)),
+         jsonb_build_object('work_days', 20, 'overtime_hours', 12.5), null);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '給与明細書を勤怠つきで作れる');
+  salary_slip := (r ->> 'payslip_id')::uuid;
+  perform set_config('role', 'postgres', true);
+  perform pg_temp.assert(
+    (select attendance ->> 'overtime_hours' = '12.5' and taxable_total = 250000 and consumption_tax = 0
+       from public.payslips where id = salary_slip),
+    '勤怠を持ち、所得税の対象は非課税の通勤手当を除いた額');
+  perform set_config('role', 'authenticated', true);
+
+  r := public.save_payslip(null, owner_member, 'salary', 2026, 8, null, null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','基本給','amount',1000)),
+         jsonb_build_object('bonus_days', 1), null);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_attendance', '知らない勤怠の項目は入れられない');
+
+  r := public.save_payslip(null, owner_member, 'salary', 2026, 8, null, null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','基本給','amount',1000)),
+         jsonb_build_object('work_days', -1), null);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_attendance', '勤怠にマイナスは入れられない');
+
+  r := public.save_payslip(null, owner_member, 'salary', 2026, 8, null, null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','基本給','amount',1000)),
+         jsonb_build_object('work_days', '20'), null);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_attendance', '勤怠は数で入れる');
+
+  r := public.save_payslip(null, owner_member, 'salary', 2026, 8, null, null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','基本給','amount',1000,'taxable','no')));
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_item', '税の対象は true / false で入れる');
+
+  -- 賞与: 会社設定でオンにすると、同じ月の給与とは別に 1 枚作れる
+  perform set_config('role', 'postgres', true);
+  insert into public.organization_settings (organization_id, key, value)
+  values (beta, 'payroll_bonus_enabled', 'true'::jsonb)
+  on conflict (organization_id, key) do update set value = excluded.value;
+  perform set_config('role', 'authenticated', true);
+
+  r := public.save_payslip(null, owner_member, 'bonus', 2026, 7, '2026-07-10', null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','賞与','amount',500000)),
+         jsonb_build_object('work_days', 20), null);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'invalid_attendance', '賞与明細書に勤怠は入れない');
+
+  r := public.save_payslip(null, owner_member, 'bonus', 2026, 7, '2026-07-10', null,
+         jsonb_build_array(jsonb_build_object('section','earning','name','賞与','amount',500000)));
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '同じ月の給与明細とは別に、賞与明細を 1 枚作れる');
+  bonus1 := (r ->> 'payslip_id')::uuid;
+
+  blocked := false;
+  begin
+    r := public.save_payslip(null, owner_member, 'bonus', 2026, 7, '2026-07-20', null,
+           jsonb_build_array(jsonb_build_object('section','earning','name','賞与','amount',1000)));
+  exception when unique_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '同じ人の同じ月の賞与は 2 枚作れない');
+
+  blocked := false;
+  begin
+    r := public.save_payslip(null, owner_member, 'contract', 2026, 7, null, null,
+           jsonb_build_array(jsonb_build_object('section','earning','name','報酬','amount',1000)));
+  exception when unique_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '給与明細と業務委託の明細は、同じ人の同じ月に 2 枚作れない（これまでどおり）');
+
+  -- 送信済みは、足した列も変えられない
+  r := public.assign_payslip_number(salary_slip);
+  perform set_config('role', 'postgres', true);
+  update public.payslips set status = 'sent', sent_at = now(), approved_by = owner_member, approved_at = now()
+   where id = salary_slip;
+  blocked := false;
+  begin
+    update public.payslips set attendance = '{"work_days": 1}'::jsonb where id = salary_slip;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '送信済みの明細は勤怠を書き換えられない');
+  blocked := false;
+  begin
+    update public.payslips set consumption_tax = 1, consumption_tax_rate = 10 where id = salary_slip;
+  exception when others then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '送信済みの明細は消費税を書き換えられない');
+
+  delete from public.organization_settings where organization_id = beta and key = 'payroll_bonus_enabled';
 end;
 $$;
 

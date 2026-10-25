@@ -40,10 +40,22 @@ function sample(kind: PayslipKind, lineCount = 5) {
       month: 10,
       payDate: '2026-11-25',
       note: '不明な点があればご連絡ください。',
-      recipient: { name: '本田 海河', employeeCode: 'E-001' },
-      earnings,
+      recipient: {
+        name: '本田 海河',
+        employeeCode: 'E-001',
+        registrationNumber: kind === 'contract' ? 'T1234567890123' : null,
+        tradeName: kind === 'contract' ? 'ホンダ企画' : null,
+      },
+      earnings: kind === 'contract' ? [...earnings, { name: '立替経費（交通費）', amount: 4_080, taxable: false }] : earnings,
       deductions,
-      totals: { gross, deduction, net: gross - deduction },
+      totals:
+        kind === 'contract'
+          ? { gross: gross + 4_080 + Math.round(gross / 10), deduction, net: gross + 4_080 + Math.round(gross / 10) - deduction }
+          : { gross, deduction, net: gross - deduction },
+      attendance: { work_days: 20, absence_days: 0, paid_leave_days: 1, work_hours: 160, overtime_hours: 12.5 },
+      taxableTotal: gross,
+      consumptionTaxRate: kind === 'contract' ? 10 : null,
+      consumptionTax: kind === 'contract' ? Math.round(gross / 10) : 0,
     },
     {
       companyName: 'ベータ工業',
@@ -69,12 +81,19 @@ describe('明細 PDF の生成', () => {
     if (process.env['PAYSLIP_PDF_OUT']) writeFileSync(process.env['PAYSLIP_PDF_OUT'], pdf)
   })
 
-  it('給与明細でも作れる', async () => {
+  it('給与明細書でも作れる（勤怠・支給・控除・合計）', async () => {
     const pdf = await renderPayslipPdf(sample('salary'))
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
 
     if (process.env['PAYSLIP_PDF_OUT_SALARY'])
       writeFileSync(process.env['PAYSLIP_PDF_OUT_SALARY'], pdf)
+  })
+
+  it('賞与明細書でも作れる', async () => {
+    const pdf = await renderPayslipPdf(sample('bonus', 1))
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+
+    if (process.env['PAYSLIP_PDF_OUT_BONUS']) writeFileSync(process.env['PAYSLIP_PDF_OUT_BONUS'], pdf)
   })
 
   it('項目が多くても生成でき、複数ページになる', async () => {

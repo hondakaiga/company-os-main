@@ -1,5 +1,9 @@
 /**
- * 給与明細 / 支払明細書の PDF。
+ * 給与明細書・賞与明細書・支払明細書の PDF（ADR 0021）。
+ *
+ * 【書式は 2 つ】
+ *   雇用（給与明細書・賞与明細書）: 勤怠 → 支給 → 控除（社会保険・税・そのほか）→ 合計
+ *   業務委託（支払明細書）: 報酬（税抜）・消費税 → 立替経費 → 差引 → お支払額。支払先の登録番号を載せる
  *
  * 【ここでは内容を決めない】
  *   何を載せるかは domain/pdf-model.ts が決める。
@@ -24,7 +28,7 @@ import path from 'node:path'
 
 import { Document, Font, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer'
 
-import type { PayslipPdfModel } from './domain/pdf-model'
+import type { ContractPdfModel, EmploymentPdfModel, PayslipPdfModel, PayslipPdfRow } from './domain/pdf-model'
 
 const FONT_DIR = path.join(process.cwd(), 'assets', 'fonts')
 const FAMILY = 'NotoSansJP'
@@ -132,6 +136,41 @@ const styles = StyleSheet.create({
   colAmount: { width: '38%', textAlign: 'right' },
   empty: { paddingVertical: 6, paddingHorizontal: 6, color: '#7b8794' },
   notes: { marginTop: 16, borderWidth: 0.5, borderColor: LINE, padding: 6, fontSize: 8 },
+
+  // 勤怠（給与明細書の上の段）。4 列の升目
+  attendance: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, borderTopColor: INK },
+  attendanceCell: {
+    width: '25%',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    borderBottomWidth: 0.5,
+    borderBottomColor: LINE,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  attendanceLabel: { color: '#52606d' },
+  attendanceValue: { textAlign: 'right' },
+
+  // 合計の段（右寄せの枠）。いちばん下の行が差引支給額・お支払額
+  summary: { marginTop: 14, marginLeft: '40%', borderWidth: 1.5, borderColor: INK },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderBottomWidth: 0.5,
+    borderBottomColor: LINE,
+  },
+  summaryNet: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingTop: 5,
+    paddingBottom: 7,
+    paddingHorizontal: 8,
+    backgroundColor: TINT,
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
   footer: {
     position: 'absolute',
     bottom: 18,
@@ -147,10 +186,14 @@ function Rows({
   title,
   rows,
   total,
+  totalLabel = '合計',
+  extra,
 }: {
   title: string
-  rows: PayslipPdfModel['earnings']
-  total: string
+  rows: PayslipPdfRow[]
+  total: string | null
+  totalLabel?: string
+  extra?: PayslipPdfRow | null
 }) {
   return (
     <View style={styles.section}>
@@ -172,12 +215,140 @@ function Rows({
           ))
         )}
 
-        <View style={styles.subtotalRow}>
-          <Text style={[styles.cell, styles.colName]}>合計</Text>
-          <Text style={[styles.cell, styles.colAmount]}>{total}</Text>
-        </View>
+        {extra !== undefined && extra !== null && (
+          <View style={styles.row}>
+            <Text style={[styles.cell, styles.colName]}>{extra.name}</Text>
+            <Text style={[styles.cell, styles.colAmount]}>{extra.amount}</Text>
+          </View>
+        )}
+
+        {total !== null && (
+          <View style={styles.subtotalRow}>
+            <Text style={[styles.cell, styles.colName]}>{totalLabel}</Text>
+            <Text style={[styles.cell, styles.colAmount]}>{total}</Text>
+          </View>
+        )}
       </View>
     </View>
+  )
+}
+
+function Header({ model }: { model: PayslipPdfModel }) {
+  return (
+    <>
+      <Text style={styles.meta}>
+        {model.slipNumber}
+        {'\n'}
+        {model.payDateLine}
+      </Text>
+
+      <Text style={styles.title}>{model.title}</Text>
+      <Text style={styles.period}>{model.period}</Text>
+
+      <View style={styles.headRow}>
+        <View style={styles.recipient}>
+          <Text style={styles.recipientName}>{model.recipientLines[0]}</Text>
+          {model.recipientLines.slice(1).map((line) => (
+            <Text key={line} style={styles.recipientSub}>
+              {line}
+            </Text>
+          ))}
+        </View>
+
+        <View style={styles.issuer}>
+          {model.issuerLines.map((line, index) => (
+            <Text key={`${line}-${index}`} style={index === 0 ? styles.issuerName : undefined}>
+              {line}
+            </Text>
+          ))}
+        </View>
+      </View>
+    </>
+  )
+}
+
+function Summary({ model }: { model: PayslipPdfModel }) {
+  return (
+    <View style={styles.summary} wrap={false}>
+      {model.summary.map((item) => (
+        <View key={item.label} style={styles.summaryRow}>
+          <Text>{item.label}</Text>
+          <Text>{item.value}</Text>
+        </View>
+      ))}
+      <View style={styles.summaryNet}>
+        <Text>{model.netLabel}</Text>
+        <Text>{model.netAmount}</Text>
+      </View>
+    </View>
+  )
+}
+
+function Notes({ notes }: { notes: string[] }) {
+  if (notes.length === 0) return null
+  return (
+    <View style={styles.notes}>
+      {notes.map((note, index) => (
+        <Text key={`${note}-${index}`}>{note}</Text>
+      ))}
+    </View>
+  )
+}
+
+/** 給与明細書・賞与明細書 */
+function EmploymentBody({ model }: { model: EmploymentPdfModel }) {
+  return (
+    <>
+      {model.attendance.length > 0 && (
+        <View style={styles.section} wrap={false}>
+          <Text style={styles.sectionTitle}>勤怠</Text>
+          <View style={styles.attendance}>
+            {model.attendance.map((item) => (
+              <View key={item.label} style={styles.attendanceCell}>
+                <Text style={styles.attendanceLabel}>{item.label}</Text>
+                <Text style={styles.attendanceValue}>{item.value}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+
+      <Rows title="支給" rows={model.earnings} total={model.earningTotal} totalLabel="総支給額" />
+
+      {model.deductionGroups.length === 0 ? (
+        <Rows title="控除" rows={[]} total={model.deductionTotal} totalLabel="控除合計" />
+      ) : (
+        model.deductionGroups.map((group, index) => (
+          <Rows
+            key={group.title}
+            title={`控除（${group.title}）`}
+            rows={group.rows}
+            total={index === model.deductionGroups.length - 1 ? model.deductionTotal : null}
+            totalLabel="控除合計"
+          />
+        ))
+      )}
+
+      <Summary model={model} />
+    </>
+  )
+}
+
+/** 支払明細書（業務委託） */
+function ContractBody({ model }: { model: ContractPdfModel }) {
+  return (
+    <>
+      <Rows
+        title="報酬"
+        rows={model.taxLine === null ? model.fees : [...model.fees, { name: '小計（税抜）', amount: model.feeSubtotal }]}
+        extra={model.taxLine}
+        total={model.feeTotal}
+        totalLabel={model.taxLine === null ? '報酬の合計' : '報酬の合計（税込）'}
+      />
+      {model.expenses.length > 0 && <Rows title="立替経費" rows={model.expenses} total={model.expenseTotal} />}
+      <Rows title="差引" rows={model.withholdings} total={model.deductionTotal} totalLabel="差引の合計" />
+      <Summary model={model} />
+    </>
   )
 }
 
@@ -185,49 +356,9 @@ function PayslipDocument({ model }: { model: PayslipPdfModel }) {
   return (
     <Document title={`${model.title} ${model.slipNumber}`} language="ja">
       <Page size="A4" style={styles.page}>
-        <Text style={styles.meta}>
-          {model.slipNumber}
-          {'\n'}
-          {model.payDateLine}
-        </Text>
-
-        <Text style={styles.title}>{model.title}</Text>
-        <Text style={styles.period}>{model.period}</Text>
-
-        <View style={styles.headRow}>
-          <View style={styles.recipient}>
-            <Text style={styles.recipientName}>{model.recipientLines[0]}</Text>
-            {model.recipientLines.slice(1).map((line) => (
-              <Text key={line} style={styles.recipientSub}>
-                {line}
-              </Text>
-            ))}
-          </View>
-
-          <View style={styles.issuer}>
-            {model.issuerLines.map((line, index) => (
-              <Text key={`${line}-${index}`} style={index === 0 ? styles.issuerName : undefined}>
-                {line}
-              </Text>
-            ))}
-          </View>
-        </View>
-
-        <View style={styles.amountBox}>
-          <Text style={styles.amountLabel}>{model.netLabel}</Text>
-          <Text style={styles.amountValue}>{model.netAmount}</Text>
-        </View>
-
-        <Rows title={model.earningLabel} rows={model.earnings} total={model.earningTotal} />
-        <Rows title={model.deductionLabel} rows={model.deductions} total={model.deductionTotal} />
-
-        {model.notes.length > 0 && (
-          <View style={styles.notes}>
-            {model.notes.map((note, index) => (
-              <Text key={`${note}-${index}`}>{note}</Text>
-            ))}
-          </View>
-        )}
+        <Header model={model} />
+        {model.format === 'employment' ? <EmploymentBody model={model} /> : <ContractBody model={model} />}
+        <Notes notes={model.notes} />
 
         <Text
           style={styles.footer}

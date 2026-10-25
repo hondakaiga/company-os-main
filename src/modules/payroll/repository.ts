@@ -30,6 +30,9 @@ import { CONTRACT_WITHHOLDINGS, isPrefecture, type ContractWithholding } from '.
 
 interface ProfileRow {
   member_id: string
+  employment_type: string | null
+  registration_number: string | null
+  trade_name: string | null
   birth_date: string | null
   social_insurance: boolean
   health_prefecture: string | null
@@ -54,10 +57,13 @@ interface ProfileRow {
 }
 
 const COLUMNS =
-  'member_id, birth_date, social_insurance, health_prefecture, employment_insurance, standard_monthly, withholding_column, dependents, resident_tax_june, resident_tax_monthly, contract_withholding, is_officer, non_resident, commute_method, commute_distance_km, commute_transit_monthly, commute_parking_monthly, social_acquired_on, social_lost_on, standard_history, leaves, resident_tax_table'
+  'member_id, employment_type, registration_number, trade_name, birth_date, social_insurance, health_prefecture, employment_insurance, standard_monthly, withholding_column, dependents, resident_tax_june, resident_tax_monthly, contract_withholding, is_officer, non_resident, commute_method, commute_distance_km, commute_transit_monthly, commute_parking_monthly, social_acquired_on, social_lost_on, standard_history, leaves, resident_tax_table'
 
 function toProfile(row: ProfileRow): PayrollProfile {
   return {
+    employmentType: row.employment_type === 'employee' || row.employment_type === 'contractor' ? row.employment_type : null,
+    registrationNumber: row.registration_number,
+    tradeName: row.trade_name,
     birthDate: row.birth_date,
     socialInsurance: row.social_insurance,
     healthPrefecture: isPrefecture(row.health_prefecture) ? row.health_prefecture : null,
@@ -129,6 +135,9 @@ export async function upsertPayrollProfile(
 ): Promise<void> {
   const supabase = await createClient()
   const values = {
+    employment_type: profile.employmentType,
+    registration_number: profile.registrationNumber,
+    trade_name: profile.tradeName,
     birth_date: profile.birthDate,
     social_insurance: profile.socialInsurance,
     health_prefecture: profile.healthPrefecture,

@@ -1,7 +1,13 @@
 'use client'
 
 /**
- * 給与明細 / 支払明細書の入力。
+ * 給与明細書・賞与明細書・支払明細書の入力（ADR 0021）。
+ *
+ * 【種類で書式が変わる】
+ *   給与明細書（雇用・毎月）: 勤怠・支給・控除。支給の行に「非課税」（通勤手当など）の印
+ *   賞与明細書（雇用・オプション）: 支給・控除。前月の給与から所得税の率を選ぶ
+ *   支払明細書（業務委託）: 税抜の報酬・消費税・立替経費・源泉徴収税。相手の登録番号を載せる
+ *   選べる種類は、人ごとの給与設定の「雇用か業務委託か」で決まる。
  *
  * 【支給と控除を分けて並べる】
  *   1 つの並びに「金額にマイナスを入れたら控除」とすると、
@@ -9,11 +15,7 @@
  *
  * 【合計をその場で出す】
  *   保存してから金額を知る形にすると、桁の間違いに気づけない。
- *   ここで出す合計は目安で、保存される値は DB が行から計算する。
- *
- * 【よく使う項目を押して足せる】
- *   毎回ゼロから項目名を打つのは手間が大きい。
- *   一般的な名前だけを候補に置き、金額は入れない（会社ごとに違うため）。
+ *   ここで出す合計は目安で、保存される値は DB が行から計算する（消費税も同じ式）。
  */
 
 import { useActionState, useMemo, useRef, useState, useTransition } from 'react'
@@ -23,17 +25,29 @@ import { calculatePayrollAction } from '@/modules/payroll/actions'
 import { AUTO_DEDUCTION_NAMES, type PayrollResult } from '@/modules/payroll/domain/calculate'
 import { savePayslipAction } from '@/modules/payslips/actions'
 import {
+  ATTENDANCE_FIELDS,
+  CONSUMPTION_TAX_RATES,
   DEDUCTION_LABELS,
   EARNING_LABELS,
+  EMPLOYMENT_TYPE_LABELS,
   NET_LABELS,
-  PAYSLIP_KINDS,
+  NON_TAXABLE_LABELS,
   PAYSLIP_KIND_LABELS,
+  PAYSLIP_TITLES,
   SUGGESTED_ITEMS,
+  kindsFor,
+  memberKindKey as previousKey,
   previewTotals,
+  suggestTaxable,
+  type Attendance,
+  type AttendanceKey,
+  type ConsumptionTaxRate,
+  type EmploymentType,
   type PayslipKind,
   type PayslipSection,
 } from '@/modules/payslips/domain/payslip'
 import { IDLE, type ActionResult } from '@/modules/shared/action-result'
+import type { RoundMode } from '@/modules/shared/domain/integer-math'
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
@@ -41,6 +55,16 @@ interface Row {
   key: number
   name: string
   amount: string
+  /** 支給の行だけ使う。税の対象か */
+  taxable: boolean
+  /** 「税の対象か」を人が触ったか（触っていなければ、項目名から目安を入れる） */
+  taxableTouched: boolean
+}
+
+export interface PayslipLine {
+  name: string
+  amount: number
+  taxable?: boolean
 }
 
 export interface PayslipFormValues {
@@ -51,17 +75,29 @@ export interface PayslipFormValues {
   month: number
   payDate: string | null
   note: string | null
-  earnings: ReadonlyArray<{ name: string; amount: number }>
-  deductions: ReadonlyArray<{ name: string; amount: number }>
+  attendance: Attendance
+  consumptionTaxRate: ConsumptionTaxRate | null
+  earnings: ReadonlyArray<PayslipLine>
+  deductions: ReadonlyArray<PayslipLine>
 }
 
-/** 人ごとの前回の明細（新しく作るとき、前回の内容から始めるため） */
+export interface PayslipMemberOption {
+  id: string
+  name: string
+  employmentType: EmploymentType | null
+  registrationNumber: string | null
+  tradeName: string | null
+}
+
+/** 人ごと・種類ごとの前回の明細（新しく作るとき、前回の内容から始めるため） */
 export interface PreviousPayslip {
   /** 例: 2026年9月分 */
   label: string
   kind: PayslipKind
-  earnings: ReadonlyArray<{ name: string; amount: number }>
-  deductions: ReadonlyArray<{ name: string; amount: number }>
+  attendance: Attendance
+  consumptionTaxRate: ConsumptionTaxRate | null
+  earnings: ReadonlyArray<PayslipLine>
+  deductions: ReadonlyArray<PayslipLine>
 }
 
 function isBlank(rows: readonly Row[]): boolean {
@@ -101,25 +137,33 @@ function Messages({ state }: { state: ActionResult }) {
 }
 
 let nextKey = 1
-function toRows(items: ReadonlyArray<{ name: string; amount: number }>): Row[] {
-  const rows = items.map((item) => ({
+function emptyRow(name = ''): Row {
+  return { key: nextKey++, name, amount: '', taxable: true, taxableTouched: false }
+}
+
+function toRows(items: ReadonlyArray<PayslipLine>): Row[] {
+  const rows: Row[] = items.map((item) => ({
     key: nextKey++,
     name: item.name,
     amount: String(item.amount),
+    taxable: item.taxable !== false,
+    taxableTouched: true,
   }))
   // 必ず 1 行は空けておく。足すボタンを押さなくても打ち始められる
-  rows.push({ key: nextKey++, name: '', amount: '' })
+  rows.push(emptyRow())
   return rows
 }
 
 function Section({
   section,
+  kind,
   title,
   rows,
   setRows,
   suggestions,
 }: {
   section: PayslipSection
+  kind: PayslipKind
   title: string
   rows: Row[]
   setRows: (next: Row[]) => void
@@ -128,10 +172,17 @@ function Section({
   const update = (key: number, patch: Partial<Row>): void =>
     setRows(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
 
-  const add = (name = ''): void => setRows([...rows, { key: nextKey++, name, amount: '' }])
+  const rename = (row: Row, name: string): void =>
+    update(row.key, row.taxableTouched ? { name } : { name, taxable: suggestTaxable(kind, name) })
+
+  const add = (name = ''): void =>
+    setRows([...rows, { ...emptyRow(name), taxable: name === '' ? true : suggestTaxable(kind, name) }])
 
   const remove = (key: number): void =>
     setRows(rows.length <= 1 ? rows : rows.filter((row) => row.key !== key))
+
+  const earning = section === 'earning'
+  const taxLabel = kind === 'contract' ? '立替経費' : '非課税'
 
   return (
     <section className="panel">
@@ -142,7 +193,10 @@ function Section({
           <thead>
             <tr>
               <th>項目</th>
-              <th className="amount">金額（円）</th>
+              <th className="amount">
+                金額（円{kind === 'contract' && earning ? '・税抜' : ''}）
+              </th>
+              {earning && <th>{taxLabel}</th>}
               <th>操作</th>
             </tr>
           </thead>
@@ -153,7 +207,7 @@ function Section({
                   <input
                     name={`${section}_name`}
                     value={row.name}
-                    onChange={(event) => update(row.key, { name: event.target.value })}
+                    onChange={(event) => rename(row, event.target.value)}
                     placeholder="項目名"
                     aria-label={`${title}の項目名`}
                   />
@@ -173,6 +227,20 @@ function Section({
                     style={{ width: '8em', textAlign: 'right' }}
                   />
                 </td>
+                {earning && (
+                  <td>
+                    <input type="hidden" name={`${section}_taxable`} value={row.taxable ? '1' : '0'} />
+                    <label className="choice">
+                      <input
+                        type="checkbox"
+                        checked={!row.taxable}
+                        onChange={(event) => update(row.key, { taxable: !event.target.checked, taxableTouched: true })}
+                        aria-label={`${row.name || title}を${taxLabel}にする`}
+                      />
+                      <span className="sr-only">{taxLabel}</span>
+                    </label>
+                  </td>
+                )}
                 <td className="row-actions">
                   <button
                     type="button"
@@ -188,18 +256,14 @@ function Section({
           </tbody>
         </table>
       </div>
+      {earning && <p className="hint">{taxLabel}の欄: {NON_TAXABLE_LABELS[kind]}。項目名から目安で付きます。</p>}
 
       <div className="button-row filter-row">
         <button type="button" className="button secondary" onClick={() => add()}>
           行を足す
         </button>
         {suggestions.map((name) => (
-          <button
-            key={name}
-            type="button"
-            className="button secondary"
-            onClick={() => add(name)}
-          >
+          <button key={name} type="button" className="button secondary" onClick={() => add(name)}>
             ＋ {name}
           </button>
         ))}
@@ -225,7 +289,7 @@ function rowsTotal(rows: Row[], filter: (row: Row) => boolean = () => true): num
 const AUTO_NAMES: readonly string[] = AUTO_DEDUCTION_NAMES
 
 /**
- * 総額から控除を出して、控除の欄に入れる（ADR 0018）。
+ * 総額から控除を出して、控除の欄に入れる（ADR 0018・0021）。
  *
  * 【入れるだけで保存しない】
  *   出した金額は控除の行に入るだけ。管理者が見て、直してから保存する。
@@ -233,11 +297,12 @@ const AUTO_NAMES: readonly string[] = AUTO_DEDUCTION_NAMES
  *   手で足した行（社宅費など）は残す。
  *
  * 【総額と支給の行】
- *   支給の行が空なら、総額から「基本給」（と「通勤手当」）の行を作る。
+ *   支給の行が空なら、総額から行を作る（給与: 基本給と通勤手当、賞与: 賞与、業務委託: 業務委託報酬）。
  *   支給の行があれば、その合計を総額として使う（食い違いを作らないため）。
  */
 function PayrollCalculator({
   kind,
+  payslipId,
   formRef,
   earnings,
   setEarnings,
@@ -245,6 +310,7 @@ function PayrollCalculator({
   setDeductions,
 }: {
   kind: PayslipKind
+  payslipId: string | null
   formRef: React.RefObject<HTMLFormElement | null>
   earnings: Row[]
   setEarnings: (next: Row[]) => void
@@ -253,12 +319,16 @@ function PayrollCalculator({
 }) {
   const [grossInput, setGrossInput] = useState('')
   const [commuteInput, setCommuteInput] = useState('')
+  const [previousInput, setPreviousInput] = useState('')
+  const [noPrevious, setNoPrevious] = useState(false)
+  const [longPeriod, setLongPeriod] = useState(false)
   const [result, setResult] = useState<PayrollResult | null>(null)
   const [pending, startTransition] = useTransition()
 
-  const earningsTotal = rowsTotal(earnings)
-  const commuteInRows = rowsTotal(earnings, (row) => row.name.includes('通勤'))
-  const hasEarnings = earningsTotal > 0
+  // 業務委託は、源泉徴収の対象（税抜の報酬。立替経費を除く）で計算する
+  const earningsTotal = kind === 'contract' ? rowsTotal(earnings, (row) => row.taxable) : rowsTotal(earnings)
+  const nonTaxableInRows = rowsTotal(earnings, (row) => !row.taxable)
+  const hasEarnings = rowsTotal(earnings) > 0
 
   const run = (): void => {
     const form = formRef.current
@@ -272,13 +342,7 @@ function PayrollCalculator({
 
     const gross = hasEarnings ? earningsTotal : Number(grossInput === '' ? '0' : grossInput)
     const commute =
-      kind === 'salary'
-        ? commuteInput !== ''
-          ? Number(commuteInput)
-          : hasEarnings
-            ? commuteInRows
-            : 0
-        : 0
+      kind === 'salary' ? (commuteInput !== '' ? Number(commuteInput) : hasEarnings ? nonTaxableInRows : 0) : 0
 
     if (hasEarnings && grossInput !== '' && Number(grossInput) !== earningsTotal) {
       setResult({
@@ -297,6 +361,13 @@ function PayrollCalculator({
         payDate,
         year,
         month,
+        payslipId,
+        ...(kind === 'bonus'
+          ? {
+              previousSalary: noPrevious ? null : previousInput === '' ? undefined : Number(previousInput),
+              longPeriod,
+            }
+          : {}),
       })
       setResult(next)
       if (!next.ok) return
@@ -305,64 +376,81 @@ function PayrollCalculator({
       if (!hasEarnings) {
         const made: Row[] = []
         if (kind === 'salary') {
-          made.push({ key: nextKey++, name: '基本給', amount: String(gross - commute) })
-          if (commute > 0) made.push({ key: nextKey++, name: '通勤手当', amount: String(commute) })
+          made.push({ ...emptyRow('基本給'), amount: String(gross - commute) })
+          if (commute > 0) made.push({ ...emptyRow('通勤手当'), amount: String(commute), taxable: false })
+        } else if (kind === 'bonus') {
+          made.push({ ...emptyRow('賞与'), amount: String(gross) })
         } else {
-          made.push({ key: nextKey++, name: '報酬', amount: String(gross) })
+          made.push({ ...emptyRow('業務委託報酬'), amount: String(gross) })
         }
-        made.push({ key: nextKey++, name: '', amount: '' })
+        made.push(emptyRow())
         setEarnings(made)
       }
 
       // 自動の行だけ置き換え、手で足した行は残す
-      const kept = deductions.filter(
-        (row) => row.name.trim() !== '' && !AUTO_NAMES.includes(row.name.trim()),
-      )
+      const kept = deductions.filter((row) => row.name.trim() !== '' && !AUTO_NAMES.includes(row.name.trim()))
       setDeductions([
-        ...next.deductions.map((line) => ({
-          key: nextKey++,
-          name: line.name,
-          amount: String(line.amount),
-        })),
+        ...next.deductions.map((line) => ({ ...emptyRow(line.name), amount: String(line.amount) })),
         ...kept,
-        { key: nextKey++, name: '', amount: '' },
+        emptyRow(),
       ])
     })
   }
 
+  const grossLabel =
+    kind === 'salary' ? '支給の総額（円）' : kind === 'bonus' ? '賞与の額（円）' : '報酬（税抜・円）'
+
   return (
     <section className="panel">
-      <h2>総額から計算</h2>
+      <h2>{kind === 'contract' ? '報酬から計算' : '総額から計算'}</h2>
       <p className="hint">
-        {kind === 'salary'
-          ? '総額を入れて押すと、社会保険料・雇用保険料・所得税・住民税を出して控除の欄に入れます。人ごとの前提（標準報酬月額・扶養・住民税など）は「給与明細 → 人ごと」で登録します。'
-          : '総額を入れて押すと、源泉徴収税を出して控除の欄に入れます。源泉徴収の区分は「給与明細 → 人ごと」で登録します。'}
+        {kind === 'salary' &&
+          '総額を入れて押すと、社会保険料・雇用保険料・所得税・住民税を出して控除の欄に入れます。人ごとの前提（標準報酬月額・扶養・住民税など）は「給与明細 → 人ごと」で登録します。'}
+        {kind === 'bonus' &&
+          '賞与の額を入れて押すと、標準賞与額（1,000 円未満切り捨て）から社会保険料を、前月の給与から所得税の率を選んで、控除の欄に入れます。住民税は賞与からは引きません。'}
+        {kind === 'contract' &&
+          '税抜の報酬を入れて押すと、源泉徴収税を出して差引の欄に入れます（消費税を分けて書くので、源泉徴収は税抜の額にかけます）。源泉徴収の区分は「給与明細 → 人ごと」で登録します。'}
         入るのは下書きです。金額を確かめてから保存してください。
       </p>
 
       <div className="button-row">
         <div className="field" style={{ flex: 1 }}>
-          <label htmlFor="calc_gross">{kind === 'salary' ? '支給の総額（円）' : '報酬の総額（円）'}</label>
+          <label htmlFor="calc_gross">{grossLabel}</label>
           <input
             id="calc_gross"
             type="text"
             inputMode="numeric"
             value={grossInput}
             onChange={(event) => setGrossInput(digits(event.target.value))}
-            placeholder={hasEarnings ? `支給の行の合計 ${YEN.format(earningsTotal)}` : '例: 300000'}
+            placeholder={hasEarnings ? `支給の行から ${YEN.format(earningsTotal)}` : '例: 300000'}
             style={{ textAlign: 'right' }}
           />
         </div>
         {kind === 'salary' && (
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="calc_commute">うち非課税の通勤手当（円）</label>
+            <label htmlFor="calc_commute">うち非課税の通勤手当など（円）</label>
             <input
               id="calc_commute"
               type="text"
               inputMode="numeric"
               value={commuteInput}
               onChange={(event) => setCommuteInput(digits(event.target.value))}
-              placeholder={hasEarnings ? `「通勤」の行 ${YEN.format(commuteInRows)}` : '0'}
+              placeholder={hasEarnings ? `「非課税」の行 ${YEN.format(nonTaxableInRows)}` : '0'}
+              style={{ textAlign: 'right' }}
+            />
+          </div>
+        )}
+        {kind === 'bonus' && (
+          <div className="field" style={{ flex: 1 }}>
+            <label htmlFor="calc_previous">前月の給与（社会保険料等を引いた額・円）</label>
+            <input
+              id="calc_previous"
+              type="text"
+              inputMode="numeric"
+              value={previousInput}
+              disabled={noPrevious}
+              onChange={(event) => setPreviousInput(digits(event.target.value))}
+              placeholder="空なら前月の給与明細から"
               style={{ textAlign: 'right' }}
             />
           </div>
@@ -370,9 +458,21 @@ function PayrollCalculator({
       </div>
       {kind === 'salary' && (
         <p className="hint">
-          総額は通勤手当を含めた支給の合計です。通勤手当は所得税の対象から除き、雇用保険料の対象には含めます。
+          総額は通勤手当を含めた支給の合計です。通勤手当は所得税の対象から除き（非課税の限度額まで）、雇用保険料の対象には含めます。
           支払日を入れておいてください（料率・税額表・住民税の月を選ぶのに使います）。
         </p>
+      )}
+      {kind === 'bonus' && (
+        <div className="choice-group">
+          <label className="choice">
+            <input type="checkbox" checked={noPrevious} onChange={(event) => setNoPrevious(event.target.checked)} />
+            <span>前月に給与を払っていない（入社した月の賞与など）</span>
+          </label>
+          <label className="choice">
+            <input type="checkbox" checked={longPeriod} onChange={(event) => setLongPeriod(event.target.checked)} />
+            <span>賞与の計算の対象の期間が 6 か月を超える</span>
+          </label>
+        </div>
       )}
 
       <div className="button-row">
@@ -389,7 +489,7 @@ function PayrollCalculator({
       {result !== null && result.ok && (
         <div className="stack">
           <p className="notice success" role="status">
-            控除の欄に入れました（まだ保存されていません）。
+            {DEDUCTION_LABELS[kind]}の欄に入れました（まだ保存されていません）。
           </p>
           {result.warnings.length > 0 && (
             <ul className="notice error">
@@ -412,49 +512,99 @@ function PayrollCalculator({
   )
 }
 
+function AttendanceFields({ initial }: { initial: Attendance }) {
+  return (
+    <section className="panel">
+      <h2>勤怠</h2>
+      <p className="hint">給与明細書の上の段に出ます。空欄の項目は載りません。時間は 7.5 のように小数で入れます。</p>
+      <div className="attendance-grid">
+        {ATTENDANCE_FIELDS.map((field) => (
+          <div className="field" key={field.key}>
+            <label htmlFor={`attendance_${field.key}`}>
+              {field.label}（{field.unit}）
+            </label>
+            <input
+              id={`attendance_${field.key}`}
+              name={`attendance_${field.key}`}
+              type="text"
+              inputMode="decimal"
+              defaultValue={initial[field.key as AttendanceKey] ?? ''}
+              style={{ textAlign: 'right' }}
+            />
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 export function PayslipForm({
   values,
   members,
   canChangeMember,
   previousByMember,
   appliedLabel = null,
+  bonusEnabled,
+  taxRound,
 }: {
   values: PayslipFormValues
-  members: ReadonlyArray<{ id: string; name: string }>
+  members: ReadonlyArray<PayslipMemberOption>
   /** 新規作成のときだけメンバーを選べる（作り直すときは番号も変わるため）。 */
   canChangeMember: boolean
   /**
-   * 人ごとの前回の明細（新規作成のときだけ）。人を選ぶと、まだ何も入れていなければ前回の行を入れる。
+   * 人ごと・種類ごとの前回の明細（新規作成のときだけ）。人を選ぶと、まだ何も入れていなければ前回の行を入れる。
    * 2026-10-25 利用者の指示「二回目以降は前月を自動入力して、そこから手動編集」。
    */
   previousByMember?: Readonly<Record<string, PreviousPayslip>>
   /** 最初から前回の内容を入れて開いたときの、前回の月（例: 2026年9月分） */
   appliedLabel?: string | null
+  /** 賞与の明細を使う会社か（会社設定・オプション） */
+  bonusEnabled: boolean
+  /** 消費税の端数処理（請求書と同じ会社設定） */
+  taxRound: RoundMode
 }) {
   const [state, formAction] = useActionState(savePayslipAction, IDLE)
   const formRef = useRef<HTMLFormElement>(null)
 
   const [memberId, setMemberId] = useState(values.memberId)
   const [kind, setKind] = useState<PayslipKind>(values.kind)
+  const [taxRate, setTaxRate] = useState<ConsumptionTaxRate | null>(values.consumptionTaxRate)
+  const [attendance, setAttendance] = useState<Attendance>(values.attendance)
+  const [formKey, setFormKey] = useState(0)
   const [earnings, setEarnings] = useState<Row[]>(() => toRows(values.earnings))
   const [deductions, setDeductions] = useState<Row[]>(() => toRows(values.deductions))
   const [appliedFrom, setAppliedFrom] = useState<string | null>(appliedLabel)
 
-  const previous = previousByMember?.[memberId]
+  const member = members.find((item) => item.id === memberId)
+  const allowed = kindsFor(member?.employmentType ?? null, bonusEnabled || values.kind === 'bonus')
+  const previous = previousByMember?.[previousKey(memberId, kind)]
 
   const applyPrevious = (item: PreviousPayslip): void => {
     setKind(item.kind)
+    setTaxRate(item.consumptionTaxRate)
+    setAttendance(item.attendance)
+    setFormKey((value) => value + 1)
     setEarnings(toRows(item.earnings))
     setDeductions(toRows(item.deductions))
     setAppliedFrom(item.label)
   }
 
+  const chooseKind = (next: PayslipKind, forMember: string): void => {
+    setKind(next)
+    if (next === 'contract' && taxRate === null) setTaxRate(10)
+    setAppliedFrom(null)
+    const item = previousByMember?.[previousKey(forMember, next)]
+    if (item !== undefined && isBlank(earnings) && isBlank(deductions)) applyPrevious(item)
+  }
+
   const chooseMember = (id: string): void => {
     setMemberId(id)
     setAppliedFrom(null)
-    const item = previousByMember?.[id]
-    // 何も入れていないときだけ自動で入れる（入れかけの内容を消さない）
-    if (item !== undefined && isBlank(earnings) && isBlank(deductions)) applyPrevious(item)
+    const target = members.find((item) => item.id === id)
+    const kinds = kindsFor(target?.employmentType ?? null, bonusEnabled)
+    // 雇用形態に合う種類にそろえる（業務委託の方を給与明細にしない）
+    const nextKind = kinds.includes(kind) ? kind : kinds[0]!
+    chooseKind(nextKind, id)
   }
 
   const totals = useMemo(() => {
@@ -463,18 +613,19 @@ export function PayslipForm({
         section,
         name: row.name,
         amount: row.amount === '' ? 0 : Number(row.amount),
+        taxable: row.taxable,
       }))
-    return previewTotals([
-      ...toItems(earnings, 'earning'),
-      ...toItems(deductions, 'deduction'),
-    ])
-  }, [earnings, deductions])
+    return previewTotals([...toItems(earnings, 'earning'), ...toItems(deductions, 'deduction')], {
+      rate: kind === 'contract' ? taxRate : null,
+      mode: taxRound,
+    })
+  }, [earnings, deductions, kind, taxRate, taxRound])
+
+  const nonTaxable = rowsTotal(earnings, (row) => !row.taxable)
 
   return (
     <form ref={formRef} action={formAction} className="stack">
-      {values.payslipId !== null && (
-        <input type="hidden" name="payslip_id" value={values.payslipId} />
-      )}
+      {values.payslipId !== null && <input type="hidden" name="payslip_id" value={values.payslipId} />}
       <Messages state={state} />
 
       <section className="panel">
@@ -483,29 +634,24 @@ export function PayslipForm({
         <div className="field">
           <label htmlFor="member_id">誰の明細か</label>
           {canChangeMember ? (
-            <select
-              id="member_id"
-              name="member_id"
-              value={memberId}
-              onChange={(event) => chooseMember(event.target.value)}
-              required
-            >
+            <select id="member_id" name="member_id" value={memberId} onChange={(event) => chooseMember(event.target.value)} required>
               <option value="">（選んでください）</option>
-              {members.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.name}
+              {members.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                  {item.employmentType === 'contractor' ? '（業務委託）' : ''}
                 </option>
               ))}
             </select>
           ) : (
             <>
               <input type="hidden" name="member_id" value={values.memberId} />
-              <p>{members.find((member) => member.id === values.memberId)?.name ?? '—'}</p>
+              <p>{member?.name ?? '—'}</p>
             </>
           )}
           {canChangeMember && appliedFrom !== null && (
             <p className="hint success-hint">
-              前回（{appliedFrom}）の内容を入れました。今月の金額に直してから保存してください。
+              前回（{appliedFrom}）の内容を入れました。今回の金額に直してから保存してください。
             </p>
           )}
           {canChangeMember && appliedFrom === null && previous !== undefined && (
@@ -519,60 +665,84 @@ export function PayslipForm({
         </div>
 
         <fieldset className="field">
-          <legend>支払の種類</legend>
+          <legend>明細の種類</legend>
           <div className="choice-group">
-            {PAYSLIP_KINDS.map((item) => (
+            {allowed.map((item) => (
               <label key={item} className="choice">
                 <input
                   type="radio"
                   name="kind"
                   value={item}
                   checked={kind === item}
-                  onChange={() => setKind(item)}
+                  onChange={() => chooseKind(item, memberId)}
                 />
-                <span>{PAYSLIP_KIND_LABELS[item]}</span>
+                <span>
+                  {PAYSLIP_KIND_LABELS[item]} → {PAYSLIP_TITLES[item]}
+                </span>
               </label>
             ))}
           </div>
-          <p className="hint">
-            種類によって表題と言葉づかいが変わります（給与明細／支払明細書）。
-            源泉徴収税や社会保険料は、どちらも「{DEDUCTION_LABELS[kind]}」の行に入れます。
-          </p>
+          {memberId !== '' && member?.employmentType === null && (
+            <p className="hint">
+              この方は「雇用か業務委託か」が未登録です。給与明細 →「人ごと」で登録すると、種類が自動で決まります。
+            </p>
+          )}
+          {member?.employmentType !== null && member?.employmentType !== undefined && (
+            <p className="hint">人ごとの設定: {EMPLOYMENT_TYPE_LABELS[member.employmentType]}</p>
+          )}
         </fieldset>
 
         <div className="button-row">
           <div className="field" style={{ flex: 1 }}>
             <label htmlFor="year">対象の年</label>
-            <input
-              id="year"
-              name="year"
-              type="text"
-              inputMode="numeric"
-              defaultValue={values.year}
-              required
-            />
+            <input id="year" name="year" type="text" inputMode="numeric" defaultValue={values.year} required />
           </div>
           <div className="field" style={{ flex: 1 }}>
             <label htmlFor="month">対象の月</label>
-            <input
-              id="month"
-              name="month"
-              type="text"
-              inputMode="numeric"
-              defaultValue={values.month}
-              required
-            />
+            <input id="month" name="month" type="text" inputMode="numeric" defaultValue={values.month} required />
           </div>
           <div className="field" style={{ flex: 1 }}>
-            <label htmlFor="pay_date">支払日（任意）</label>
+            <label htmlFor="pay_date">支払日{kind === 'contract' ? '（任意）' : ''}</label>
             <input id="pay_date" name="pay_date" type="date" defaultValue={values.payDate ?? ''} />
           </div>
         </div>
+        {kind !== 'contract' && (
+          <p className="hint">支払日は、料率・税額表・住民税の月を選ぶのに使います。必ず入れてください。</p>
+        )}
+
+        {kind === 'contract' && (
+          <div className="field">
+            <label htmlFor="consumption_tax_rate">消費税</label>
+            <select
+              id="consumption_tax_rate"
+              name="consumption_tax_rate"
+              value={taxRate === null ? '' : String(taxRate)}
+              onChange={(event) =>
+                setTaxRate(event.target.value === '' ? null : (Number(event.target.value) as ConsumptionTaxRate))
+              }
+            >
+              {CONSUMPTION_TAX_RATES.map((rate) => (
+                <option key={rate} value={rate}>
+                  {rate}%（税抜の報酬に足す）
+                </option>
+              ))}
+              <option value="">載せない（報酬に消費税を含めている・払わない）</option>
+            </select>
+            <p className="hint">
+              {member?.registrationNumber
+                ? `登録番号 ${member.registrationNumber}${member.tradeName ? `（${member.tradeName}）` : ''} を支払明細書に載せます。`
+                : '登録番号が未登録です（適格請求書発行事業者でない方は空のままで構いません）。登録している方は、給与明細 →「人ごと」で入れると支払明細書に載ります。'}
+            </p>
+          </div>
+        )}
       </section>
+
+      {kind === 'salary' && <AttendanceFields key={`attendance-${formKey}`} initial={attendance} />}
 
       <Section
         section="earning"
-        title={EARNING_LABELS[kind]}
+        kind={kind}
+        title={kind === 'contract' ? '報酬（税抜）・立替経費' : EARNING_LABELS[kind]}
         rows={earnings}
         setRows={setEarnings}
         suggestions={SUGGESTED_ITEMS[kind].earnings}
@@ -580,6 +750,7 @@ export function PayslipForm({
 
       <PayrollCalculator
         kind={kind}
+        payslipId={values.payslipId}
         formRef={formRef}
         earnings={earnings}
         setEarnings={setEarnings}
@@ -589,7 +760,8 @@ export function PayslipForm({
 
       <Section
         section="deduction"
-        title={DEDUCTION_LABELS[kind]}
+        kind={kind}
+        title={kind === 'contract' ? '差引（源泉徴収税など）' : DEDUCTION_LABELS[kind]}
         rows={deductions}
         setRows={setDeductions}
         suggestions={SUGGESTED_ITEMS[kind].deductions}
@@ -598,12 +770,29 @@ export function PayslipForm({
       <section className="panel">
         <h2>金額の目安</h2>
         <div className="stat-grid">
+          {kind === 'contract' ? (
+            <>
+              <div className="stat">
+                <div className="stat-label">報酬（税抜）</div>
+                <div className="stat-value">{YEN.format(totals.taxable)}</div>
+              </div>
+              <div className="stat">
+                <div className="stat-label">消費税{taxRate === null ? '' : `（${taxRate}%）`}</div>
+                <div className="stat-value">{YEN.format(totals.consumptionTax)}</div>
+              </div>
+              <div className="stat">
+                <div className="stat-label">立替経費</div>
+                <div className="stat-value">{YEN.format(nonTaxable)}</div>
+              </div>
+            </>
+          ) : (
+            <div className="stat">
+              <div className="stat-label">{EARNING_LABELS[kind]}の合計</div>
+              <div className="stat-value">{YEN.format(totals.gross)}</div>
+            </div>
+          )}
           <div className="stat">
-            <div className="stat-label">{EARNING_LABELS[kind]}の合計</div>
-            <div className="stat-value">{YEN.format(totals.gross)}</div>
-          </div>
-          <div className="stat">
-            <div className="stat-label">{DEDUCTION_LABELS[kind]}の合計</div>
+            <div className="stat-label">{kind === 'contract' ? '差引' : DEDUCTION_LABELS[kind]}の合計</div>
             <div className="stat-value">{YEN.format(totals.deduction)}</div>
           </div>
           <div className="stat emphasise">
@@ -612,7 +801,7 @@ export function PayslipForm({
           </div>
         </div>
         <p className="muted">
-          ここに出ているのは目安です。保存すると、入力した行から計算し直した金額が確定します。
+          ここに出ているのは目安です。保存すると、入力した行から計算し直した金額（消費税も）が確定します。
         </p>
 
         <div className="field">

@@ -1,21 +1,27 @@
 /**
- * 給与明細 / 支払明細書の PDF に出す内容（純粋関数）。
+ * 給与明細書・賞与明細書・支払明細書の PDF に出す内容（純粋関数）。ADR 0021。
  *
  * 【描画と分ける理由】
  *   請求書と同じ考え方。何を出すかをここで決め、どう描くかは pdf.tsx が受け持つ。
  *   こうすると「金額の並べ方」「表題の出し分け」を単体テストで固定できる。
  *
+ * 【雇用と業務委託は書式がまったく違う】（2026-10-25 利用者の指示「全くの別物なのでフォーマット変更必須」）
+ *   雇用（給与明細書・賞与明細書）
+ *     勤怠（給与だけ）→ 支給 → 控除（社会保険・税・そのほか に分ける）→ 合計（総支給額・控除合計・差引支給額）
+ *   業務委託（支払明細書）
+ *     支払先（屋号・登録番号）→ 報酬（税抜）・消費税・報酬の合計 → 立替経費 → 差引（源泉徴収税など）→ お支払額
+ *     登録番号のある方には、インボイス制度の仕入明細書として使えるよう、確認の期限の一文を載せる
+ *
  * 【請求書の PdfModel を使い回さない】
  *   請求書は品目・数量・単価・税率の表で、インボイス制度の必須項目を検査する。
- *   給与明細は支給と控除の 2 つの並びで、消費税も数量も出てこない。
- *   同じ型に押し込むと、どちらの検査も中途半端になる。
+ *   明細は支給と控除の並びで、数量も出てこない。同じ型に押し込むと、どちらの検査も中途半端になる。
  */
 
 import {
-  DEDUCTION_LABELS,
-  EARNING_LABELS,
-  NET_LABELS,
+  ATTENDANCE_FIELDS,
   PAYSLIP_TITLES,
+  formatAttendanceValue,
+  type Attendance,
   type PayslipKind,
 } from './payslip'
 
@@ -32,10 +38,19 @@ export interface PayslipPdfInput {
   month: number
   payDate: string | null
   note: string | null
-  recipient: { name: string; employeeCode: string | null }
-  earnings: ReadonlyArray<{ name: string; amount: number }>
+  recipient: {
+    name: string
+    employeeCode: string | null
+    registrationNumber?: string | null
+    tradeName?: string | null
+  }
+  earnings: ReadonlyArray<{ name: string; amount: number; taxable?: boolean }>
   deductions: ReadonlyArray<{ name: string; amount: number }>
   totals: { gross: number; deduction: number; net: number }
+  attendance?: Attendance
+  taxableTotal?: number
+  consumptionTaxRate?: number | null
+  consumptionTax?: number
 }
 
 export interface PayslipIssuerInput {
@@ -52,7 +67,7 @@ export interface PayslipPdfRow {
   amount: string
 }
 
-export interface PayslipPdfModel {
+interface CommonModel {
   title: string
   slipNumber: string
   /** 「2026年10月分」 */
@@ -60,26 +75,74 @@ export interface PayslipPdfModel {
   payDateLine: string
   recipientLines: string[]
   issuerLines: string[]
-  /** いちばん大きく出す金額（差引支給額）。 */
+  /** いちばん大きく出す金額（差引支給額・お支払額）。 */
   netLabel: string
   netAmount: string
-  earningLabel: string
-  deductionLabel: string
-  earnings: PayslipPdfRow[]
-  deductions: PayslipPdfRow[]
-  earningTotal: string
-  deductionTotal: string
   notes: string[]
 }
 
-export function buildPayslipPdfModel(
-  payslip: PayslipPdfInput,
-  issuer: PayslipIssuerInput,
-): PayslipPdfModel {
+/** 給与明細書・賞与明細書 */
+export interface EmploymentPdfModel extends CommonModel {
+  format: 'employment'
+  /** 勤怠（給与明細書だけ。入れた項目だけ） */
+  attendance: Array<{ label: string; value: string }>
+  earnings: PayslipPdfRow[]
+  /** 総支給額 */
+  earningTotal: string
+  /** 控除を「社会保険」「税」「そのほか」に分けたもの（空の組は出さない） */
+  deductionGroups: Array<{ title: string; rows: PayslipPdfRow[] }>
+  deductionTotal: string
+  /** 合計の段 */
+  summary: Array<{ label: string; value: string }>
+}
+
+/** 支払明細書（業務委託） */
+export interface ContractPdfModel extends CommonModel {
+  format: 'contract'
+  /** 報酬（税抜）の行 */
+  fees: PayslipPdfRow[]
+  feeSubtotal: string
+  /** 「消費税（10%）」。載せないなら null */
+  taxLine: PayslipPdfRow | null
+  /** 報酬の合計（税込） */
+  feeTotal: string
+  expenses: PayslipPdfRow[]
+  expenseTotal: string
+  withholdings: PayslipPdfRow[]
+  deductionTotal: string
+  summary: Array<{ label: string; value: string }>
+}
+
+export type PayslipPdfModel = EmploymentPdfModel | ContractPdfModel
+
+/** 控除の行の組。名前で分ける（自動で入れる名前と同じ） */
+const SOCIAL_NAMES = ['健康保険料', '介護保険料', '子ども・子育て支援金', '厚生年金保険料', '雇用保険料']
+const TAX_NAMES = ['所得税', '住民税', '源泉徴収税']
+
+function rows(items: ReadonlyArray<{ name: string; amount: number }>): PayslipPdfRow[] {
+  return items.map((item) => ({ name: item.name, amount: formatYen(item.amount) }))
+}
+
+function sum(items: ReadonlyArray<{ amount: number }>): number {
+  return items.reduce((total, item) => total + item.amount, 0)
+}
+
+export function buildPayslipPdfModel(payslip: PayslipPdfInput, issuer: PayslipIssuerInput): PayslipPdfModel {
+  const contract = payslip.kind === 'contract'
+
   const recipientLines: string[] = []
-  recipientLines.push(`${payslip.recipient.name} 様`)
-  if (payslip.recipient.employeeCode !== null && payslip.recipient.employeeCode !== '') {
+  const tradeName = payslip.recipient.tradeName ?? null
+  const registration = payslip.recipient.registrationNumber ?? null
+  if (contract && tradeName !== null && tradeName !== '') {
+    recipientLines.push(`${tradeName} ${payslip.recipient.name} 様`)
+  } else {
+    recipientLines.push(`${payslip.recipient.name} 様`)
+  }
+  if (!contract && payslip.recipient.employeeCode !== null && payslip.recipient.employeeCode !== '') {
     recipientLines.push(`社員番号: ${payslip.recipient.employeeCode}`)
+  }
+  if (contract) {
+    recipientLines.push(registration !== null && registration !== '' ? `登録番号: ${registration}` : '登録番号: なし')
   }
 
   const issuerLines: string[] = []
@@ -89,39 +152,101 @@ export function buildPayslipPdfModel(
   if (issuer.tel !== null && issuer.tel !== '') issuerLines.push(`TEL: ${issuer.tel}`)
   if (issuer.email !== null && issuer.email !== '') issuerLines.push(issuer.email)
 
-  const notes: string[] = []
-  if (payslip.note !== null && payslip.note !== '') notes.push(payslip.note)
-  // 支払の性質が後から分かるようにしておく。税の扱いが雇用と業務委託で違うため
-  notes.push(
-    payslip.kind === 'contract'
-      ? '業務委託に対する報酬の明細です。源泉徴収税は控除として記載しています。'
-      : '雇用契約に基づく給与の明細です。',
-  )
-
-  return {
+  const common: CommonModel = {
     title: PAYSLIP_TITLES[payslip.kind],
     slipNumber: payslip.slipNumber,
-    period: `${payslip.year}年${payslip.month}月分`,
+    period: payslip.kind === 'bonus' ? `${payslip.year}年${payslip.month}月 賞与` : `${payslip.year}年${payslip.month}月分`,
     payDateLine:
       payslip.payDate === null || payslip.payDate === ''
         ? '支払日: —'
         : `支払日: ${payslip.payDate.replaceAll('-', '/')}`,
     recipientLines,
     issuerLines,
-    netLabel: NET_LABELS[payslip.kind],
+    netLabel: contract ? 'お支払額' : '差引支給額',
     netAmount: formatYen(payslip.totals.net),
-    earningLabel: EARNING_LABELS[payslip.kind],
-    deductionLabel: DEDUCTION_LABELS[payslip.kind],
-    earnings: payslip.earnings.map((item) => ({
-      name: item.name,
-      amount: formatYen(item.amount),
-    })),
-    deductions: payslip.deductions.map((item) => ({
-      name: item.name,
-      amount: formatYen(item.amount),
-    })),
+    notes: payslip.note !== null && payslip.note !== '' ? [payslip.note] : [],
+  }
+
+  if (contract) {
+    const fees = payslip.earnings.filter((item) => item.taxable !== false)
+    const expenses = payslip.earnings.filter((item) => item.taxable === false)
+    const rate = payslip.consumptionTaxRate ?? null
+    const tax = payslip.consumptionTax ?? 0
+    const feeSubtotal = sum(fees)
+
+    const notes = [...common.notes]
+    notes.push(
+      rate === null
+        ? '業務委託に対する報酬の明細です。源泉徴収税は差引として記載しています。'
+        : `業務委託に対する報酬の明細です。消費税は税抜の報酬の合計に ${rate}% を掛けて 1 回だけ計算し、源泉徴収税は税抜の報酬に対して計算しています。`,
+    )
+    if (registration !== null && registration !== '' && rate !== null) {
+      notes.push(
+        '本書は、記載の取引について当社が作成した支払明細書（仕入明細書）です。記載内容に誤りがある場合は、受け取ってから 7 日以内にご連絡ください。ご連絡が無い場合は、内容をご確認いただいたものとして取り扱います。',
+      )
+    }
+
+    return {
+      ...common,
+      format: 'contract',
+      notes,
+      fees: rows(fees),
+      feeSubtotal: formatYen(feeSubtotal),
+      taxLine: rate === null ? null : { name: `消費税（${rate}%）`, amount: formatYen(tax) },
+      feeTotal: formatYen(feeSubtotal + tax),
+      expenses: rows(expenses),
+      expenseTotal: formatYen(sum(expenses)),
+      withholdings: rows(payslip.deductions),
+      deductionTotal: formatYen(payslip.totals.deduction),
+      summary: [
+        { label: '報酬の合計（税込）', value: formatYen(feeSubtotal + tax) },
+        ...(expenses.length > 0 ? [{ label: '立替経費', value: formatYen(sum(expenses)) }] : []),
+        { label: '差引の合計', value: formatYen(payslip.totals.deduction) },
+      ],
+    }
+  }
+
+  // 雇用（給与明細書・賞与明細書）
+  const attendance =
+    payslip.kind === 'salary'
+      ? ATTENDANCE_FIELDS.filter((field) => payslip.attendance?.[field.key] !== undefined).map((field) => ({
+          label: field.label,
+          value: formatAttendanceValue(payslip.attendance![field.key]!, field.unit),
+        }))
+      : []
+
+  const social = payslip.deductions.filter((item) => SOCIAL_NAMES.includes(item.name.trim()))
+  const taxes = payslip.deductions.filter((item) => TAX_NAMES.includes(item.name.trim()))
+  const others = payslip.deductions.filter(
+    (item) => !SOCIAL_NAMES.includes(item.name.trim()) && !TAX_NAMES.includes(item.name.trim()),
+  )
+  const deductionGroups = [
+    { title: '社会保険', rows: rows(social) },
+    { title: '税', rows: rows(taxes) },
+    { title: 'そのほか', rows: rows(others) },
+  ].filter((group) => group.rows.length > 0)
+
+  const taxable = payslip.taxableTotal ?? sum(payslip.earnings.filter((item) => item.taxable !== false))
+  const nonTaxable = sum(payslip.earnings.filter((item) => item.taxable === false))
+
+  const summary = [
+    { label: '総支給額', value: formatYen(payslip.totals.gross) },
+    ...(nonTaxable > 0 ? [{ label: 'うち非課税', value: formatYen(nonTaxable) }] : []),
+    ...(social.length > 0 ? [{ label: '社会保険料の合計', value: formatYen(sum(social)) }] : []),
+    { label: '課税対象額', value: formatYen(Math.max(0, taxable - sum(social))) },
+    { label: '控除合計', value: formatYen(payslip.totals.deduction) },
+  ]
+
+  return {
+    ...common,
+    format: 'employment',
+    attendance,
+    earnings: rows(payslip.earnings).map((row, index) =>
+      payslip.earnings[index]!.taxable === false ? { ...row, name: `${row.name}（非課税）` } : row,
+    ),
     earningTotal: formatYen(payslip.totals.gross),
+    deductionGroups,
     deductionTotal: formatYen(payslip.totals.deduction),
-    notes,
+    summary,
   }
 }

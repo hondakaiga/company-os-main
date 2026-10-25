@@ -12,9 +12,11 @@ import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { resolveMailConfig } from '@/modules/mail/resend'
 import {
+  ATTENDANCE_FIELDS,
   DEDUCTION_LABELS,
   EARNING_LABELS,
   NET_LABELS,
+  formatAttendanceValue,
   PAYSLIP_STATUS_LABELS,
   PAYSLIP_TITLES,
   canDiscardPayslip,
@@ -111,7 +113,16 @@ export default async function PayslipDetailPage({
         <h2>{PAYSLIP_TITLES[payslip.kind]}</h2>
         <dl className="kv">
           <dt>相手</dt>
-          <dd>{payslip.recipient.name} 様</dd>
+          <dd>
+            {payslip.kind === 'contract' && payslip.recipient.tradeName !== null ? `${payslip.recipient.tradeName} ` : ''}
+            {payslip.recipient.name} 様
+          </dd>
+          {payslip.kind === 'contract' && (
+            <>
+              <dt>登録番号</dt>
+              <dd>{payslip.recipient.registrationNumber ?? 'なし'}</dd>
+            </>
+          )}
           {payslip.recipient.employeeCode !== null && (
             <>
               <dt>社員番号</dt>
@@ -132,9 +143,23 @@ export default async function PayslipDetailPage({
           )}
         </dl>
 
+        {payslip.kind === 'salary' && Object.keys(payslip.attendance).length > 0 && (
+          <>
+            <h3>勤怠</h3>
+            <dl className="slip-attendance">
+              {ATTENDANCE_FIELDS.filter((field) => payslip.attendance[field.key] !== undefined).map((field) => (
+                <div key={field.key}>
+                  <dt>{field.label}</dt>
+                  <dd>{formatAttendanceValue(payslip.attendance[field.key]!, field.unit)}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
+
         <div className="stat-grid">
           <div className="stat">
-            <div className="stat-label">{EARNING_LABELS[payslip.kind]}の合計</div>
+            <div className="stat-label">{EARNING_LABELS[payslip.kind]}の合計{payslip.consumptionTax > 0 ? '（消費税込み）' : ''}</div>
             <div className="stat-value">{YEN.format(payslip.grossTotal)}</div>
           </div>
           <div className="stat">
@@ -160,10 +185,20 @@ export default async function PayslipDetailPage({
               {earnings.map((item) => (
                 <tr key={`e-${item.lineNo}`}>
                   <td>{EARNING_LABELS[payslip.kind]}</td>
-                  <td>{item.name}</td>
+                  <td>
+                    {item.name}
+                    {!item.taxable && (payslip.kind === 'contract' ? '（立替経費）' : '（非課税）')}
+                  </td>
                   <td className="amount">{YEN.format(item.amount)} 円</td>
                 </tr>
               ))}
+              {payslip.consumptionTaxRate !== null && (
+                <tr>
+                  <td>{EARNING_LABELS[payslip.kind]}</td>
+                  <td>消費税（{payslip.consumptionTaxRate}%・税抜の報酬 {YEN.format(payslip.taxableTotal)} 円に対して）</td>
+                  <td className="amount">{YEN.format(payslip.consumptionTax)} 円</td>
+                </tr>
+              )}
               {deductions.map((item) => (
                 <tr key={`d-${item.lineNo}`}>
                   <td>{DEDUCTION_LABELS[payslip.kind]}</td>

@@ -46,6 +46,8 @@ import {
   type EmploymentBusiness,
   type Prefecture,
 } from './rates'
+import type { EmploymentType } from '@/modules/payslips/domain/payslip'
+
 import { commuteLimit, EMPTY_COMMUTE, type CommuteSetting } from './commute'
 import {
   leaveExemption,
@@ -59,7 +61,7 @@ import {
   type StandardHistoryEntry,
 } from './eligibility'
 
-const RATE_UNIT = 100000
+export const RATE_UNIT = 100000
 const YEN = new Intl.NumberFormat('ja-JP')
 
 // ---------------------------------------------------------------------------
@@ -89,6 +91,11 @@ export const WITHHOLDING_COLUMN_LABELS: Record<WithholdingColumn, string> = {
 
 /** 人ごとの給与の設定（member_payroll_profiles） */
 export interface PayrollProfile {
+  /** 雇用か業務委託か（036）。明細の種類を決める。未設定は null */
+  employmentType: EmploymentType | null
+  /** 業務委託の方の登録番号（T＋13 桁）と屋号（036） */
+  registrationNumber: string | null
+  tradeName: string | null
   /** 'YYYY-MM-DD'。介護保険（40〜64 歳）・厚生年金（70 歳まで）・健康保険（75 歳まで）の判定に使う */
   birthDate: string | null
   /** 社会保険（健康保険・厚生年金）に入っている */
@@ -130,6 +137,9 @@ export interface PayrollProfile {
 }
 
 export const EMPTY_PAYROLL_PROFILE: PayrollProfile = {
+  employmentType: null,
+  registrationNumber: null,
+  tradeName: null,
   birthDate: null,
   socialInsurance: false,
   healthPrefecture: null,
@@ -212,7 +222,7 @@ interface YearMonth {
   month: number
 }
 
-function parseDate(value: string): { year: number; month: number; day: number } | null {
+export function parseDate(value: string): { year: number; month: number; day: number } | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (match === null) return null
   return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) }
@@ -300,11 +310,11 @@ export function percentToRate(percent: number): number {
   return Math.round(percent * 1000)
 }
 
-function formatRate(rate: number): string {
+export function formatRate(rate: number): string {
   return `${(rate / 1000).toFixed(3).replace(/\.?0+$/, '')}%`
 }
 
-function formatMonth(target: YearMonth): string {
+export function formatMonth(target: YearMonth): string {
   return `${target.year}年${target.month}月分`
 }
 
@@ -312,6 +322,86 @@ function previousMonth(target: YearMonth): YearMonth {
   return target.month === 1
     ? { year: target.year - 1, month: 12 }
     : { year: target.year, month: target.month - 1 }
+}
+
+// ---------------------------------------------------------------------------
+// 健康保険・介護保険・子ども・子育て支援金（月の給与と賞与で同じ）
+// ---------------------------------------------------------------------------
+
+export type HealthRates =
+  | { ok: true; health: number; care: number; support: number; basis: string[]; warnings: string[] }
+  | { ok: false; message: string }
+
+/** 保険料の対象月の料率を選ぶ。needCare は介護保険の対象（40〜64 歳）か */
+export function selectHealthRates(
+  premium: YearMonth,
+  profile: PayrollProfile,
+  company: PayrollCompany,
+  needCare: boolean,
+): HealthRates {
+  const basis: string[] = []
+  const warnings: string[] = []
+  let health: number
+  let care: number
+  // 協会けんぽの都道府県は、人ごとの設定（加入している事業所）があればそれ、無ければ会社の設定
+  const kyokaiPrefecture = profile.healthPrefecture ?? company.prefecture
+  if (company.healthRatePercent !== null) {
+    if (profile.healthPrefecture !== null) {
+      warnings.push('健康保険組合の料率で計算しました（人ごとの都道府県は、協会けんぽのときだけ使います）。')
+    }
+    health = percentToRate(company.healthRatePercent)
+    care = percentToRate(company.careRatePercent ?? 0)
+    basis.push(`健康保険組合の料率 ${formatRate(health)}（介護 ${formatRate(care)}）`)
+    if (needCare && company.careRatePercent === null) {
+      return { ok: false, message: '健康保険組合の介護保険料率が未設定です（会社設定 →「給与」のタブ）。' }
+    }
+  } else if (kyokaiPrefecture !== null) {
+    const healthRow = KYOKAI_HEALTH_RATES.find((item) => inPeriod(item, premium))
+    const careRow = KYOKAI_CARE_RATES.find((item) => inPeriod(item, premium))
+    if (healthRow === undefined || careRow === undefined) {
+      return {
+        ok: false,
+        message: `${formatMonth(premium)}の健康保険料率がまだ登録されていません。今回は控除を手で入れてください。`,
+      }
+    }
+    health = healthRow.rates[kyokaiPrefecture]
+    care = careRow.rate
+    basis.push(
+      `協会けんぽ ${PREFECTURE_LABELS[kyokaiPrefecture]}${profile.healthPrefecture !== null ? '（人ごとの設定）' : ''} ${formatRate(health)}（介護 ${formatRate(care)}）`,
+    )
+  } else {
+    return { ok: false, message: '健康保険の都道府県（または組合の料率）が未設定です（会社設定 →「給与」のタブ）。' }
+  }
+
+  let support = 0
+  if (monthIndex(premium.year, premium.month) >= monthIndex(CHILD_SUPPORT_START.year, CHILD_SUPPORT_START.month)) {
+    const supportRow = CHILD_SUPPORT_RATES.find((item) => inPeriod(item, premium))
+    if (supportRow === undefined) {
+      return {
+        ok: false,
+        message: `${formatMonth(premium)}の子ども・子育て支援金率がまだ登録されていません。今回は控除を手で入れてください。`,
+      }
+    }
+    support = supportRow.rate
+    basis.push(`子ども・子育て支援金 ${formatRate(support)}`)
+  }
+  return { ok: true, health, care, support, basis, warnings }
+}
+
+/**
+ * 本人負担の額。合算した率で端数処理し、前の項目を引いて各項目にする
+ * （健康保険 → ＋子ども・子育て支援金 → ＋介護保険。合計が料率の合算と一致する）。
+ */
+export function healthParts(
+  base: number,
+  rates: { health: number; care: number; support: number },
+  withCare: boolean,
+): { health: number; support: number; care: number; total: number } {
+  const half = (rate: number): number => roundInsurance(base * rate, RATE_UNIT * 2)
+  const health = half(rates.health)
+  const withSupport = half(rates.health + rates.support)
+  const total = withCare ? half(rates.health + rates.support + rates.care) : withSupport
+  return { health, support: withSupport - health, care: total - withSupport, total }
 }
 
 // ---------------------------------------------------------------------------
@@ -454,68 +544,16 @@ export function calculatePayroll(
     )
 
     if (status.health) {
-      let healthRate: number
-      let careRate: number
-      // 協会けんぽの都道府県は、人ごとの設定（加入している事業所）があればそれ、無ければ会社の設定
-      const kyokaiPrefecture = profile.healthPrefecture ?? company.prefecture
-      if (company.healthRatePercent !== null) {
-        if (profile.healthPrefecture !== null) {
-          warnings.push('健康保険組合の料率で計算しました（人ごとの都道府県は、協会けんぽのときだけ使います）。')
-        }
-        healthRate = percentToRate(company.healthRatePercent)
-        careRate = percentToRate(company.careRatePercent ?? 0)
-        basis.push(`健康保険組合の料率 ${formatRate(healthRate)}（介護 ${formatRate(careRate)}）`)
-        if (status.care && company.careRatePercent === null) {
-          return {
-            ok: false,
-            message: '健康保険組合の介護保険料率が未設定です（会社設定 →「給与」のタブ）。',
-          }
-        }
-      } else if (kyokaiPrefecture !== null) {
-        const prefecture = kyokaiPrefecture
-        const health = KYOKAI_HEALTH_RATES.find((item) => inPeriod(item, premium))
-        const care = KYOKAI_CARE_RATES.find((item) => inPeriod(item, premium))
-        if (health === undefined || care === undefined) {
-          return {
-            ok: false,
-            message: `${formatMonth(premium)}の健康保険料率がまだ登録されていません。今月は控除を手で入れてください。`,
-          }
-        }
-        healthRate = health.rates[prefecture]
-        careRate = care.rate
-        basis.push(
-          `協会けんぽ ${PREFECTURE_LABELS[prefecture]}${profile.healthPrefecture !== null ? '（人ごとの設定）' : ''} ${formatRate(healthRate)}（介護 ${formatRate(careRate)}）`,
-        )
-      } else {
-        return {
-          ok: false,
-          message: '健康保険の都道府県（または組合の料率）が未設定です（会社設定 →「給与」のタブ）。',
-        }
-      }
+      const rates = selectHealthRates(premium, profile, company, status.care)
+      if (!rates.ok) return rates
+      basis.push(...rates.basis)
+      warnings.push(...rates.warnings)
 
-      let supportRate = 0
-      if (monthIndex(premium.year, premium.month) >= monthIndex(CHILD_SUPPORT_START.year, CHILD_SUPPORT_START.month)) {
-        const support = CHILD_SUPPORT_RATES.find((item) => inPeriod(item, premium))
-        if (support === undefined) {
-          return {
-            ok: false,
-            message: `${formatMonth(premium)}の子ども・子育て支援金率がまだ登録されていません。今月は控除を手で入れてください。`,
-          }
-        }
-        supportRate = support.rate
-        basis.push(`子ども・子育て支援金 ${formatRate(supportRate)}`)
-      }
-
-      // 合算した率で端数処理し、前の項目を引いて各項目にする
-      const half = (rate: number): number => roundInsurance(standard * rate, RATE_UNIT * 2)
-      const healthAmount = half(healthRate)
-      const withSupport = half(healthRate + supportRate)
-      const withCare = status.care ? half(healthRate + supportRate + careRate) : withSupport
-
-      push('健康保険料', healthAmount)
-      push('子ども・子育て支援金', withSupport - healthAmount)
-      push('介護保険料', withCare - withSupport)
-      social += withCare
+      const parts = healthParts(standard, rates, status.care)
+      push('健康保険料', parts.health)
+      push('子ども・子育て支援金', parts.support)
+      push('介護保険料', parts.care)
+      social += parts.total
       if (status.care) basis.push('介護保険の対象（40〜64 歳）')
     } else {
       basis.push('75 歳以上のため健康保険料はかかりません（後期高齢者医療）')

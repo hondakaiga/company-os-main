@@ -917,6 +917,9 @@ export interface Database {
           standard_history: Json
           leaves: Json
           resident_tax_table: Json
+          employment_type: string | null
+          registration_number: string | null
+          trade_name: string | null
         }
         Insert: {
           organization_id: string
@@ -947,6 +950,9 @@ export interface Database {
           standard_history?: Json
           leaves?: Json
           resident_tax_table?: Json
+          employment_type?: string | null
+          registration_number?: string | null
+          trade_name?: string | null
         }
         Update: {
           organization_id?: string
@@ -977,6 +983,9 @@ export interface Database {
           standard_history?: Json
           leaves?: Json
           resident_tax_table?: Json
+          employment_type?: string | null
+          registration_number?: string | null
+          trade_name?: string | null
         }
         Relationships: []
       }
@@ -1222,6 +1231,7 @@ export interface Database {
           amount: number
           created_at: string
           updated_at: string
+          taxable: boolean
         }
         Insert: {
           organization_id: string
@@ -1233,6 +1243,7 @@ export interface Database {
           amount: number
           created_at?: string
           updated_at?: string
+          taxable?: boolean
         }
         Update: {
           organization_id?: string
@@ -1244,6 +1255,7 @@ export interface Database {
           amount?: number
           created_at?: string
           updated_at?: string
+          taxable?: boolean
         }
         Relationships: []
       }
@@ -1280,6 +1292,10 @@ export interface Database {
           updated_at: string
           created_by: string | null
           updated_by: string | null
+          attendance: Json
+          taxable_total: number
+          consumption_tax_rate: number | null
+          consumption_tax: number
         }
         Insert: {
           organization_id: string
@@ -1313,6 +1329,10 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          attendance?: Json
+          taxable_total?: number
+          consumption_tax_rate?: number | null
+          consumption_tax?: number
         }
         Update: {
           organization_id?: string
@@ -1346,6 +1366,10 @@ export interface Database {
           updated_at?: string
           created_by?: string | null
           updated_by?: string | null
+          attendance?: Json
+          taxable_total?: number
+          consumption_tax_rate?: number | null
+          consumption_tax?: number
         }
         Relationships: []
       }
@@ -2389,6 +2413,8 @@ export interface Database {
           target_pay_date?: string | null
           target_note?: string | null
           target_items?: Json | null
+          target_attendance?: Json | null
+          target_tax_rate?: number | null
         }
         Returns: Json
       }
@@ -2477,7 +2503,7 @@ export interface Database {
       line_message_status: 'sent' | 'failed' | 'skipped'
       member_role: 'viewer' | 'member' | 'admin' | 'owner'
       payment_method: 'personal_advance' | 'corporate_card' | 'petty_cash'
-      payslip_kind: 'salary' | 'contract'
+      payslip_kind: 'salary' | 'contract' | 'bonus'
       payslip_section: 'earning' | 'deduction'
       payslip_status: 'draft' | 'pending_approval' | 'approved' | 'sending' | 'sent' | 'discarded'
       received_invoice_status: 'unconfirmed' | 'confirmed' | 'paid'

@@ -55,6 +55,8 @@ SQL の正本は migration ファイルです。矛盾があれば migration が
 | `026_line.sql` | LINE 通知（連携・送信記録） |
 | `027_payslip_visibility.sql` | 給与明細は送信済みのものだけ本人に見せる |
 | `028_performance_client_optional.sql` | 実績のクライアント（発注元）を会社設定 `performance_client_enabled` で使う会社だけ必須にする。`performance_entries.client_id` を空にできるようにする |
+| `029`〜`035` | 実績のマスタ・実績項目・給与計算の設定・事業・人ごとの都道府県・番号は送るときに・給与計算 段階 1（各 ADR と handover.md を参照） |
+| `036_payslip_formats_and_bonus.sql` | 給与明細書・賞与明細書・支払明細書を別の書式に（ADR 0021）。`payslip_kind` に `bonus`（会社設定 `payroll_bonus_enabled` の会社だけ）、`payslips.attendance`（勤怠）・`taxable_total`・`consumption_tax_rate`・`consumption_tax`（業務委託の消費税。DB が計算）、`payslip_items.taxable`、`member_payroll_profiles.employment_type`・`registration_number`・`trade_name`。1 人 1 月 1 枚は賞与だけ別に 1 枚 |
 
 **既存の migration ファイルは書き換えません。** 変更は必ず新しい番号のファイルで行います。
 
@@ -396,7 +398,7 @@ create policy payslips_select on public.payslips
 
 **人ごとの給与計算の設定（`member_payroll_profiles`・031・ADR 0018）も admin 以上だけ**が読み書きできます。
 生年月日・住民税額などを持つため、本人・閲覧のみには見せません。1 人 1 行（`organization_id, member_id` で一意）で、
-DELETE は作りません。`health_prefecture`（033）は協会けんぽの都道府県を人ごとに変えるときだけ入れます。035 で、役員・非居住者・通勤の方法・社会保険の資格取得日と喪失日・標準報酬月額の履歴（`standard_history`）・休業（`leaves`）・住民税の 12 か月の表（`resident_tax_table`）を足しました（jsonb の形は `src/modules/payroll/domain/profile-json.ts` で確かめます）（加入している事業所の所在地。住所ではない。空なら会社設定）。料率・税額表は法定の値なので DB ではなく `src/modules/payroll/domain/rates.ts` に期間つきで持ちます。
+DELETE は作りません。`health_prefecture`（033）は協会けんぽの都道府県を人ごとに変えるときだけ入れます。035 で、役員・非居住者・通勤の方法・社会保険の資格取得日と喪失日・標準報酬月額の履歴（`standard_history`）・休業（`leaves`）・住民税の 12 か月の表（`resident_tax_table`）を足しました（jsonb の形は `src/modules/payroll/domain/profile-json.ts` で確かめます）。036 で、雇用か業務委託か（`employment_type`。明細の種類を決める）と、業務委託の方の登録番号（T＋13 桁）・屋号を足しました（加入している事業所の所在地。住所ではない。空なら会社設定）。料率・税額表は法定の値なので DB ではなく `src/modules/payroll/domain/rates.ts` に期間つきで持ちます。
 
 **実績の事業（`performance_businesses`・032・ADR 0019）**: 1 社で複数の事業の実績を持つ。事業ごとに段の呼び名・項目（10 枠の名前と使う項目）・
 生産性と案件数の数え方を持つ。キャリアが `business_id` で事業に属し、現場と明細はキャリアを通じて事業に属する。

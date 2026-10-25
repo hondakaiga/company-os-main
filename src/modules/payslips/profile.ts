@@ -47,7 +47,12 @@ export function payslipPdfModelFor(
       month: payslip.month,
       payDate: payslip.payDate,
       note: payslip.note,
-      recipient: { name: payslip.recipient.name, employeeCode: payslip.recipient.employeeCode },
+      recipient: {
+        name: payslip.recipient.name,
+        employeeCode: payslip.recipient.employeeCode,
+        registrationNumber: payslip.recipient.registrationNumber,
+        tradeName: payslip.recipient.tradeName,
+      },
       earnings: items.filter((item) => item.section === 'earning'),
       deductions: items.filter((item) => item.section === 'deduction'),
       totals: {
@@ -55,6 +60,10 @@ export function payslipPdfModelFor(
         deduction: payslip.deductionTotal,
         net: payslip.netTotal,
       },
+      attendance: payslip.attendance,
+      taxableTotal: payslip.taxableTotal,
+      consumptionTaxRate: payslip.consumptionTaxRate,
+      consumptionTax: payslip.consumptionTax,
     },
     issuerForPayslip(profile),
   )

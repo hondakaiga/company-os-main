@@ -20,6 +20,10 @@ import { createClient } from '@/lib/supabase/server'
 import {
   isPayslipKind,
   isPayslipStatus,
+  memberKindKey,
+  readAttendance,
+  type Attendance,
+  type ConsumptionTaxRate,
   type PayslipItemInput,
   type PayslipKind,
   type PayslipStatus,
@@ -29,6 +33,9 @@ const recipientSchema = z.object({
   name: z.string(),
   email: z.string().nullable().optional(),
   employee_code: z.string().nullable().optional(),
+  // 業務委託の方だけ（036）
+  registration_number: z.string().nullable().optional(),
+  trade_name: z.string().nullable().optional(),
 })
 
 const payslipRowSchema = z.object({
@@ -44,6 +51,10 @@ const payslipRowSchema = z.object({
   gross_total: z.number(),
   deduction_total: z.number(),
   net_total: z.number(),
+  attendance: z.unknown(),
+  taxable_total: z.number(),
+  consumption_tax_rate: z.number().nullable(),
+  consumption_tax: z.number(),
   status: z.string().refine(isPayslipStatus),
   note: z.string().nullable(),
   recipients: z.array(z.string()),
@@ -60,6 +71,9 @@ export interface PayslipRecipient {
   name: string
   email: string | null
   employeeCode: string | null
+  /** 業務委託の方の登録番号（T＋13 桁）と屋号。作った時点の内容（036） */
+  registrationNumber: string | null
+  tradeName: string | null
 }
 
 export interface Payslip {
@@ -75,6 +89,13 @@ export interface Payslip {
   grossTotal: number
   deductionTotal: number
   netTotal: number
+  /** 勤怠（給与明細書だけ。036） */
+  attendance: Attendance
+  /** 税の対象の支給の合計（給与・賞与: 所得税の対象、業務委託: 税抜の報酬。036） */
+  taxableTotal: number
+  /** 業務委託の消費税率と額（036） */
+  consumptionTaxRate: ConsumptionTaxRate | null
+  consumptionTax: number
   status: PayslipStatus
   note: string | null
   recipients: string[]
@@ -92,20 +113,27 @@ export interface PayslipItem {
   section: 'earning' | 'deduction'
   name: string
   amount: number
+  /** 税の対象か（036） */
+  taxable: boolean
 }
 
 const SELECT =
   'id, member_id, kind, year, month, pay_date, slip_number, recipient_snapshot,' +
-  ' gross_total, deduction_total, net_total, status, note, recipients, pdf_file_id,' +
+  ' gross_total, deduction_total, net_total, attendance, taxable_total, consumption_tax_rate, consumption_tax,' +
+  ' status, note, recipients, pdf_file_id,' +
   ' sent_at, send_error, send_attempts, discarded_at, discard_reason, created_at'
 
 function toRecipient(value: unknown): PayslipRecipient {
   const parsed = recipientSchema.safeParse(value)
-  if (!parsed.success) return { name: '（不明）', email: null, employeeCode: null }
+  if (!parsed.success) {
+    return { name: '（不明）', email: null, employeeCode: null, registrationNumber: null, tradeName: null }
+  }
   return {
     name: parsed.data.name,
     email: parsed.data.email ?? null,
     employeeCode: parsed.data.employee_code ?? null,
+    registrationNumber: parsed.data.registration_number ?? null,
+    tradeName: parsed.data.trade_name ?? null,
   }
 }
 
@@ -122,6 +150,10 @@ function toPayslip(row: z.infer<typeof payslipRowSchema>): Payslip {
     grossTotal: row.gross_total,
     deductionTotal: row.deduction_total,
     netTotal: row.net_total,
+    attendance: readAttendance(row.attendance),
+    taxableTotal: row.taxable_total,
+    consumptionTaxRate: row.consumption_tax_rate === 10 || row.consumption_tax_rate === 8 ? row.consumption_tax_rate : null,
+    consumptionTax: row.consumption_tax,
     status: row.status,
     note: row.note,
     recipients: row.recipients,
@@ -190,7 +222,7 @@ export async function getPayslip(
       .maybeSingle(),
     supabase
       .from('payslip_items')
-      .select('line_no, section, name, amount')
+      .select('line_no, section, name, amount, taxable')
       .eq('organization_id', organizationId)
       .eq('payslip_id', payslipId)
       .order('section', { ascending: true })
@@ -208,6 +240,7 @@ export async function getPayslip(
         section: z.enum(['earning', 'deduction']),
         name: z.string(),
         amount: z.number(),
+        taxable: z.boolean(),
       }),
     )
     .parse(itemRows ?? [])
@@ -216,14 +249,16 @@ export async function getPayslip(
       section: item.section,
       name: item.name,
       amount: item.amount,
+      taxable: item.taxable,
     }))
 
   return { payslip: toPayslip(payslipRowSchema.parse(row)), items }
 }
 
 /**
- * 人ごとの直近の明細（行つき）。新しい明細を前回の内容から作るために使う。
+ * 人ごと・種類ごとの直近の明細（行つき）。新しい明細を前回の内容から作るために使う。
  * 破棄したものは使わない（送信済み・未送信のどちらでもよい）。
+ * キーは「メンバー ID:種類」（賞与は賞与の前回、給与は給与の前回から作る）。
  */
 export async function listLatestPayslipsByMember(
   organizationId: string,
@@ -243,13 +278,14 @@ export async function listLatestPayslipsByMember(
 
   const latest = new Map<string, Payslip>()
   for (const payslip of z.array(payslipRowSchema).parse(data ?? []).map(toPayslip)) {
-    if (!latest.has(payslip.memberId)) latest.set(payslip.memberId, payslip)
+    const key = memberKindKey(payslip.memberId, payslip.kind)
+    if (!latest.has(key)) latest.set(key, payslip)
   }
   if (latest.size === 0) return new Map()
 
   const { data: itemRows, error: itemError } = await supabase
     .from('payslip_items')
-    .select('payslip_id, line_no, section, name, amount')
+    .select('payslip_id, line_no, section, name, amount, taxable')
     .eq('organization_id', organizationId)
     .in('payslip_id', [...latest.values()].map((payslip) => payslip.id))
     .order('section', { ascending: true })
@@ -265,17 +301,18 @@ export async function listLatestPayslipsByMember(
         section: z.enum(['earning', 'deduction']),
         name: z.string(),
         amount: z.number(),
+        taxable: z.boolean(),
       }),
     )
     .parse(itemRows ?? [])
   for (const row of rows) {
     const list = itemsOf.get(row.payslip_id) ?? []
-    list.push({ lineNo: row.line_no, section: row.section, name: row.name, amount: row.amount })
+    list.push({ lineNo: row.line_no, section: row.section, name: row.name, amount: row.amount, taxable: row.taxable })
     itemsOf.set(row.payslip_id, list)
   }
 
   return new Map(
-    [...latest.entries()].map(([memberId, payslip]) => [memberId, { payslip, items: itemsOf.get(payslip.id) ?? [] }]),
+    [...latest.entries()].map(([key, payslip]) => [key, { payslip, items: itemsOf.get(payslip.id) ?? [] }]),
   )
 }
 
@@ -310,6 +347,10 @@ export interface SavePayslipInput {
   payDate: string | null
   note: string | null
   items: readonly PayslipItemInput[]
+  /** 勤怠（給与明細書だけ） */
+  attendance: Attendance
+  /** 消費税率（業務委託だけ。載せないなら null） */
+  consumptionTaxRate: ConsumptionTaxRate | null
 }
 
 /** 保存する。合計は渡さない（DB が行から計算する）。 */
@@ -324,11 +365,13 @@ export async function savePayslip(input: SavePayslipInput): Promise<PayslipRpcRe
     target_month: input.month,
     target_pay_date: input.payDate as string,
     target_note: input.note as string,
-    target_items: input.items.map((item) => ({
-      section: item.section,
-      name: item.name,
-      amount: item.amount,
-    })),
+    target_items: input.items.map((item) =>
+      item.section === 'earning'
+        ? { section: item.section, name: item.name, amount: item.amount, taxable: item.taxable !== false }
+        : { section: item.section, name: item.name, amount: item.amount },
+    ),
+    target_attendance: input.attendance,
+    target_tax_rate: input.consumptionTaxRate as number,
   })
 
   if (error) {
@@ -401,4 +444,84 @@ export async function discardPayslip(
 
   if (error) throw new Error(`明細の破棄に失敗しました: ${error.message}`)
   return parseRpc(data, '明細の破棄')
+}
+
+// ---------------------------------------------------------------------------
+// 賞与の計算に使う（036）
+// ---------------------------------------------------------------------------
+
+/** 社会保険料等として「前月の社会保険料等控除後の給与」から引く行の名前 */
+const SOCIAL_DEDUCTION_NAMES = ['健康保険料', '介護保険料', '子ども・子育て支援金', '厚生年金保険料', '雇用保険料']
+
+/** この人の賞与（破棄したもの・作り直し中のものを除く）。年度の累計と、同じ月の合計に使う */
+export async function listBonusesForMember(
+  organizationId: string,
+  memberId: string,
+  excludePayslipId: string | null,
+): Promise<Array<{ payDate: string; gross: number }>> {
+  const supabase = await createClient()
+  let query = supabase
+    .from('payslips')
+    .select('id, pay_date, gross_total')
+    .eq('organization_id', organizationId)
+    .eq('member_id', memberId)
+    .eq('kind', 'bonus')
+    .neq('status', 'discarded')
+    .not('pay_date', 'is', null)
+  if (excludePayslipId !== null) query = query.neq('id', excludePayslipId)
+  const { data, error } = await query
+  if (error) throw new Error(`賞与の明細を読めませんでした: ${error.message}`)
+  return (data ?? []).map((row) => ({ payDate: row.pay_date as string, gross: row.gross_total }))
+}
+
+/**
+ * 前月中に払った給与（賞与を除く）の、社会保険料等を引いた額。
+ * 支払日がその月にある給与明細書から、所得税の対象の支給 − 社会保険料等の行で出す。
+ * 見つからなければ null（「前月の給与が無い」）。
+ */
+export async function findPreviousSalary(
+  organizationId: string,
+  memberId: string,
+  payDate: string,
+): Promise<{ amount: number; label: string } | null> {
+  const [year, month] = payDate.split('-').map(Number) as [number, number]
+  const prevYear = month === 1 ? year - 1 : year
+  const prevMonth = month === 1 ? 12 : month - 1
+  const from = `${prevYear}-${String(prevMonth).padStart(2, '0')}-01`
+  const to = `${year}-${String(month).padStart(2, '0')}-01`
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('payslips')
+    .select('id, year, month, pay_date, taxable_total')
+    .eq('organization_id', organizationId)
+    .eq('member_id', memberId)
+    .eq('kind', 'salary')
+    .neq('status', 'discarded')
+    .gte('pay_date', from)
+    .lt('pay_date', to)
+    .order('pay_date', { ascending: false })
+  if (error) throw new Error(`前月の給与明細を読めませんでした: ${error.message}`)
+  if ((data ?? []).length === 0) return null
+
+  let taxable = 0
+  let social = 0
+  for (const slip of data ?? []) {
+    taxable += slip.taxable_total
+    const { data: items, error: itemError } = await supabase
+      .from('payslip_items')
+      .select('name, amount')
+      .eq('organization_id', organizationId)
+      .eq('payslip_id', slip.id)
+      .eq('section', 'deduction')
+    if (itemError) throw new Error(`前月の給与明細の行を読めませんでした: ${itemError.message}`)
+    for (const item of items ?? []) {
+      if (SOCIAL_DEDUCTION_NAMES.includes(item.name.trim())) social += item.amount
+    }
+  }
+  const first = data![0]!
+  return {
+    amount: Math.max(0, taxable - social),
+    label: `${first.year}年${first.month}月分の給与明細（支払日 ${String(first.pay_date).replaceAll('-', '/')}）`,
+  }
 }

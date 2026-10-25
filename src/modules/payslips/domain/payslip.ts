@@ -17,7 +17,15 @@
  *   というすれ違いが起きる。差し引きは合計の計算で行う。
  */
 
-export const PAYSLIP_KINDS = ['salary', 'contract'] as const
+import { divideAndRound, type RoundMode } from '@/modules/shared/domain/integer-math'
+
+/**
+ * 明細の種類（ADR 0021）。書式がまったく違う。
+ *   salary   給与明細書（雇用・毎月）: 勤怠・支給・控除・合計
+ *   bonus    賞与明細書（雇用）: 支給・控除・合計。会社設定 payroll_bonus_enabled でオンにした会社だけ
+ *   contract 支払明細書（業務委託）: 税抜の報酬・消費税・立替経費・源泉徴収税・お支払額。登録番号を載せる
+ */
+export const PAYSLIP_KINDS = ['salary', 'bonus', 'contract'] as const
 export type PayslipKind = (typeof PAYSLIP_KINDS)[number]
 
 export function isPayslipKind(value: unknown): value is PayslipKind {
@@ -26,30 +34,40 @@ export function isPayslipKind(value: unknown): value is PayslipKind {
 
 /** 表題。PDF の見出しにもそのまま使う。 */
 export const PAYSLIP_TITLES: Record<PayslipKind, string> = {
-  salary: '給与明細',
+  salary: '給与明細書',
+  bonus: '賞与明細書',
   contract: '支払明細書',
 }
 
 export const PAYSLIP_KIND_LABELS: Record<PayslipKind, string> = {
-  salary: '雇用（給与明細）',
-  contract: '業務委託（支払明細書）',
+  salary: '給与（雇用・毎月）',
+  bonus: '賞与（雇用）',
+  contract: '業務委託',
 }
 
-/** 支給の欄の呼び方。雇用と業務委託で言葉が変わる。 */
+/** 支給の欄の呼び方。 */
 export const EARNING_LABELS: Record<PayslipKind, string> = {
   salary: '支給',
+  bonus: '支給',
   contract: '報酬',
 }
 
 export const DEDUCTION_LABELS: Record<PayslipKind, string> = {
   salary: '控除',
+  bonus: '控除',
   contract: '差引',
 }
 
 /** 差引支給額の呼び方。 */
 export const NET_LABELS: Record<PayslipKind, string> = {
   salary: '差引支給額',
+  bonus: '差引支給額',
   contract: 'お支払額',
+}
+
+/** 雇用（給与・賞与）の明細か */
+export function isEmploymentKind(kind: PayslipKind): boolean {
+  return kind !== 'contract'
 }
 
 /**
@@ -64,10 +82,131 @@ export const SUGGESTED_ITEMS: Record<PayslipKind, { earnings: string[]; deductio
     earnings: ['基本給', '歩合給', '時間外手当', '通勤手当', '立替精算'],
     deductions: ['健康保険料', '厚生年金保険料', '雇用保険料', '所得税', '住民税'],
   },
+  bonus: {
+    earnings: ['賞与'],
+    deductions: ['健康保険料', '厚生年金保険料', '雇用保険料', '所得税'],
+  },
   contract: {
-    earnings: ['業務委託報酬', '歩合報酬', '立替精算'],
+    earnings: ['業務委託報酬', '歩合報酬', '立替経費'],
     deductions: ['源泉徴収税'],
   },
+}
+
+/** 税の対象から外す行の名前の目安（入れたときに「対象外」の印を付ける）。 */
+export function suggestTaxable(kind: PayslipKind, name: string): boolean {
+  const trimmed = name.trim()
+  if (kind === 'contract') return !/立替/.test(trimmed)
+  return !/通勤|立替/.test(trimmed)
+}
+
+/** 行の「税の対象外」の印の呼び方 */
+export const NON_TAXABLE_LABELS: Record<PayslipKind, string> = {
+  salary: '非課税（所得税の対象外。通勤手当・立替精算など）',
+  bonus: '非課税（所得税の対象外）',
+  contract: '立替経費（消費税・源泉徴収の対象外）',
+}
+
+// ---------------------------------------------------------------------------
+// 雇用形態（人ごと。036）
+// ---------------------------------------------------------------------------
+
+export const EMPLOYMENT_TYPES = ['employee', 'contractor'] as const
+export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number]
+
+export const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
+  employee: '雇用（社員・パート・アルバイト・役員）',
+  contractor: '業務委託（個人事業主など）',
+}
+
+/** その人に作れる明細の種類。未設定ならどれでも（画面で雇用形態の登録を促す） */
+export function kindsFor(employmentType: EmploymentType | null, bonusEnabled: boolean): PayslipKind[] {
+  const employment: PayslipKind[] = bonusEnabled ? ['salary', 'bonus'] : ['salary']
+  if (employmentType === 'employee') return employment
+  if (employmentType === 'contractor') return ['contract']
+  return [...employment, 'contract']
+}
+
+/** 人ごと・種類ごとの前回の明細を引くキー（賞与は賞与の前回、給与は給与の前回から作る） */
+export function memberKindKey(memberId: string, kind: PayslipKind): string {
+  return `${memberId}:${kind}`
+}
+
+// ---------------------------------------------------------------------------
+// 勤怠（給与明細書だけ。036）
+// ---------------------------------------------------------------------------
+
+export const ATTENDANCE_FIELDS = [
+  { key: 'work_days', label: '出勤日数', unit: '日' },
+  { key: 'absence_days', label: '欠勤日数', unit: '日' },
+  { key: 'paid_leave_days', label: '有給休暇', unit: '日' },
+  { key: 'work_hours', label: '労働時間', unit: '時間' },
+  { key: 'overtime_hours', label: '残業時間', unit: '時間' },
+  { key: 'late_night_hours', label: '深夜労働', unit: '時間' },
+  { key: 'holiday_hours', label: '休日労働', unit: '時間' },
+] as const
+export type AttendanceKey = (typeof ATTENDANCE_FIELDS)[number]['key']
+export type Attendance = Partial<Record<AttendanceKey, number>>
+
+const ATTENDANCE_KEYS: readonly string[] = ATTENDANCE_FIELDS.map((field) => field.key)
+
+/** DB の値を読む（知らない項目・数でない値は捨てる） */
+export function readAttendance(value: unknown): Attendance {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {}
+  const result: Attendance = {}
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (ATTENDANCE_KEYS.includes(key) && typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+      result[key as AttendanceKey] = raw
+    }
+  }
+  return result
+}
+
+/**
+ * 画面の入力（文字）から勤怠を作る。空欄は載せない。
+ * 0〜999.9、小数は 2 桁まで（DB と同じ）。
+ */
+export function parseAttendanceInput(
+  values: Partial<Record<AttendanceKey, string>>,
+): { ok: true; value: Attendance } | { ok: false; message: string } {
+  const result: Attendance = {}
+  for (const field of ATTENDANCE_FIELDS) {
+    const raw = (values[field.key] ?? '').trim().replace(/[０-９．]/g, (c) =>
+      c === '．' ? '.' : String.fromCharCode(c.charCodeAt(0) - 0xfee0),
+    )
+    if (raw === '') continue
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(raw) || Number(raw) > 999.9) {
+      return { ok: false, message: `勤怠の「${field.label}」は 0〜999.9 の数で入れてください（小数は 2 桁まで）。` }
+    }
+    result[field.key] = Number(raw)
+  }
+  return { ok: true, value: result }
+}
+
+export function formatAttendanceValue(value: number, unit: string): string {
+  return `${Number.isInteger(value) ? value : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')} ${unit}`
+}
+
+// ---------------------------------------------------------------------------
+// 業務委託の消費税（036）
+// ---------------------------------------------------------------------------
+
+export const CONSUMPTION_TAX_RATES = [10, 8] as const
+export type ConsumptionTaxRate = (typeof CONSUMPTION_TAX_RATES)[number]
+
+/** 税抜の報酬の合計 × 税率を、請求書と同じ端数処理で 1 回だけ計算する（DB と同じ式） */
+export function consumptionTaxOf(taxableTotal: number, rate: ConsumptionTaxRate | null, mode: RoundMode): number {
+  if (rate === null || taxableTotal <= 0) return 0
+  return divideAndRound(taxableTotal * rate, 100, mode)
+}
+
+/** 適格請求書発行事業者の登録番号（T＋13 桁）。全角・空白・ハイフンは整える。空なら null */
+export function parseRegistrationNumber(input: string): { ok: true; value: string | null } | { ok: false } {
+  const normalised = input
+    .replace(/[０-９Ｔｔ]/g, (c) => (/[Ｔｔ]/.test(c) ? 'T' : String.fromCharCode(c.charCodeAt(0) - 0xfee0)))
+    .replace(/[\s\-－ー]/g, '')
+    .replace(/^t/, 'T')
+  if (normalised === '') return { ok: true, value: null }
+  return /^T\d{13}$/.test(normalised) ? { ok: true, value: normalised } : { ok: false }
 }
 
 export const PAYSLIP_STATUSES = [
@@ -132,26 +271,43 @@ export interface PayslipItemInput {
   section: PayslipSection
   name: string
   amount: number
+  /** 税の対象か（036）。省略は対象。控除の行では使わない */
+  taxable?: boolean
 }
 
 export interface PayslipTotals {
+  /** 支給の合計（業務委託は消費税を含む） */
   gross: number
   deduction: number
   net: number
+  /** 税の対象の支給の合計（給与・賞与: 所得税の対象、業務委託: 税抜の報酬） */
+  taxable: number
+  /** 業務委託の消費税 */
+  consumptionTax: number
 }
 
-/** 画面にその場で出す合計。保存される値は DB が計算する。 */
-export function previewTotals(items: readonly PayslipItemInput[]): PayslipTotals {
-  let gross = 0
+/** 画面にその場で出す合計。保存される値は DB が計算する（同じ式）。 */
+export function previewTotals(
+  items: readonly PayslipItemInput[],
+  tax: { rate: ConsumptionTaxRate | null; mode: RoundMode } = { rate: null, mode: 'round' },
+): PayslipTotals {
+  let earnings = 0
+  let taxable = 0
   let deduction = 0
 
   for (const item of items) {
     if (!Number.isSafeInteger(item.amount) || item.amount < 0) continue
-    if (item.section === 'earning') gross += item.amount
-    else deduction += item.amount
+    if (item.section === 'earning') {
+      earnings += item.amount
+      if (item.taxable !== false) taxable += item.amount
+    } else {
+      deduction += item.amount
+    }
   }
 
-  return { gross, deduction, net: gross - deduction }
+  const consumptionTax = consumptionTaxOf(taxable, tax.rate, tax.mode)
+  const gross = earnings + consumptionTax
+  return { gross, deduction, net: gross - deduction, taxable, consumptionTax }
 }
 
 export interface PayslipIssue {
@@ -160,7 +316,10 @@ export interface PayslipIssue {
 }
 
 /** 1 枚ぶんの行を検査する。DB と同じ規則を画面にも置く。 */
-export function checkPayslipItems(items: readonly PayslipItemInput[]): {
+export function checkPayslipItems(
+  items: readonly PayslipItemInput[],
+  tax: { rate: ConsumptionTaxRate | null; mode: RoundMode } = { rate: null, mode: 'round' },
+): {
   items: PayslipItemInput[]
   issues: PayslipIssue[]
 } {
@@ -183,14 +342,18 @@ export function checkPayslipItems(items: readonly PayslipItemInput[]): {
       return
     }
 
-    kept.push({ section: item.section, name, amount: item.amount })
+    kept.push(
+      item.section === 'earning'
+        ? { section: item.section, name, amount: item.amount, taxable: item.taxable !== false }
+        : { section: item.section, name, amount: item.amount },
+    )
   })
 
   if (kept.length === 0) {
     issues.push({ lineNo: 0, message: '明細を 1 行以上入れてください。' })
   }
 
-  const totals = previewTotals(kept)
+  const totals = previewTotals(kept, tax)
   if (totals.deduction > totals.gross) {
     issues.push({
       lineNo: 0,
@@ -220,8 +383,11 @@ const REASON_MESSAGES: Record<string, string> = {
   invalid_recipient: '送信先のメールアドレスの形式が正しくありません。',
   recipient_required: '送信先のメールアドレスを入力してください。',
   too_many_recipients: '送信先は 5 件までです。',
-  // 1 人 1 月 1 枚の制約に当たったとき
-  duplicate_month: 'その人のその月の明細はすでにあります。既存の明細を直すか、破棄してください。',
+  bonus_disabled: '賞与は会社設定で使うことにしていません（会社設定 →「給与」のタブで「賞与の明細を使う」をオン）。',
+  invalid_attendance: '勤怠の欄を確かめてください（0〜999.9 の数。給与明細書だけに入れられます）。',
+  invalid_tax_rate: '消費税率を選び直してください（業務委託の明細だけ。10% か 8%）。',
+  // 1 人 1 月 1 枚の制約に当たったとき（賞与は給与とは別に 1 枚）
+  duplicate_month: 'その人のその月の明細（賞与は賞与の明細）はすでにあります。既存の明細を直すか、破棄してください。',
 }
 
 export function describePayslipReason(reason: string, extra?: { lineNo?: number }): string {

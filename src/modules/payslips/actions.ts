@@ -26,12 +26,20 @@ import { resolveMailConfig } from '@/modules/mail/resend'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { integer, list, requiredText, text } from '@/modules/shared/form-data'
 
+import { getPayrollProfile } from '@/modules/payroll/repository'
+
 import {
+  ATTENDANCE_FIELDS,
+  PAYSLIP_KIND_LABELS,
   PAYSLIP_SECTIONS,
   PAYSLIP_TITLES,
   checkPayslipItems,
   describePayslipReason,
   isPayslipKind,
+  kindsFor,
+  parseAttendanceInput,
+  type AttendanceKey,
+  type ConsumptionTaxRate,
   type PayslipItemInput,
   type PayslipSection,
 } from './domain/payslip'
@@ -67,16 +75,20 @@ function readItems(formData: FormData): PayslipItemInput[] {
   for (const section of PAYSLIP_SECTIONS) {
     const names = formData.getAll(`${section}_name`)
     const amounts = formData.getAll(`${section}_amount`)
+    // 支給の行の「税の対象か」（036）。行と同じ順に '1' / '0' が並ぶ
+    const taxables = formData.getAll(`${section}_taxable`)
 
     names.forEach((value, index) => {
       if (typeof value !== 'string') return
       const raw = amounts[index]
       const digits = typeof raw === 'string' ? raw.replace(/[^0-9]/g, '') : ''
-      items.push({
+      const item: PayslipItemInput = {
         section: section as PayslipSection,
         name: value.trim(),
         amount: digits === '' ? 0 : Number(digits),
-      })
+      }
+      if (section === 'earning') item.taxable = taxables[index] !== '0'
+      items.push(item)
     })
   }
 
@@ -102,7 +114,34 @@ export async function savePayslipAction(
     return failure('対象の年月を正しく入れてください。')
   }
 
-  const checked = checkPayslipItems(readItems(formData))
+  // 雇用形態と賞与のオプションに合わない種類は作らない（036）
+  const profile = await getPayrollProfile(context.organizationId, memberId)
+  const allowed = kindsFor(profile.employmentType, context.settings.payroll_bonus_enabled)
+  if (!allowed.includes(kind)) {
+    return failure(
+      kind === 'bonus' && !context.settings.payroll_bonus_enabled
+        ? '賞与の明細は、会社設定 →「給与」のタブで「賞与の明細を使う」をオンにすると作れます。'
+        : `この方は「${profile.employmentType === 'contractor' ? '業務委託' : '雇用'}」で登録されているため、「${PAYSLIP_KIND_LABELS[kind]}」の明細は作れません。人ごとの給与設定を確かめてください。`,
+    )
+  }
+
+  // 勤怠は給与明細書だけ
+  const attendanceRaw: Partial<Record<AttendanceKey, string>> = {}
+  if (kind === 'salary') {
+    for (const field of ATTENDANCE_FIELDS) attendanceRaw[field.key] = text(formData, `attendance_${field.key}`) ?? ''
+  }
+  const attendance = parseAttendanceInput(attendanceRaw)
+  if (!attendance.ok) return failure(attendance.message)
+
+  // 消費税率は業務委託だけ
+  const rateRaw = text(formData, 'consumption_tax_rate')
+  const consumptionTaxRate: ConsumptionTaxRate | null =
+    kind === 'contract' && (rateRaw === '10' || rateRaw === '8') ? (Number(rateRaw) as ConsumptionTaxRate) : null
+
+  const checked = checkPayslipItems(readItems(formData), {
+    rate: consumptionTaxRate,
+    mode: context.settings.tax_round,
+  })
   if (checked.issues.length > 0) {
     const fieldErrors: Record<string, string> = {}
     for (const issue of checked.issues) {
@@ -123,6 +162,8 @@ export async function savePayslipAction(
     payDate: text(formData, 'pay_date'),
     note: text(formData, 'note'),
     items: checked.items,
+    attendance: attendance.value,
+    consumptionTaxRate,
   })
 
   if (!result.ok) return failure(reasonMessage(result))
