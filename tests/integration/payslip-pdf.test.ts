@@ -74,7 +74,7 @@ describe('明細 PDF の生成', () => {
 
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
     // フォントがサブセットで埋め込まれている（豆腐にならない）
-    expect(pdf.toString('latin1')).toMatch(/NotoSansJP/)
+    expect(pdf.toString('latin1')).toMatch(/BIZUDPGothic/)
     // 必要な文字だけを埋め込むので、フォント 1 本分（5MB）より十分小さい
     expect(pdf.byteLength).toBeLessThan(500_000)
 

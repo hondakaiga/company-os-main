@@ -9,12 +9,11 @@
  *   何を載せるかは domain/pdf-model.ts が決める。
  *   このファイルは受け取った文字列を並べるだけにする。
  *
- * 【フォントは請求書と同じものを使う】
- *   Vercel 上の実行環境には日本語フォントが無い。
- *   assets/fonts の Noto Sans JP（SIL Open Font License）を読み込む。
- *   next.config.ts の outputFileTracingIncludes で配布物に含めている。
- *   登録は 1 回でよいが、請求書と別の入口から呼ばれるため、ここでも行う
- *   （@react-pdf/renderer の Font.register は同じ family を上書きするだけ）。
+ * 【字体は BIZ UDP ゴシック】（2026-10-25 利用者の指示「AI 感が強すぎるので Word で作成した時と同じ字体に」）
+ *   Word の説明書は游ゴシックだが、游ゴシックは OS に付く有償の字体で、アプリに入れて配れない。
+ *   Word・Windows に標準で入っていて、SIL Open Font License で配れる BIZ UDP ゴシック（モリサワ）を使う
+ *   （利用者が選択）。assets/fonts に置き、next.config.ts の outputFileTracingIncludes で配布物に含めている。
+ *   見た目も Word の書類に寄せ、表題の字の間隔と表の見出しの色を付けない（罫線だけ）。
  *
  * 【支給と控除を左右に並べない】
  *   紙の給与明細は横に並べる形が多いが、項目数が左右で違うと行がずれて
@@ -31,7 +30,7 @@ import { Document, Font, Page, StyleSheet, Text, View, renderToBuffer } from '@r
 import type { ContractPdfModel, EmploymentPdfModel, PayslipPdfModel, PayslipPdfRow } from './domain/pdf-model'
 
 const FONT_DIR = path.join(process.cwd(), 'assets', 'fonts')
-const FAMILY = 'NotoSansJP'
+const FAMILY = 'BIZUDPGothic'
 
 let fontsRegistered = false
 
@@ -41,8 +40,8 @@ function registerFonts(): void {
   Font.register({
     family: FAMILY,
     fonts: [
-      { src: path.join(FONT_DIR, 'NotoSansJP-Regular.ttf'), fontWeight: 'normal' },
-      { src: path.join(FONT_DIR, 'NotoSansJP-Bold.ttf'), fontWeight: 'bold' },
+      { src: path.join(FONT_DIR, 'BIZUDPGothic-Regular.ttf'), fontWeight: 'normal' },
+      { src: path.join(FONT_DIR, 'BIZUDPGothic-Bold.ttf'), fontWeight: 'bold' },
     ],
   })
 
@@ -56,7 +55,7 @@ function registerFonts(): void {
 
 const INK = '#1f2933'
 const LINE = '#9aa5b1'
-const TINT = '#eef3f7'
+const INK_SUB = '#3e4c59'
 
 const styles = StyleSheet.create({
   page: {
@@ -75,10 +74,9 @@ const styles = StyleSheet.create({
   //     PAYSLIP_PDF_OUT=/tmp/a.pdf npx vitest run tests/integration/payslip-pdf.test.ts
   //     pdftoppm -png -r 110 /tmp/a.pdf /tmp/a
   title: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: 'bold',
     textAlign: 'center',
-    letterSpacing: 6,
     lineHeight: 1.4,
     marginBottom: 2,
   },
@@ -120,9 +118,9 @@ const styles = StyleSheet.create({
   table: { borderTopWidth: 1, borderTopColor: INK },
   headerRow: {
     flexDirection: 'row',
-    backgroundColor: TINT,
-    borderBottomWidth: 1,
+    borderBottomWidth: 0.75,
     borderBottomColor: INK,
+    color: INK_SUB,
   },
   row: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE },
   subtotalRow: {
@@ -167,7 +165,8 @@ const styles = StyleSheet.create({
     paddingTop: 5,
     paddingBottom: 7,
     paddingHorizontal: 8,
-    backgroundColor: TINT,
+    borderTopWidth: 1,
+    borderTopColor: INK,
     fontSize: 13,
     fontWeight: 'bold',
   },
