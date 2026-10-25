@@ -432,6 +432,11 @@ describe('PDF に出す内容', () => {
     expect(model.payDateLine).toContain('—')
   })
 
+  it('明細番号は、会社設定で載せると決めたときだけ PDF に出す', () => {
+    expect(buildPayslipPdfModel(input, issuer).slipNumber).toBe('PAY-2026-0001')
+    expect(buildPayslipPdfModel({ ...input, showNumber: false }, issuer).slipNumber).toBeNull()
+  })
+
   it('対象月を「2026年10月分」で出す', () => {
     expect(buildPayslipPdfModel(input, issuer).period).toBe('2026年10月分')
   })

@@ -452,6 +452,14 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
                   hint
                 />
               </Field>
+              <Checkbox
+                name="payslip_show_number"
+                label="明細番号を PDF に載せる"
+                defaultChecked={settings.payslip_show_number}
+              />
+              <p className="hint">
+                給与明細・支払明細書の番号は法律で求められていないため、既定では PDF に載せません。番号はアプリの中の管理（一覧・ZIP のファイル名）に使います。
+              </p>
             </div>
           </div>
         </Form>

@@ -42,6 +42,7 @@ export function payslipPdfModelFor(
   return buildPayslipPdfModel(
     {
       slipNumber: previewNumber(payslip.slipNumber, 'payslip'),
+      showNumber: profile.settings.payslip_show_number,
       kind: payslip.kind,
       year: payslip.year,
       month: payslip.month,

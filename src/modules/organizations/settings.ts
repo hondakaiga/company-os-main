@@ -99,7 +99,13 @@ export const organizationSettingsSchema = z.object({
 
   /** 明細番号の接頭辞。請求書とは別の連番になる。 */
   payslip_number_prefix: z.string().min(1).max(32).default('PAY'),
-  /** 本人へ送るメールの件名。{{title}} は「給与明細」か「支払明細書」。 */
+  /**
+   * 明細番号を PDF に載せるか（2026-10-25 利用者の指示「番号は PDF に表示しない」）。
+   * 給与明細・支払明細書の番号は法律で求められていない（所得税法 231 条の記載事項に無い）。
+   * 番号はアプリの中の管理（一覧・ZIP のファイル名・監査ログ）にだけ使い、既定では PDF に載せない。
+   */
+  payslip_show_number: z.boolean().default(false),
+  /** 本人へ送るメールの件名。{{title}} は「給与明細書」「賞与明細書」「支払明細書」。 */
   payslip_mail_subject_template: z
     .string()
     .default('{{year}}年{{month}}月の{{title}}（{{company_name}}）'),

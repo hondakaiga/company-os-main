@@ -96,10 +96,14 @@ describe('明細 PDF の生成', () => {
     if (process.env['PAYSLIP_PDF_OUT_BONUS']) writeFileSync(process.env['PAYSLIP_PDF_OUT_BONUS'], pdf)
   })
 
-  it('項目が多くても生成でき、複数ページになる', async () => {
-    const pdf = await renderPayslipPdf(sample('salary', 45))
-    const pages = pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []
-    expect(pages.length).toBeGreaterThanOrEqual(2)
+  it('A4 1 枚に収める（支給 30 行でも 1 枚）', async () => {
+    for (const kind of ['salary', 'contract'] as const) {
+      for (const count of [5, 20, 30]) {
+        const pdf = await renderPayslipPdf(sample(kind, count))
+        const pages = pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []
+        expect(pages.length, `${kind} ${count} 行`).toBe(1)
+      }
+    }
   })
 
   it('控除が 1 件も無くても生成できる', async () => {

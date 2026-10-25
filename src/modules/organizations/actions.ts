@@ -272,6 +272,7 @@ export async function updatePayslipSettings(
       payslip_enabled: enabled,
       // 賞与はオプション（036）。給与明細を使わない会社では意味が無いので一緒に切る
       payroll_bonus_enabled: enabled && checkbox(formData, 'payroll_bonus_enabled'),
+      payslip_show_number: checkbox(formData, 'payslip_show_number'),
       ...(prefix !== null ? { payslip_number_prefix: prefix } : {}),
     },
     null,
