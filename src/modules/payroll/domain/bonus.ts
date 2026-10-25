@@ -27,6 +27,7 @@
  */
 
 import {
+  coverageWarnings,
   formatMonth,
   formatRate,
   healthParts,
@@ -141,6 +142,8 @@ export function calculateBonus(input: BonusInput, profile: PayrollProfile, compa
   const priorSameMonth = priors
     .filter((prior) => monthIndex(prior.date.year, prior.date.month) === payIndex)
     .reduce((sum, prior) => sum + prior.standard, 0)
+
+  warnings.push(...coverageWarnings(profile))
 
   // 1. 社会保険料
   let social = 0

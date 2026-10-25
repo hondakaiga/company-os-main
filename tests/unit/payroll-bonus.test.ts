@@ -238,3 +238,17 @@ describe('賞与と休業の免除', () => {
     expect(longerThanOneMonth('2026-01-31', '2026-03-01')).toBe(true)
   })
 })
+
+describe('保険のチェックが無いときは知らせる', () => {
+  it('社会保険・雇用保険のチェックが無ければ、計算しなかったことを注意に出す（黙って 0 円にしない）', () => {
+    const result = calculateBonus(BASE, { ...EMPLOYEE, socialInsurance: false, employmentInsurance: false }, TOKYO)
+    if (!result.ok) throw new Error(result.message)
+    expect(result.warnings.join('')).toContain('社会保険に入っている')
+    expect(result.warnings.join('')).toContain('雇用保険に入っている')
+  })
+
+  it('役員は雇用保険のチェックが無くても知らせない', () => {
+    const result = calculateBonus(BASE, { ...EMPLOYEE, isOfficer: true, employmentInsurance: false }, TOKYO)
+    expect(result.ok && result.warnings.join('')).not.toContain('雇用保険に入っている')
+  })
+})

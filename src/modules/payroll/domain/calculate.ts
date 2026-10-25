@@ -447,6 +447,26 @@ export function contractWithholding(gross: number, kind: ContractWithholding): n
   }
 }
 
+/**
+ * 保険のチェックが入っていないために計算しなかった控除を知らせる（2026-10-25 利用者の指摘
+ * 「所得税は自動なのに年金や保険が手動になっている」。人ごとの設定でチェックが外れていると、
+ * 黙って 0 円になっていた）。
+ */
+export function coverageWarnings(profile: PayrollProfile): string[] {
+  const warnings: string[] = []
+  if (!profile.socialInsurance) {
+    warnings.push(
+      'この方は人ごとの給与設定で「社会保険に入っている」にチェックが無いため、健康保険料・厚生年金保険料は計算していません。入っている方は、給与明細 →「人ごと」でチェックを入れ、標準報酬月額を選んでから計算し直してください。',
+    )
+  }
+  if (!profile.employmentInsurance && !profile.isOfficer) {
+    warnings.push(
+      'この方は人ごとの給与設定で「雇用保険に入っている」にチェックが無いため、雇用保険料は計算していません。週 20 時間以上働く方は、給与明細 →「人ごと」でチェックを入れてから計算し直してください。',
+    )
+  }
+  return warnings
+}
+
 // ---------------------------------------------------------------------------
 // 本体
 // ---------------------------------------------------------------------------
@@ -495,6 +515,8 @@ export function calculatePayroll(
   }
   const payMonth: YearMonth = { year: pay.year, month: pay.month }
   const premium = company.collection === 'next_month' ? previousMonth(payMonth) : payMonth
+
+  warnings.push(...coverageWarnings(profile))
 
   // 1. 社会保険料
   let social = 0

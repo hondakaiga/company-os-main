@@ -187,7 +187,9 @@ export default async function PayslipDetailPage({
                   <td>{EARNING_LABELS[payslip.kind]}</td>
                   <td>
                     {item.name}
-                    {!item.taxable && (payslip.kind === 'contract' ? '（立替経費）' : '（非課税）')}
+                    {!item.taxable &&
+                      !item.name.includes(payslip.kind === 'contract' ? '立替' : '非課税') &&
+                      (payslip.kind === 'contract' ? '（立替経費）' : '（非課税）')}
                   </td>
                   <td className="amount">{YEN.format(item.amount)} 円</td>
                 </tr>

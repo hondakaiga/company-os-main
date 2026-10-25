@@ -242,7 +242,7 @@ export function buildPayslipPdfModel(payslip: PayslipPdfInput, issuer: PayslipIs
     format: 'employment',
     attendance,
     earnings: rows(payslip.earnings).map((row, index) =>
-      payslip.earnings[index]!.taxable === false ? { ...row, name: `${row.name}（非課税）` } : row,
+      payslip.earnings[index]!.taxable === false && !row.name.includes('非課税') ? { ...row, name: `${row.name}（非課税）` } : row,
     ),
     earningTotal: formatYen(payslip.totals.gross),
     deductionGroups,
