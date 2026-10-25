@@ -4,7 +4,8 @@
  * 【A4 1 枚に収める】（2026-10-25 利用者の指示）
  *   紙の給与明細と同じく、支給と控除を左右に並べ、合計を下の 1 段にまとめる。
  *   左右の表はそれぞれ独立した表で、各表の下に合計を付ける（行の高さをそろえないので、金額を取り違えない）。
- *   行が多い明細は、文字と行の高さを小さくして 1 枚に収める（下の density）。
+ *   文字と行の高さは、A4 1 枚に収まるいちばん大きいものを選ぶ（下の PAYSLIP_FITS）。
+ *   行が少ないふつうの明細は大きく、行が多い明細は小さくなる。
  *
  * 【書式は 2 つ】
  *   雇用（給与明細書・賞与明細書）: 勤怠（1 段）→ 支給 ｜ 控除（社会保険・税・そのほか）→ 合計の段
@@ -57,81 +58,112 @@ const INK = '#1f2933'
 const LINE = '#9aa5b1'
 const INK_SUB = '#3e4c59'
 
-const styles = StyleSheet.create({
-  page: {
-    fontFamily: FAMILY,
-    color: INK,
-    paddingTop: 30,
-    paddingBottom: 30,
-    paddingHorizontal: 34,
-    lineHeight: 1.35,
-  },
-  title: { fontSize: 17, fontWeight: 'bold', textAlign: 'center', lineHeight: 1.4 },
-  period: { fontSize: 10.5, textAlign: 'center', lineHeight: 1.4, marginBottom: 10 },
-  meta: { position: 'absolute', top: 30, right: 34, fontSize: 8, textAlign: 'right' },
-  headRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
-  recipient: { width: '50%' },
-  recipientName: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    borderBottomWidth: 1,
-    borderBottomColor: INK,
-    paddingBottom: 2,
-  },
-  recipientSub: { fontSize: 8.5, marginTop: 2, color: INK_SUB },
-  issuer: { width: '44%', fontSize: 8 },
-  issuerName: { fontSize: 9.5, fontWeight: 'bold', marginBottom: 1 },
-
-  sectionTitle: { fontWeight: 'bold', marginBottom: 2 },
-  table: { borderTopWidth: 1, borderTopColor: INK },
-  headerRow: { flexDirection: 'row', borderBottomWidth: 0.75, borderBottomColor: INK, color: INK_SUB },
-  row: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE },
-  groupRow: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE, color: INK_SUB },
-  subtotalRow: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: INK, fontWeight: 'bold' },
-  colName: { width: '62%' },
-  colAmount: { width: '38%', textAlign: 'right' },
-  empty: { color: '#7b8794' },
-
-  columns: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
-  column: { width: '48.5%' },
-
-  // 勤怠（給与明細書の上の 1 段）
-  attendance: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: INK, borderBottomWidth: 0.75, borderBottomColor: INK },
-  attendanceCell: { flexGrow: 1, flexBasis: 0, borderRightWidth: 0.5, borderRightColor: LINE, paddingVertical: 3 },
-  attendanceLast: { flexGrow: 1, flexBasis: 0, paddingVertical: 3 },
-  attendanceLabel: { textAlign: 'center', color: INK_SUB },
-  attendanceValue: { textAlign: 'center', fontWeight: 'bold' },
-
-  // 合計の段（横に並べる。いちばん右が差引支給額・お支払額）
-  summary: { flexDirection: 'row', marginTop: 12, borderWidth: 1, borderColor: INK },
-  summaryCell: { flexGrow: 1, flexBasis: 0, borderRightWidth: 0.5, borderRightColor: LINE, paddingVertical: 4, paddingHorizontal: 6 },
-  summaryLabel: { color: INK_SUB, fontSize: 8 },
-  summaryValue: { textAlign: 'right', fontSize: 10 },
-  summaryNet: { flexGrow: 1.4, flexBasis: 0, paddingVertical: 4, paddingHorizontal: 8, borderLeftWidth: 1, borderLeftColor: INK },
-  summaryNetLabel: { fontWeight: 'bold', fontSize: 9 },
-  summaryNetValue: { textAlign: 'right', fontWeight: 'bold', fontSize: 14 },
-
-  notes: { marginTop: 10, borderWidth: 0.5, borderColor: LINE, padding: 5, fontSize: 7.5 },
-  footer: { position: 'absolute', bottom: 14, left: 34, right: 34, fontSize: 7, color: '#7b8794', textAlign: 'right' },
-})
-
-/** 行が多いほど文字と行の高さを小さくして、A4 1 枚に収める */
-function density(rowCount: number): { fontSize: number; padY: number } {
-  if (rowCount <= 16) return { fontSize: 9, padY: 3.5 }
-  if (rowCount <= 24) return { fontSize: 8.5, padY: 2.5 }
-  if (rowCount <= 32) return { fontSize: 8, padY: 1.5 }
-  return { fontSize: 7, padY: 0.8 }
+/**
+ * 文字・余白の大きさ。scale = 1 が基準（本文 9pt）。
+ *
+ * 【行が少ない明細ほど大きく】（2026-10-25 利用者の指示「余白が多いので、小さく見えないように」）
+ *   行数に関わらず同じ大きさだと、ふつうの明細（支給・控除が 5〜10 行）では下半分が空いてしまう。
+ *   文字（scale）と行の高さ（padY）を大きい方から試し、A4 1 枚に収まるいちばん大きい組を使う（renderPayslipPdf）。
+ */
+interface Fit {
+  /** 文字の倍率 */
+  scale: number
+  /** 表の行の上下の余白（pt） */
+  padY: number
 }
+
+/** 大きい順。上ほど読みやすい。収まらなければ下へ進む */
+export const PAYSLIP_FITS: readonly Fit[] = [
+  { scale: 1.3, padY: 8 },
+  { scale: 1.3, padY: 6.5 },
+  { scale: 1.3, padY: 5 },
+  { scale: 1.2, padY: 4.5 },
+  { scale: 1.1, padY: 4 },
+  { scale: 1.0, padY: 3.5 },
+  { scale: 0.94, padY: 2.5 },
+  { scale: 0.89, padY: 1.5 },
+  { scale: 0.8, padY: 0.8 },
+  { scale: 0.72, padY: 0.5 },
+]
+
+function makeStyles(k: number, longestSummary: number) {
+  const pt = (value: number): number => Math.round(value * k * 100) / 100
+  // 合計の段は横に 6 つ並ぶので、大きくしすぎると金額が折り返す（1,281,444円 が 2 行になる）。1.05 倍で止める。
+  // 1,000 万円を超える金額（12,345,678円 で 11 文字）があるときは、さらに小さくして枠に収める
+  const sk = Math.min(k, longestSummary >= 11 ? 0.86 : 1.05)
+  const spt = (value: number): number => Math.round(value * sk * 100) / 100
+  return StyleSheet.create({
+    page: {
+      fontFamily: FAMILY,
+      color: INK,
+      fontSize: pt(9),
+      paddingTop: 30,
+      paddingBottom: 30,
+      paddingHorizontal: 34,
+      lineHeight: 1.35,
+    },
+    title: { fontSize: pt(17), fontWeight: 'bold', textAlign: 'center', lineHeight: 1.4 },
+    period: { fontSize: pt(10.5), textAlign: 'center', lineHeight: 1.4, marginBottom: pt(10) },
+    meta: { position: 'absolute', top: 30, right: 34, fontSize: pt(8), textAlign: 'right' },
+    headRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: pt(10) },
+    recipient: { width: '50%' },
+    recipientName: {
+      fontSize: pt(12),
+      fontWeight: 'bold',
+      borderBottomWidth: 1,
+      borderBottomColor: INK,
+      paddingBottom: 2,
+    },
+    recipientSub: { fontSize: pt(8.5), marginTop: 2, color: INK_SUB },
+    issuer: { width: '44%', fontSize: pt(8) },
+    issuerName: { fontSize: pt(9.5), fontWeight: 'bold', marginBottom: 1 },
+
+    sectionTitle: { fontWeight: 'bold', marginBottom: pt(2) },
+    table: { borderTopWidth: 1, borderTopColor: INK },
+    headerRow: { flexDirection: 'row', borderBottomWidth: 0.75, borderBottomColor: INK, color: INK_SUB },
+    row: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE },
+    groupRow: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE, color: INK_SUB },
+    subtotalRow: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: INK, fontWeight: 'bold' },
+    colName: { width: '62%' },
+    colAmount: { width: '38%', textAlign: 'right' },
+    empty: { color: '#7b8794' },
+
+    columns: { flexDirection: 'row', justifyContent: 'space-between', marginTop: pt(10) },
+    column: { width: '48.5%' },
+
+    // 勤怠（給与明細書の上の 1 段）
+    attendance: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: INK, borderBottomWidth: 0.75, borderBottomColor: INK },
+    attendanceCell: { flexGrow: 1, flexBasis: 0, borderRightWidth: 0.5, borderRightColor: LINE, paddingVertical: pt(3.5) },
+    attendanceLast: { flexGrow: 1, flexBasis: 0, paddingVertical: pt(3.5) },
+    attendanceLabel: { textAlign: 'center', color: INK_SUB },
+    attendanceValue: { textAlign: 'center', fontWeight: 'bold' },
+
+    // 合計の段（横に並べる。いちばん右が差引支給額・お支払額）
+    summary: { flexDirection: 'row', marginTop: pt(14), borderWidth: 1, borderColor: INK },
+    summaryCell: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', borderRightWidth: 0.5, borderRightColor: LINE, paddingVertical: pt(5), paddingHorizontal: 5 },
+    summaryLabel: { color: INK_SUB, fontSize: spt(8.6) },
+    summaryValue: { textAlign: 'right', fontSize: spt(10.8), marginTop: pt(2) },
+    summaryNet: { flexGrow: 1.5, flexShrink: 0, flexBasis: 'auto', paddingVertical: pt(5), paddingHorizontal: 7, borderLeftWidth: 1, borderLeftColor: INK },
+    summaryNetLabel: { fontWeight: 'bold', fontSize: spt(9.5) },
+    summaryNetValue: { textAlign: 'right', fontWeight: 'bold', fontSize: spt(15), marginTop: pt(1) },
+
+    notes: { marginTop: pt(12), borderWidth: 0.5, borderColor: LINE, padding: pt(6), fontSize: pt(8) },
+  })
+}
+
+type Styles = ReturnType<typeof makeStyles>
 
 type Line = { kind: 'row'; row: PayslipPdfRow } | { kind: 'group'; title: string }
 
 function Table({
+  styles,
   title,
   lines,
   total,
   totalLabel,
   padY,
 }: {
+  styles: Styles
   title: string
   lines: Line[]
   total: string | null
@@ -176,12 +208,10 @@ function Table({
 
 const rowsOf = (rows: PayslipPdfRow[]): Line[] => rows.map((row) => ({ kind: 'row', row }))
 
-function Header({ model }: { model: PayslipPdfModel }) {
+function Header({ model, styles }: { model: PayslipPdfModel; styles: Styles }) {
   return (
     <>
-      <Text style={styles.meta}>
-        {model.payDateLine}
-      </Text>
+      <Text style={styles.meta}>{model.payDateLine}</Text>
 
       <Text style={styles.title}>{model.title}</Text>
       <Text style={styles.period}>{model.period}</Text>
@@ -208,7 +238,7 @@ function Header({ model }: { model: PayslipPdfModel }) {
   )
 }
 
-function Summary({ model }: { model: PayslipPdfModel }) {
+function Summary({ model, styles }: { model: PayslipPdfModel; styles: Styles }) {
   return (
     <View style={styles.summary} wrap={false}>
       {model.summary.map((item) => (
@@ -225,24 +255,24 @@ function Summary({ model }: { model: PayslipPdfModel }) {
   )
 }
 
-function Notes({ notes }: { notes: string[] }) {
+function Notes({ notes, styles }: { notes: string[]; styles: Styles }) {
   if (notes.length === 0) return null
   return (
     <View style={styles.notes} wrap={false}>
       {notes.map((note, index) => (
-        <Text key={`${note}-${index}`}>{note}</Text>
+        // 和文と数字の間の半角空白で改行されると「7」と「日以内」が別の行に分かれるので、PDF では空白を詰める
+        <Text key={`${note}-${index}`}>{note.replace(/(?<=[0-9%])\s+(?=[^\x00-\x7f])|(?<=[^\x00-\x7f])\s+(?=[0-9])/g, '')}</Text>
       ))}
     </View>
   )
 }
 
 /** 給与明細書・賞与明細書 */
-function EmploymentBody({ model }: { model: EmploymentPdfModel }) {
+function EmploymentBody({ model, styles, padY }: { model: EmploymentPdfModel; styles: Styles; padY: number }) {
   const deductionLines: Line[] = model.deductionGroups.flatMap((group) => [
     ...(model.deductionGroups.length > 1 ? [{ kind: 'group' as const, title: group.title }] : []),
     ...rowsOf(group.rows),
   ])
-  const { padY } = density(Math.max(model.earnings.length, deductionLines.length))
   return (
     <>
       {model.attendance.length > 0 && (
@@ -264,32 +294,32 @@ function EmploymentBody({ model }: { model: EmploymentPdfModel }) {
 
       <View style={styles.columns}>
         <View style={styles.column}>
-          <Table title="支給" lines={rowsOf(model.earnings)} total={model.earningTotal} totalLabel="総支給額" padY={padY} />
+          <Table styles={styles} title="支給" lines={rowsOf(model.earnings)} total={model.earningTotal} totalLabel="総支給額" padY={padY} />
         </View>
         <View style={styles.column}>
-          <Table title="控除" lines={deductionLines} total={model.deductionTotal} totalLabel="控除合計" padY={padY} />
+          <Table styles={styles} title="控除" lines={deductionLines} total={model.deductionTotal} totalLabel="控除合計" padY={padY} />
         </View>
       </View>
 
-      <Summary model={model} />
+      <Summary model={model} styles={styles} />
     </>
   )
 }
 
 /** 支払明細書（業務委託） */
-function ContractBody({ model }: { model: ContractPdfModel }) {
+function ContractBody({ model, styles, padY }: { model: ContractPdfModel; styles: Styles; padY: number }) {
   const feeLines: Line[] = [
     ...rowsOf(model.fees),
     ...(model.taxLine === null
       ? []
       : rowsOf([{ name: '小計（税抜）', amount: model.feeSubtotal }, model.taxLine])),
   ]
-  const { padY } = density(Math.max(feeLines.length + model.expenses.length + 2, model.withholdings.length))
   return (
     <>
       <View style={styles.columns}>
         <View style={styles.column}>
           <Table
+            styles={styles}
             title="報酬"
             lines={feeLines}
             total={model.feeTotal}
@@ -298,39 +328,94 @@ function ContractBody({ model }: { model: ContractPdfModel }) {
           />
           {model.expenses.length > 0 && (
             <View style={{ marginTop: 8 }}>
-              <Table title="立替経費" lines={rowsOf(model.expenses)} total={model.expenseTotal} totalLabel="合計" padY={padY} />
+              <Table styles={styles} title="立替経費" lines={rowsOf(model.expenses)} total={model.expenseTotal} totalLabel="合計" padY={padY} />
             </View>
           )}
         </View>
         <View style={styles.column}>
-          <Table title="差引" lines={rowsOf(model.withholdings)} total={model.deductionTotal} totalLabel="差引の合計" padY={padY} />
+          <Table styles={styles} title="差引" lines={rowsOf(model.withholdings)} total={model.deductionTotal} totalLabel="差引の合計" padY={padY} />
         </View>
       </View>
-      <Summary model={model} />
+      <Summary model={model} styles={styles} />
     </>
   )
 }
 
-function rowCountOf(model: PayslipPdfModel): number {
+/** 縦に並ぶ表の行の数（左右の多い方）。最初に試す大きさの目安にする */
+export function payslipRowCount(model: PayslipPdfModel): number {
   return model.format === 'employment'
-    ? Math.max(model.earnings.length, model.deductionGroups.reduce((sum, group) => sum + group.rows.length + 1, 0))
-    : Math.max(model.fees.length + model.expenses.length + 4, model.withholdings.length)
+    ? Math.max(
+        model.earnings.length,
+        model.deductionGroups.reduce((sum, group) => sum + group.rows.length + (model.deductionGroups.length > 1 ? 1 : 0), 0),
+      )
+    : Math.max(
+        model.fees.length + (model.taxLine === null ? 0 : 2) + (model.expenses.length > 0 ? model.expenses.length + 4 : 0),
+        model.withholdings.length,
+      )
 }
 
-function PayslipDocument({ model }: { model: PayslipPdfModel }) {
-  const { fontSize } = density(rowCountOf(model))
+/** 最初に試す大きさ（行数から。収まらなければ小さい方へ進む） */
+export function firstFitIndex(rowCount: number): number {
+  if (rowCount <= 8) return 0
+  if (rowCount <= 10) return 1
+  if (rowCount <= 12) return 2
+  if (rowCount <= 15) return 3
+  if (rowCount <= 18) return 4
+  if (rowCount <= 22) return 5
+  if (rowCount <= 27) return 6
+  return 7
+}
+
+function PayslipDocument({ model, fit }: { model: PayslipPdfModel; fit: Fit }) {
+  const longest = Math.max(model.netAmount.length, ...model.summary.map((item) => item.value.length))
+  const styles = makeStyles(fit.scale, longest)
   return (
     <Document title={`${model.title} ${model.period}`} language="ja">
-      <Page size="A4" style={[styles.page, { fontSize }]}>
-        <Header model={model} />
-        {model.format === 'employment' ? <EmploymentBody model={model} /> : <ContractBody model={model} />}
-        <Notes notes={model.notes} />
+      <Page size="A4" style={styles.page}>
+        <Header model={model} styles={styles} />
+        {model.format === 'employment' ? (
+          <EmploymentBody model={model} styles={styles} padY={fit.padY} />
+        ) : (
+          <ContractBody model={model} styles={styles} padY={fit.padY} />
+        )}
+        <Notes notes={model.notes} styles={styles} />
       </Page>
     </Document>
   )
 }
 
+export function pageCountOf(pdf: Buffer): number {
+  return (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length
+}
+
+/**
+ * PDF を作る。A4 1 枚に収まる、いちばん大きい文字・行の高さを使う。
+ * 行数から当たりを付けて作り、2 枚になったら 1 段小さくして作り直す（多くは 1〜2 回で決まる）。
+ */
 export async function renderPayslipPdf(model: PayslipPdfModel): Promise<Buffer> {
   registerFonts()
-  return renderToBuffer(<PayslipDocument model={model} />)
+  const render = (index: number): Promise<Buffer> =>
+    renderToBuffer(<PayslipDocument model={model} fit={PAYSLIP_FITS[index]!} />)
+
+  let index = firstFitIndex(payslipRowCount(model))
+  let pdf = await render(index)
+
+  if (pageCountOf(pdf) <= 1) {
+    // 当たりより大きくても収まるなら、大きい方を使う（勤怠の段が無い賞与などは行数の割に余る）
+    while (index > 0) {
+      const larger = await render(index - 1)
+      if (pageCountOf(larger) > 1) break
+      index -= 1
+      pdf = larger
+    }
+    return pdf
+  }
+
+  // 2 枚になったら、1 枚に収まるまで小さくする
+  while (index < PAYSLIP_FITS.length - 1) {
+    index += 1
+    pdf = await render(index)
+    if (pageCountOf(pdf) <= 1) return pdf
+  }
+  return pdf
 }

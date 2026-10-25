@@ -96,9 +96,9 @@ describe('明細 PDF の生成', () => {
     if (process.env['PAYSLIP_PDF_OUT_BONUS']) writeFileSync(process.env['PAYSLIP_PDF_OUT_BONUS'], pdf)
   })
 
-  it('A4 1 枚に収める（支給 30 行でも 1 枚）', async () => {
-    for (const kind of ['salary', 'contract'] as const) {
-      for (const count of [5, 20, 30]) {
+  it('A4 1 枚に収める（行が少なければ大きな文字で、支給 40 行でも 1 枚）', async () => {
+    for (const kind of ['salary', 'bonus', 'contract'] as const) {
+      for (const count of [1, 5, 8, 12, 20, 30, 40]) {
         const pdf = await renderPayslipPdf(sample(kind, count))
         const pages = pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []
         expect(pages.length, `${kind} ${count} 行`).toBe(1)
@@ -141,5 +141,19 @@ describe('明細 PDF の生成', () => {
 
     const pdf = await renderPayslipPdf(model)
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+  })
+})
+
+describe('文字の大きさの選び方', () => {
+  it('行が少ないほど大きい組から試す（大きい順に並んでいる）', async () => {
+    const { PAYSLIP_FITS, firstFitIndex } = await import('@/modules/payslips/pdf')
+    for (let i = 1; i < PAYSLIP_FITS.length; i++) {
+      expect(PAYSLIP_FITS[i]!.scale).toBeLessThanOrEqual(PAYSLIP_FITS[i - 1]!.scale)
+      expect(PAYSLIP_FITS[i]!.padY).toBeLessThan(PAYSLIP_FITS[i - 1]!.padY)
+    }
+    // ふつうの明細（8 行まで）は、いちばん大きい組
+    expect(firstFitIndex(5)).toBe(0)
+    expect(firstFitIndex(8)).toBe(0)
+    for (let rows = 1; rows < 60; rows++) expect(firstFitIndex(rows + 1)).toBeGreaterThanOrEqual(firstFitIndex(rows))
   })
 })
