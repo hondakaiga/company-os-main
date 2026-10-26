@@ -16,6 +16,7 @@ import {
   updateLineSettings,
   updatePayrollFilingSettings,
   updatePayrollSettings,
+  updatePayrollTransferSettings,
   updatePayslipSettings,
   updatePerformanceSettings,
 } from '@/modules/organizations/actions'
@@ -28,6 +29,7 @@ import type { OrganizationSettings } from '@/modules/organizations/settings'
 import { listToText } from '@/modules/shared/form-data'
 import { PayrollRulesStatus } from '@/components/payroll-rules-status'
 import { DEFAULT_JOURNAL_ACCOUNTS, JOURNAL_ACCOUNT_KEYS, JOURNAL_ACCOUNT_LABELS } from '@/modules/payroll/domain/totals'
+import { readSource } from '@/modules/payroll/domain/zengin'
 
 /**
  * 会社設定の各タブの中身。page.tsx がタブに合わせて 1 つだけ出す。
@@ -426,6 +428,18 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
                 オンにすると、雇用の方に毎月の給与とは別の「賞与明細書」を作れます。賞与の社会保険料・所得税も計算します。
               </p>
             </div>
+
+            <div className="feature-sub">
+              <Checkbox
+                name="payroll_year_end_self_service"
+                label="年末調整の申告を社員の画面から受け付ける（オプション）"
+                defaultChecked={settings.payroll_year_end_self_service}
+              />
+              <p className="hint">
+                オンにすると、雇用の方が「給与明細」の画面から扶養・保険料などの申告を入れて会社に出せます。源泉徴収票を画面で受け取ることへの同意もそこで取ります。
+                オフのままでも、紙の申告書を管理者が写して年末調整ができます。
+              </p>
+            </div>
           </div>
         </Form>
       </section>
@@ -491,6 +505,18 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
                     hint
                   />
                 </Field>
+                <Field
+                  label="うち会社負担の健康保険料率（%）"
+                  name="payroll_health_employer_rate_percent"
+                  hint="折半でない組合だけ。例: 5.5（空なら折半）"
+                >
+                  <TextInput
+                    name="payroll_health_employer_rate_percent"
+                    defaultValue={settings.payroll_health_employer_rate_percent}
+                    placeholder=""
+                    hint
+                  />
+                </Field>
               </div>
             </div>
 
@@ -516,6 +542,19 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
                 />
               </Field>
             </div>
+
+            <Field
+              label="労災保険率（1000 分の）"
+              name="payroll_workers_comp_rate_permille"
+              hint="事業の種類で決まる率（労働保険の年度更新の申告書に書いてある率）。例: 3。入れると「集計・納付」に会社負担の労働保険料の見込みが出ます。"
+            >
+              <TextInput
+                name="payroll_workers_comp_rate_permille"
+                defaultValue={settings.payroll_workers_comp_rate_permille}
+                placeholder="3"
+                hint
+              />
+            </Field>
 
             <More>
               多くの会社は翌月徴収です（例: 5 月に払う給与から 4 月分の保険料を引く）。
@@ -571,6 +610,10 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
       )}
 
       {settings.payslip_enabled && (
+        <PayrollTransferSection settings={settings} />
+      )}
+
+      {settings.payslip_enabled && (
         <Related
           links={[
             { href: '/payslips/people', label: '給与明細 → 個人' },
@@ -579,6 +622,74 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
         />
       )}
     </>
+  )
+}
+
+/** 給与の振込元（全銀形式の振込データ。041） */
+function PayrollTransferSection({ settings }: { settings: OrganizationSettings }) {
+  const source = readSource(settings.payroll_transfer_source)
+  return (
+    <section className="panel">
+      <h2>給与の振込元</h2>
+      <Form
+        action={updatePayrollTransferSettings}
+        description="給与明細 →「月ごと」で作る振込データ（全銀形式）のヘッダーに入ります。ネットバンキングの「給与振込」か「総合振込」のファイル取り込みで使います。"
+      >
+        <div className="field-row">
+          <Field label="振込の種類" name="transfer_transferType">
+            <Select
+              name="transfer_transferType"
+              defaultValue={source?.transferType ?? 'salary'}
+              options={[
+                { value: 'salary', label: '給与振込（銀行との給与振込の契約が要る）' },
+                { value: 'general', label: '総合振込' },
+              ]}
+            />
+          </Field>
+          <Field label="委託者コード（依頼人コード・10 桁）" name="transfer_requesterCode" hint="銀行から届いた番号">
+            <TextInput name="transfer_requesterCode" defaultValue={source?.requesterCode ?? ''} placeholder="1234567890" hint />
+          </Field>
+        </div>
+        <Field label="依頼人名（カナ）" name="transfer_requesterName" hint="銀行に届けている名前。例: カ）サンプル">
+          <TextInput name="transfer_requesterName" defaultValue={source?.requesterName ?? ''} hint />
+        </Field>
+        <div className="field-row">
+          <Field label="銀行コード（4 桁）" name="transfer_bankCode">
+            <TextInput name="transfer_bankCode" defaultValue={source?.bankCode ?? ''} placeholder="0001" />
+          </Field>
+          <Field label="銀行名（カナ）" name="transfer_bankName">
+            <TextInput name="transfer_bankName" defaultValue={source?.bankName ?? ''} placeholder="ミズホ" />
+          </Field>
+        </div>
+        <div className="field-row">
+          <Field label="支店コード（3 桁）" name="transfer_branchCode">
+            <TextInput name="transfer_branchCode" defaultValue={source?.branchCode ?? ''} placeholder="001" />
+          </Field>
+          <Field label="支店名（カナ）" name="transfer_branchName">
+            <TextInput name="transfer_branchName" defaultValue={source?.branchName ?? ''} placeholder="トウキョウエイギョウブ" />
+          </Field>
+        </div>
+        <div className="field-row">
+          <Field label="預金の種類" name="transfer_accountType">
+            <Select
+              name="transfer_accountType"
+              defaultValue={source?.accountType ?? 'ordinary'}
+              options={[
+                { value: 'ordinary', label: '普通' },
+                { value: 'checking', label: '当座' },
+              ]}
+            />
+          </Field>
+          <Field label="口座番号（7 桁まで）" name="transfer_accountNumber">
+            <TextInput name="transfer_accountNumber" defaultValue={source?.accountNumber ?? ''} />
+          </Field>
+        </div>
+        <More>
+          カナはひらがな・全角で入れても、保存するときに振込データで使える半角カナに直します（小さい「ッ」「ャ」などは大きい字になります）。
+          漢字は使えません。すべての欄を空にして保存すると、振込元の設定を消します。
+        </More>
+      </Form>
+    </section>
   )
 }
 

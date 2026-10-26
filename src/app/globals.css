@@ -2050,8 +2050,8 @@ textarea[rows='2'] { min-height: 64px; }
 table.slip-lines td { vertical-align: middle; }
 table.slip-lines .slip-name { width: 100%; min-width: 12em; }
 table.slip-lines .slip-amount input { width: 9em; text-align: right; font-variant-numeric: tabular-nums; }
-table.slip-lines .slip-flag label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
-table.slip-lines .slip-flag-text { display: none; }
+/* 行の種類（041）。表の中では細めに */
+table.slip-lines .slip-kind select { width: auto; min-width: 8.5em; }
 table.slip-lines .slip-remove .button { width: auto; min-width: 0; padding: 6px 12px; font-size: 0.85rem; white-space: nowrap; }
 @media (max-width: 640px) {
   .table-scroll:has(> table.slip-lines) { overflow-x: visible; background: none; }
@@ -2065,11 +2065,10 @@ table.slip-lines .slip-remove .button { width: auto; min-width: 0; padding: 6px 
     padding: 12px 0;
     border-bottom: 1px solid var(--border);
   }
-  table.slip-lines tr:has(.slip-flag) { grid-template-columns: minmax(0, 1fr) auto auto; }
   table.slip-lines td { display: block; padding: 0; border: 0; min-width: 0 !important; max-width: none !important; }
   table.slip-lines .slip-name { grid-column: 1 / -1; }
   table.slip-lines .slip-amount input { width: 100%; }
-  table.slip-lines .slip-flag-text { display: inline; font-size: 0.85rem; color: var(--text-muted); }
+  table.slip-lines .slip-kind select { min-width: 0; width: 9.6em; padding-left: 10px; padding-right: 24px; font-size: 0.88rem; }
   table.slip-lines tbody tr:hover > td { background: none; }
 }
 
@@ -2081,3 +2080,352 @@ table caption { caption-side: top; text-align: left; font-weight: 600; padding: 
 .year-end-result :is(th, td) { padding: 10px 8px; }
 .table-scroll table.year-end-result:not(.calendar) :is(th, td):first-child { width: 1.8em; min-width: 0; padding-right: 0; white-space: nowrap; }
 .table-scroll table.year-end-result:not(.calendar) :is(th, td):last-child { min-width: 0; white-space: nowrap; text-align: right; }
+
+/* ===========================================================================
+   月の明細の作業台（2026-10-27・給与明細 → 月ごと）
+   ---------------------------------------------------------------------------
+   行ごとにボタンを並べない。選んだときだけ、画面の下に紺の帯（操作）を出す。
+   色は骨格の紺と、進み具合の細い線にだけブランドのグラデーションを使う。
+=========================================================================== */
+.payroll-month-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 18px;
+}
+.payroll-month-head h2 { margin: 0; font-size: 1.15rem; letter-spacing: 0.01em; }
+.payroll-month-sub { margin: 4px 0 0; font-size: 0.82rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.payroll-progress { display: grid; gap: 6px; justify-items: end; min-width: 180px; }
+.payroll-progress-figure {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.payroll-progress-figure small { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); }
+.payroll-progress-track,
+.bulk-meter {
+  display: block;
+  width: 180px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-head);
+  overflow: hidden;
+}
+.payroll-progress-track > span,
+.bulk-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-gradient);
+  transition: width 0.3s ease;
+}
+.payroll-month-empty { margin: 20px 0 8px; }
+
+/* 表示の切り替え（すべて・未作成・送信前・送信済み）。件数を小さく添える */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  background: var(--surface-head);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+.segmented button:hover { color: var(--text); }
+.segmented button[aria-pressed='true'] {
+  color: var(--text);
+  font-weight: 700;
+  background: var(--surface);
+  box-shadow: var(--shadow-xs), 0 0 0 1px var(--border);
+}
+.segmented-count { font-size: 0.75rem; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.segmented button[aria-pressed='true'] .segmented-count { color: var(--text-muted); }
+
+table.payroll-month-table td { vertical-align: middle; }
+table.payroll-month-table .col-check { width: 44px; padding-right: 0; }
+table.payroll-month-table input[type='checkbox'] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+table.payroll-month-table input[type='checkbox']:disabled { cursor: default; opacity: 0.35; }
+table.payroll-month-table .col-name a { font-weight: 600; color: var(--text); }
+table.payroll-month-table .col-name a:hover { color: var(--accent); }
+.col-kind { display: block; margin-top: 2px; font-size: 0.76rem; color: var(--text-muted); font-weight: 400; }
+.col-note { display: block; margin-top: 4px; font-size: 0.76rem; }
+.faint { color: var(--text-faint); }
+.row-outcome { display: block; margin-top: 4px; font-size: 0.78rem; color: var(--success); white-space: normal; }
+.row-outcome.is-error { color: var(--danger); }
+table.payroll-month-table tbody tr.is-selected > td { background: var(--accent-tint); }
+
+/* 選んだときだけ出る操作の帯。画面の下に貼り付く */
+.bulk-dock {
+  position: sticky;
+  bottom: 16px;
+  z-index: 15;
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 12px 10px 20px;
+  border-radius: var(--radius);
+  background: var(--navy);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: var(--shadow-md);
+}
+.bulk-bar-count { font-size: 0.9rem; color: rgba(255, 255, 255, 0.78); }
+.bulk-bar-count strong { font-family: var(--font-display); font-size: 1.05rem; color: #fff; margin-right: 2px; font-variant-numeric: tabular-nums; }
+.bulk-bar-clear {
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.62);
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+.bulk-bar-clear:hover:not(:disabled) { color: #fff; text-decoration: underline; }
+.bulk-bar-spacer { flex: 1; }
+.bulk-bar .button { width: auto; min-width: 0; min-height: 40px; padding: 8px 16px; }
+.bulk-bar .button.secondary {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #fff;
+  box-shadow: none;
+}
+.bulk-bar .button.secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.5); }
+.bulk-bar .button:disabled { opacity: 0.38; cursor: default; }
+.bulk-bar-num {
+  display: inline-block;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 帯の上に開く確認。誰に・いくらを並べてから実行する */
+.bulk-sheet {
+  max-height: min(62vh, 560px);
+  overflow: auto;
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+}
+.bulk-sheet h3 { margin: 0 0 12px; font-size: 1rem; }
+.bulk-sheet-list { max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.bulk-sheet-list table { font-size: 0.86rem; }
+.bulk-sheet-list :is(th, td) { padding: 8px 12px; }
+.bulk-sheet-list thead th { position: sticky; top: 0; border-radius: 0; }
+.bulk-sheet-list tfoot td { font-weight: 700; border-top: 1px solid var(--border); border-bottom: 0; }
+.bulk-sheet-list td.mail { word-break: break-all; color: var(--text-muted); }
+.bulk-sheet-options { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 16px 28px; margin-top: 16px; }
+.bulk-sheet-options .field input[type='date'] { width: 100%; }
+.bulk-sheet-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.bulk-sheet-actions .button { width: auto; }
+.bulk-sheet .bulk-meter { width: 100%; height: 6px; margin: 4px 0 12px; }
+.bulk-issues { margin: 10px 0 0; padding-left: 20px; font-size: 0.86rem; line-height: 1.7; }
+.bulk-issues.is-error { color: var(--danger); }
+.bulk-issues strong { margin-right: 6px; color: var(--text); }
+
+@media (max-width: 640px) {
+  .payroll-month-head { align-items: flex-start; }
+  .payroll-progress { justify-items: start; }
+  .segmented { display: flex; width: 100%; }
+  .segmented button { flex: 1; justify-content: center; padding: 4px 2px; gap: 3px; font-size: 0.8rem; white-space: nowrap; }
+  .segmented-count { font-size: 0.7rem; }
+
+  /* スマホでは横に滑らせず、1 人 1 段のカードにする */
+  .table-scroll:has(> table.payroll-month-table) { overflow-x: visible; background: none; }
+  table.payroll-month-table, table.payroll-month-table tbody { display: block; width: 100%; }
+  table.payroll-month-table thead { display: none; }
+  table.payroll-month-table tr {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    grid-template-areas: 'check name amount' 'check status date';
+    gap: 6px 10px;
+    align-items: center;
+    padding: 12px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  table.payroll-month-table tbody tr:last-child { border-bottom: 0; }
+  table.payroll-month-table td { display: block; padding: 0; border: 0; min-width: 0 !important; white-space: normal; }
+  table.payroll-month-table .col-check { grid-area: check; width: auto; align-self: start; padding-top: 2px; }
+  table.payroll-month-table .col-name { grid-area: name; }
+  table.payroll-month-table .col-amount { grid-area: amount; text-align: right; white-space: nowrap; }
+  table.payroll-month-table .col-status { grid-area: status; }
+  table.payroll-month-table .col-status .col-note { display: inline; margin: 0 0 0 6px; }
+  table.payroll-month-table .col-date { grid-area: date; text-align: right; font-size: 0.8rem; color: var(--text-muted); }
+  table.payroll-month-table tbody tr.is-selected { background: var(--accent-tint); border-radius: 10px; }
+  table.payroll-month-table tbody tr.is-selected > td { background: none; }
+
+  /* 下の固定ナビの上に出す */
+  .bulk-dock { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .bulk-bar { padding: 10px 12px; }
+  .bulk-bar-spacer { display: none; }
+  .bulk-bar .button { flex: 1 1 140px; }
+  .bulk-sheet { padding: 16px; max-height: 55vh; }
+  .bulk-sheet-options { grid-template-columns: 1fr; }
+  .bulk-sheet-actions .button { flex: 1 1 100%; }
+}
+
+/* ===========================================================================
+   本人の年末調整・源泉徴収票（2026-10-27・041）。スマホで使う前提
+=========================================================================== */
+/* やることへの入口（給与明細の上）。1 行のカードにして、押せることを → で示す */
+.task-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'label arrow' 'status arrow';
+  gap: 2px 16px;
+  align-items: center;
+  margin: 16px 0;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.task-card:hover { text-decoration: none; border-color: var(--border-strong); border-left-color: var(--accent); box-shadow: var(--shadow-md); }
+.task-card-label { grid-area: label; font-weight: 700; }
+.task-card-status { grid-area: status; font-size: 0.84rem; color: var(--text-muted); }
+.task-card-arrow { grid-area: arrow; font-size: 1.2rem; color: var(--accent); }
+
+/* 書類の一覧（源泉徴収票） */
+.doc-list { list-style: none; margin: 0; padding: 0; }
+.doc-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--border);
+}
+.doc-list li:last-child { border-bottom: 0; }
+.doc-list a { font-weight: 600; }
+
+.back-link { margin: 0 0 8px; font-size: 0.88rem; }
+
+/* 状態の知らせ（申告を出したか）。色は控えめに、左の線で状態を示す */
+.status-callout {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 16px;
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--text-faint);
+}
+.status-callout strong { font-size: 0.98rem; }
+.status-callout span { font-size: 0.86rem; color: var(--text-muted); line-height: 1.7; }
+.status-callout.is-sent { border-left-color: var(--accent); }
+.status-callout.is-done { border-left-color: var(--success); }
+
+/* 振込データの表（2026-10-27） */
+table.transfer-table td { vertical-align: middle; }
+table.transfer-table .transfer-action { text-align: right; width: 1%; white-space: nowrap; }
+table.transfer-table .transfer-action .button { width: auto; min-width: 0; min-height: 36px; padding: 6px 14px; }
+td.gap-cell { white-space: normal; }
+td.gap-cell .badge { margin: 2px 4px 2px 0; }
+
+/* ===========================================================================
+   スマホの一覧表（2026-10-27）: 横に滑らせず、1 行 1 枚のカードにする
+   ---------------------------------------------------------------------------
+   components/mobile-tables.tsx が、カードにできる表に class="is-stacked" とセルの data-label を付ける。
+   先頭の列（日付・名前など行の見出し）をカードの題にし、残りを「見出し … 値」で並べる。PC の見た目は変えない。
+=========================================================================== */
+@media (max-width: 640px) {
+  .table-scroll:has(> table.is-stacked) { overflow: visible; background: none; }
+  table.is-stacked,
+  table.is-stacked tbody { display: block; width: 100%; min-width: 0; }
+  table.is-stacked thead { display: none; }
+  table.is-stacked tbody tr {
+    display: block;
+    margin: 0 0 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+  .panel table.is-stacked tbody tr { background: var(--surface-sunken); border-color: transparent; }
+  table.is-stacked tbody tr:last-child { margin-bottom: 0; }
+  table.is-stacked tbody td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 0;
+    border: 0;
+    min-width: 0 !important;
+    max-width: none !important;
+    white-space: normal !important;
+    text-align: right;
+    font-size: 0.9rem;
+  }
+  table.is-stacked tbody td::before {
+    content: attr(data-label);
+    flex: none;
+    max-width: 45%;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    text-align: left;
+  }
+  /* 先頭の列はカードの題 */
+  table.is-stacked tbody td:first-child {
+    display: block;
+    padding: 0 0 6px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    font-size: 0.98rem;
+    font-weight: 600;
+  }
+  table.is-stacked tbody td:first-child::before { content: none; }
+  /* 中身の無いセル（操作の列など）と、見出しの無い列の見出しは出さない */
+  table.is-stacked tbody td:empty,
+  table.is-stacked tbody td:not([data-label])::before { display: none; }
+  table.is-stacked tbody td:not([data-label]):not(:first-child) { justify-content: flex-end; }
+  table.is-stacked tbody tr:hover > td { background: none; }
+  table.is-stacked tbody tr.inactive { opacity: 0.6; }
+  table.is-stacked td .badge { margin: 0; }
+  /* 値が長いとき（札が並ぶ・文が長い）は、見出しの右で折り返す */
+  table.is-stacked tbody td { flex-wrap: wrap; justify-content: flex-end; width: auto !important; }
+  table.is-stacked tbody td > * { max-width: 100%; text-align: right; }
+  table.is-stacked tbody td::before { margin-right: auto; }
+  table.is-stacked tbody td.gap-cell { justify-content: flex-end; gap: 4px; }
+  table.is-stacked tbody td.gap-cell .badge { margin: 0; }
+  table.is-stacked tbody td .button { width: auto; }
+  table.is-stacked tbody td:not([data-label]):not(:first-child) { padding-top: 8px; }
+}
+.self-year-end .panel > .hint { margin-bottom: 18px; }

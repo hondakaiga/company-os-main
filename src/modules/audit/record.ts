@@ -66,6 +66,17 @@ export const AUDIT_ACTIONS = [
   'year_end.saved',
   'year_end.finalized',
   'year_end.reopened',
+  // 本人が年末調整の申告を保存した・会社に出した・電子交付への同意を変えた（041）
+  'year_end.submission_saved',
+  'year_end.submitted',
+  'year_end.consent_changed',
+  // 管理者が本人の申告を取り込んだ・差し戻した（041）
+  'year_end.submission_imported',
+  'year_end.submission_returned',
+  // 源泉徴収票を本人の画面に交付した（041。電子交付）
+  'payroll.withholding_slip_delivered',
+  // 給与の振込データ（全銀形式）を作って持ち出した（041）
+  'payroll.transfer_file_downloaded',
   // 個人の給与計算の設定（標準報酬月額・扶養・住民税など）を変えた（031）
   'payroll_profile.updated',
   'received_invoice.received',

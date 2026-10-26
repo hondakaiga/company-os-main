@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 
 import { SignOutButton } from '@/app/no-access/sign-out-button'
+import { MobileTables } from '@/components/mobile-tables'
 import { MainNav, SubNav } from '@/components/nav'
 import { ScreenSearch } from '@/components/screen-search'
 import { resolveAuth } from '@/modules/auth/context'
@@ -101,6 +102,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <SubNav {...navProps} />
 
       {children}
+      <MobileTables />
     </div>
   )
 }

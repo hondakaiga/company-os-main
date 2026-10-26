@@ -8,6 +8,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import type { Json } from '@/lib/supabase/database.types'
 import type { OrganizationSettings } from '@/modules/organizations/settings'
 
 import {
@@ -27,6 +28,7 @@ import {
   writeStandardHistory,
 } from './domain/profile-json'
 import { CONTRACT_WITHHOLDINGS, isPrefecture, type ContractWithholding } from './domain/rates'
+import { readPayee, type PayeeAccount } from './domain/zengin'
 
 interface ProfileRow {
   member_id: string
@@ -214,4 +216,57 @@ export function payrollCompanyOf(settings: OrganizationSettings): PayrollCompany
     employmentBusiness: settings.payroll_employment_business,
     collection: settings.payroll_social_collection,
   }
+}
+
+// ---------------------------------------------------------------------------
+// 給与の振込先（041）。個人の給与設定とは別に読み書きする（設定の画面の別の欄から保存するため）
+// ---------------------------------------------------------------------------
+
+export async function listPayeeAccounts(organizationId: string): Promise<Map<string, PayeeAccount>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('member_payroll_profiles')
+    .select('member_id, payee_account')
+    .eq('organization_id', organizationId)
+    .not('payee_account', 'is', null)
+  if (error) throw new Error(`振込先を読めませんでした: ${error.message}`)
+  const result = new Map<string, PayeeAccount>()
+  for (const row of data ?? []) {
+    const payee = readPayee(row.payee_account)
+    if (payee !== null) result.set(row.member_id, payee)
+  }
+  return result
+}
+
+/** 振込先を保存する（null で消す）。給与設定の行が無ければ作る（ほかの欄は既定のまま） */
+export async function savePayeeAccount(
+  organizationId: string,
+  userId: string,
+  memberId: string,
+  payee: PayeeAccount | null,
+): Promise<void> {
+  const supabase = await createClient()
+  const value = payee as unknown as Json
+  const { data: existing, error: readError } = await supabase
+    .from('member_payroll_profiles')
+    .select('id')
+    .eq('organization_id', organizationId)
+    .eq('member_id', memberId)
+    .maybeSingle()
+  if (readError) throw new Error(`給与設定を読めませんでした: ${readError.message}`)
+  const { error } =
+    existing === null
+      ? await supabase.from('member_payroll_profiles').insert({
+          organization_id: organizationId,
+          member_id: memberId,
+          payee_account: value,
+          created_by: userId,
+          updated_by: userId,
+        })
+      : await supabase
+          .from('member_payroll_profiles')
+          .update({ payee_account: value, updated_by: userId })
+          .eq('organization_id', organizationId)
+          .eq('id', existing.id)
+  if (error) throw new Error(`振込先を保存できませんでした: ${error.message}`)
 }

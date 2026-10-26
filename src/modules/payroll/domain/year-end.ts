@@ -24,7 +24,9 @@
 
 import { z } from 'zod'
 
-import { INCOME_TAX_NAME, SOCIAL_DEDUCTION_NAMES, YEAR_END_COLLECT_NAME, YEAR_END_REFUND_NAME } from './ledger'
+import type { ItemCategory } from '@/modules/payslips/domain/item-category'
+
+import { YEAR_END_COLLECT_NAME, YEAR_END_REFUND_NAME } from './ledger'
 import { YEAR_END_TABLES, type YearEndTable } from './rates'
 
 // ---------------------------------------------------------------------------
@@ -661,17 +663,22 @@ export interface YearEndPayroll {
 }
 
 export function yearEndPayrollOf(
-  slips: ReadonlyArray<{ kind: string; taxableTotal: number; sent: boolean; items: ReadonlyArray<{ section: string; name: string; amount: number }> }>,
+  slips: ReadonlyArray<{
+    kind: string
+    taxableTotal: number
+    sent: boolean
+    items: ReadonlyArray<{ section: string; amount: number; category: ItemCategory }>
+  }>,
 ): YearEndPayroll {
   const target = slips.filter((slip) => slip.kind === 'salary' || slip.kind === 'bonus')
   let withheld = 0
   let socialPayroll = 0
   for (const slip of target) {
     for (const item of slip.items) {
+      // 所得税は「所得税」の種類の行だけ（年末調整の行は数えない。年税額と比べる額なので）
       if (item.section !== 'deduction') continue
-      const name = item.name.trim()
-      if (name === INCOME_TAX_NAME) withheld += item.amount
-      else if (SOCIAL_DEDUCTION_NAMES.includes(name)) socialPayroll += item.amount
+      if (item.category === 'income_tax') withheld += item.amount
+      else if (item.category === 'social') socialPayroll += item.amount
     }
   }
   return {
@@ -684,11 +691,13 @@ export function yearEndPayrollOf(
 }
 
 /** 過不足を給与明細書に入れる行（0 なら null） */
-export function yearEndLineOf(difference: number): { section: 'earning' | 'deduction'; name: string; amount: number; taxable: boolean } | null {
+export function yearEndLineOf(
+  difference: number,
+): { section: 'earning' | 'deduction'; name: string; amount: number; taxable: boolean; category: 'year_end' } | null {
   if (difference === 0) return null
   return difference < 0
-    ? { section: 'earning', name: YEAR_END_REFUND_NAME, amount: -difference, taxable: false }
-    : { section: 'deduction', name: YEAR_END_COLLECT_NAME, amount: difference, taxable: true }
+    ? { section: 'earning', name: YEAR_END_REFUND_NAME, amount: -difference, taxable: false, category: 'year_end' }
+    : { section: 'deduction', name: YEAR_END_COLLECT_NAME, amount: difference, taxable: true, category: 'year_end' }
 }
 
 /** 年末調整の画面で最初に開く年: 1 月は前の年（前の年の年末調整・源泉徴収票の続きをすることが多い） */

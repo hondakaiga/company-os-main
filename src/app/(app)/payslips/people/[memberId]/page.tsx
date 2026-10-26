@@ -17,7 +17,7 @@ import { listMembers } from '@/modules/members/repository'
 import type { OrganizationSettings } from '@/modules/organizations/settings'
 import { buildWithholdingLedger, ledgerWarnings } from '@/modules/payroll/domain/ledger'
 import { PREFECTURE_LABELS } from '@/modules/payroll/domain/rates'
-import { getPayrollProfile, payrollCompanyOf } from '@/modules/payroll/repository'
+import { getPayrollProfile, listPayeeAccounts, payrollCompanyOf } from '@/modules/payroll/repository'
 import { loadStandardReview } from '@/modules/payroll/standard-review'
 import { isArchivable } from '@/modules/payslips/archive'
 import { PAYSLIP_TITLES, formatPayDate } from '@/modules/payslips/domain/payslip'
@@ -26,6 +26,7 @@ import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
 
 import { PayslipTabs } from '../../payslip-tabs'
 
+import { PayeeForm } from './payee-form'
 import { PayrollProfileForm } from './profile-form'
 import { StandardReviewSection } from './standard-review'
 
@@ -53,10 +54,11 @@ export default async function PayslipPersonPage({
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
   const selectedYear = /^\d{4}$/.test(year ?? '') ? Number(year) : thisMonth.year
 
-  const [payslips, profile, ledgerSlips] = await Promise.all([
+  const [payslips, profile, ledgerSlips, payees] = await Promise.all([
     listPayslips(context.organizationId, { memberId, year: selectedYear, limit: 100 }),
     getPayrollProfile(context.organizationId, memberId),
     listLedgerSlips(context.organizationId, selectedYear, memberId),
+    listPayeeAccounts(context.organizationId),
   ])
   const withholding = ledgerSlips.length > 0 ? buildWithholdingLedger(ledgerSlips) : null
   const sent = payslips.filter(isArchivable).sort((a, b) => a.month - b.month)
@@ -209,6 +211,12 @@ export default async function PayslipPersonPage({
           companyHealth={companyHealthOf(context.settings)}
           currentFiscalYear={currentResidentFiscalYear()}
         />
+      </section>
+
+      <section className="panel" id="payee">
+        <h2>給与の振込先</h2>
+        <p className="muted">給与明細 →「月ごと」で作る振込データ（全銀形式）に使います。</p>
+        <PayeeForm memberId={memberId} payee={payees.get(memberId) ?? null} />
       </section>
     </main>
   )

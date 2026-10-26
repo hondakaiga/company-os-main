@@ -5,6 +5,7 @@
  * 支給と控除の区別、合計の出し方、送る前に止める条件をここで固定する。
  */
 
+import { categoriesFor, categoryLabel, categoryOf, inferCategory } from '@/modules/payslips/domain/item-category'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -32,7 +33,6 @@ import {
   previewTotals,
   readAttendance,
   renderPayslipMail,
-  suggestTaxable,
   type PayslipItemInput,
 } from '@/modules/payslips/domain/payslip'
 import { buildPayslipPdfModel } from '@/modules/payslips/domain/pdf-model'
@@ -62,11 +62,29 @@ describe('種類', () => {
     expect(kindsFor(null, false)).toEqual(['salary', 'contract'])
   })
 
-  it('項目名から「税の対象外」の目安を付ける', () => {
-    expect(suggestTaxable('salary', '通勤手当')).toBe(false)
-    expect(suggestTaxable('salary', '基本給')).toBe(true)
-    expect(suggestTaxable('contract', '立替経費')).toBe(false)
-    expect(suggestTaxable('contract', '業務委託報酬')).toBe(true)
+  it('項目名から行の種類の目安を付ける（041）', () => {
+    expect(inferCategory('salary', 'earning', '通勤手当')).toBe('commute')
+    expect(inferCategory('salary', 'earning', '基本給')).toBe('pay')
+    expect(inferCategory('salary', 'earning', '立替精算')).toBe('reimburse')
+    expect(inferCategory('salary', 'earning', '年末調整還付')).toBe('year_end')
+    expect(inferCategory('contract', 'earning', '立替経費')).toBe('reimburse')
+    expect(inferCategory('contract', 'earning', '業務委託報酬')).toBe('pay')
+    expect(inferCategory('contract', 'earning', '交通費', false)).toBe('reimburse')
+    expect(inferCategory('salary', 'deduction', '健康保険料')).toBe('social')
+    expect(inferCategory('salary', 'deduction', '子ども・子育て支援金')).toBe('social')
+    expect(inferCategory('salary', 'deduction', '源泉所得税')).toBe('income_tax')
+    expect(inferCategory('salary', 'deduction', '市民税・県民税')).toBe('resident_tax')
+    expect(inferCategory('salary', 'deduction', '年末調整徴収')).toBe('year_end')
+    expect(inferCategory('salary', 'deduction', '社宅費')).toBe('other')
+  })
+
+  it('入っている種類は名前より優先する。種類が合わない値は名前から', () => {
+    expect(categoryOf('salary', { section: 'deduction', name: '保険', category: 'social' })).toBe('social')
+    expect(categoryOf('salary', { section: 'deduction', name: '健康保険料', category: 'other' })).toBe('other')
+    expect(categoryOf('salary', { section: 'deduction', name: '健康保険料', category: null })).toBe('social')
+    expect(categoryOf('salary', { section: 'earning', name: '通勤手当', category: 'social' })).toBe('commute')
+    expect(categoriesFor('contract', 'earning')).toEqual(['pay', 'reimburse'])
+    expect(categoryLabel('contract', 'deduction', 'income_tax')).toBe('源泉徴収税')
   })
 
   it('登録番号は T＋13 桁（全角・ハイフン・小文字の t は整える）', () => {

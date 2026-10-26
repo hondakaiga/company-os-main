@@ -7,6 +7,8 @@
  *   確定           → finalizeYearEndAction（サーバーで計算し直した結果を残す）
  *   確定の取り消し → reopenYearEndAction
  *   明細に入れる   → applyYearEndAction（過不足を、その月に払う給与明細書の作りかけに「年末調整還付／徴収」の行として入れる）
+ *   本人の申告     → importSubmissionAction（取り込む）・returnSubmissionAction（差し戻す）（041）
+ *   源泉徴収票     → deliverWithholdingSlipAction（本人の画面に交付する。電子交付の同意がある人だけ。041）
  *
  * 計算はいつもサーバーで、保存してある申告内容と明細から行う（画面から金額を受け取らない）。
  */
@@ -21,10 +23,14 @@ import { getPayslip, listSentSlips, savePayslip } from '@/modules/payslips/repos
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { integer, text } from '@/modules/shared/form-data'
 
-import { YEAR_END_COLLECT_NAME, YEAR_END_REFUND_NAME } from './domain/ledger'
+import { storeDocument } from '@/modules/files/documents'
+import { categoryOf } from '@/modules/payslips/domain/item-category'
 import { declarationSchema, yearEndLineOf } from './domain/year-end'
+import { prepareWithholdingSlip } from './withholding-delivery'
+import { renderWithholdingSlipPdf } from './withholding-slip-pdf'
 import { loadMemberYearEnd } from './year-end'
 import { finalizeYearEnd, getYearEnd, reopenYearEnd, saveYearEndDeclaration } from './year-end-repository'
+import { getSubmission, insertDelivery, markSubmission } from './year-end-self-service'
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
@@ -182,15 +188,22 @@ export async function applyYearEndAction(_previous: ActionResult, formData: Form
   }
 
   const kept = items
-    .filter((item) => item.name.trim() !== YEAR_END_REFUND_NAME && item.name.trim() !== YEAR_END_COLLECT_NAME)
+    .filter((item) => categoryOf('salary', item) !== 'year_end')
     .map((item) => ({
       section: item.section,
       name: item.name,
       amount: item.amount,
+      category: categoryOf('salary', item),
       ...(item.section === 'earning' ? { taxable: item.taxable } : {}),
     }))
   const line = yearEndLineOf(record.result.difference)
-  const next = line === null ? kept : [...kept, line.section === 'earning' ? line : { section: line.section, name: line.name, amount: line.amount }]
+  const next =
+    line === null
+      ? kept
+      : [
+          ...kept,
+          line.section === 'earning' ? line : { section: line.section, name: line.name, amount: line.amount, category: line.category },
+        ]
   const checked = checkPayslipItems(next, { rate: null, mode: context.settings.tax_round })
   if (checked.issues.length > 0) return failure(`給与明細書の行を確かめてください: ${checked.issues[0]!.message}`)
 
@@ -221,5 +234,121 @@ export async function applyYearEndAction(_previous: ActionResult, formData: Form
     line === null
       ? `過不足が無いため、${payslip.month}月分の給与明細書から年末調整の行を外しました。`
       : `${payslip.month}月分の給与明細書に「${line.name}」${YEN.format(line.amount)} 円を入れました。明細を開いて確かめてから送ってください。`,
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 本人からの申告（041・ADR 0027）
+// ---------------------------------------------------------------------------
+
+/**
+ * 本人が画面から出した申告を、年末調整の申告内容に取り込む。
+ * 過不足を入れる月・退職者の扱い・摘要は、会社が決めるものなので、管理者が入れていればそれを残す。
+ * 取り込むと本人は直せなくなる（直してほしいときは「差し戻す」）。
+ */
+export async function importSubmissionAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
+  const target = await readTarget(formData)
+  if (!target.ok) return target.result
+  const { context, memberId, year } = target
+
+  const submission = await getSubmission(context.organizationId, memberId, year)
+  if (submission === null || submission.status !== 'submitted') return failure('取り込める申告がありません（本人がまだ出していないか、取り込み済みです）。')
+  if (submission.broken) return failure('本人の申告を読めませんでした。差し戻して、本人に入れ直してもらってください。')
+
+  const current = await getYearEnd(context.organizationId, memberId, year)
+  if (current?.status === 'finalized') return failure('年末調整を確定済みです。取り込むときは、先に「確定を取り消す」を押してください。')
+
+  const merged = {
+    ...submission.declaration,
+    applyMonth: current?.declaration.applyMonth ?? submission.declaration.applyMonth,
+    retireeAdjust: current?.declaration.retireeAdjust ?? false,
+    note: current?.declaration.note ?? '',
+  }
+  const saved = await saveYearEndDeclaration(context.organizationId, context.userId, memberId, year, merged)
+  if (saved === 'finalized') return failure('年末調整を確定済みです。先に「確定を取り消す」を押してください。')
+
+  // 管理者が自分の申告を取り込むときは、本人の申告の状態を変えられない（本人は自分で取り込めない決まり）
+  const self = memberId === context.memberId
+  if (!self) await markSubmission(context.organizationId, context.userId, submission.id, 'accepted')
+
+  await recordAudit(context, {
+    action: 'year_end.submission_imported',
+    targetType: 'organization_member',
+    targetId: memberId,
+    after: { year },
+  })
+  revalidate(memberId)
+  return success('本人の申告を取り込みました。下の申告内容と計算の結果を確かめてから「確定する」を押してください。')
+}
+
+/** 本人の申告を差し戻す（本人がもう一度直して出せるようにする）。取り込んだ内容は消さない */
+export async function returnSubmissionAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
+  const target = await readTarget(formData)
+  if (!target.ok) return target.result
+  const { context, memberId, year } = target
+
+  const submission = await getSubmission(context.organizationId, memberId, year)
+  if (submission === null || submission.status === 'draft') return failure('差し戻す申告がありません。')
+  if (memberId === context.memberId) return failure('自分の申告は差し戻せません。そのまま申告内容を直してください。')
+  const done = await markSubmission(context.organizationId, context.userId, submission.id, 'draft')
+  if (!done) return failure('差し戻せませんでした。画面を開き直してください。')
+
+  await recordAudit(context, {
+    action: 'year_end.submission_returned',
+    targetType: 'organization_member',
+    targetId: memberId,
+    after: { year },
+  })
+  revalidate(memberId)
+  return success('差し戻しました。本人の画面で直して出し直せるようになりました（直してほしいところは、本人に直接伝えてください）。')
+}
+
+/**
+ * 源泉徴収票を本人の画面に交付する（電子交付）。
+ * 本人が電子で受け取ることに同意している（申告の画面で同意した）ときだけ。同意が無ければ紙で渡す。
+ * 作り直すと、本人の画面には新しい方だけが出る（前の分は記録として残る）。
+ */
+export async function deliverWithholdingSlipAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
+  const target = await readTarget(formData)
+  if (!target.ok) return target.result
+  const { context, memberId, year } = target
+
+  const submission = await getSubmission(context.organizationId, memberId, year)
+  if (submission?.electronicConsentAt == null) {
+    return failure('本人が電子で受け取ることに同意していません。PDF を印刷して紙で渡してください。')
+  }
+
+  const prepared = await prepareWithholdingSlip(context.organizationId, memberId, year)
+  if (!prepared.ok) return failure(prepared.message)
+
+  const pdf = await renderWithholdingSlipPdf(prepared.model)
+  const safeName = prepared.name.replace(/[\\/:*?"<>|]/g, '_')
+  const fileId = await storeDocument({
+    organizationId: context.organizationId,
+    uploadedBy: context.userId,
+    folders: ['payroll', String(year), 'withholding-slips'],
+    fileNames: [`${year}年分_源泉徴収票_${safeName}.pdf`, `${year}年分_源泉徴収票_${safeName}_${Date.now()}.pdf`],
+    mimeType: 'application/pdf',
+    bytes: pdf,
+  })
+  await insertDelivery({
+    organizationId: context.organizationId,
+    userId: context.userId,
+    memberId,
+    year,
+    fileId,
+    adjusted: prepared.adjusted,
+  })
+
+  await recordAudit(context, {
+    action: 'payroll.withholding_slip_delivered',
+    targetType: 'organization_member',
+    targetId: memberId,
+    after: { year, adjusted: prepared.adjusted },
+  })
+  revalidate(memberId)
+  revalidatePath('/payslips')
+  return success(
+    `${prepared.name} さんの画面に ${year}年分の源泉徴収票を出しました${prepared.adjusted ? '' : '（年末調整をしていない形）'}。本人は「給与明細」の画面から開けます。`,
   )
 }

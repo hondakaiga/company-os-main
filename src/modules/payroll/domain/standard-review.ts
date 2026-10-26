@@ -33,6 +33,7 @@
  *   - 厚生年金の等級は健康保険の額から出す（88,000〜650,000 に収める）ため、別に判定しない
  */
 
+import type { ItemCategory } from '@/modules/payslips/domain/item-category'
 import { standardFor, type StandardHistoryEntry, type YearMonth } from './eligibility'
 import { HEALTH_GRADES, monthIndex } from './rates'
 
@@ -48,7 +49,8 @@ const NOT_FIXED = /時間外|残業|深夜|休日|歩合|インセンティブ|�
 export interface RemunerationSlip {
   /** 'YYYY-MM-DD' */
   payDate: string
-  earnings: ReadonlyArray<{ name: string; amount: number }>
+  /** category（041）があればそれで、無ければ名前で「報酬に入れない行」を見分ける */
+  earnings: ReadonlyArray<{ name: string; amount: number; category?: ItemCategory }>
   /** 出勤日数（勤怠に入れていなければ undefined） */
   workDays?: number | undefined
   /** 有給休暇の日数 */
@@ -90,7 +92,11 @@ export function groupByPayMonth(slips: readonly RemunerationSlip[]): Map<number,
     let fixed = 0
     for (const item of slip.earnings) {
       if (!Number.isSafeInteger(item.amount) || item.amount < 0) continue
-      if (!NOT_REMUNERATION.test(item.name)) remuneration += item.amount
+      // 立替経費の精算・年末調整の還付は報酬ではない（種類で。無ければ名前で）
+      const excluded =
+        item.category !== undefined ? item.category === 'reimburse' || item.category === 'year_end' : NOT_REMUNERATION.test(item.name)
+      if (excluded) continue
+      remuneration += item.amount
       if (!NOT_FIXED.test(item.name)) fixed += item.amount
     }
     const days = slip.workDays === undefined ? null : slip.workDays + (slip.paidLeaveDays ?? 0)

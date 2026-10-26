@@ -29,19 +29,19 @@ describe('明細から集める額と、明細に入れる行', () => {
         taxableTotal: 300000,
         sent: true,
         items: [
-          { section: 'deduction', name: '所得税', amount: 6000 },
-          { section: 'deduction', name: '健康保険料', amount: 15000 },
-          { section: 'deduction', name: '年末調整徴収', amount: 3000 },
+          { section: 'deduction', amount: 6000, category: 'income_tax' },
+          { section: 'deduction', amount: 15000, category: 'social' },
+          { section: 'deduction', amount: 3000, category: 'year_end' },
         ],
       },
-      { kind: 'bonus', taxableTotal: 500000, sent: false, items: [{ section: 'deduction', name: '所得税', amount: 20000 }] },
+      { kind: 'bonus', taxableTotal: 500000, sent: false, items: [{ section: 'deduction', amount: 20000, category: 'income_tax' }] },
       { kind: 'contract', taxableTotal: 100000, sent: true, items: [] },
     ])
     expect(payroll).toEqual({ paid: 800000, withheld: 26000, socialPayroll: 15000, count: 2, unsent: 1 })
   })
 
   it('還付は非課税の支給、徴収は控除', () => {
-    expect(yearEndLineOf(-5000)).toEqual({ section: 'earning', name: '年末調整還付', amount: 5000, taxable: false })
+    expect(yearEndLineOf(-5000)).toEqual({ section: 'earning', name: '年末調整還付', amount: 5000, taxable: false, category: 'year_end' })
     expect(yearEndLineOf(3000)?.section).toBe('deduction')
     expect(yearEndLineOf(0)).toBeNull()
   })

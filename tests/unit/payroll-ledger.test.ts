@@ -1,3 +1,4 @@
+import { inferCategory } from '@/modules/payslips/domain/item-category'
 import { describe, expect, it } from 'vitest'
 
 import { EMPTY_PAYROLL_PROFILE, calculatePayroll, withholdingHei, type PayrollCompany } from '@/modules/payroll/domain/calculate'
@@ -14,7 +15,6 @@ import {
   buildPayrollJournal,
   buildResidentTaxList,
   buildWithholdingSummary,
-  classifyEarning,
   dueDateOf,
   journalAccountsOf,
   journalCsvRows,
@@ -24,9 +24,15 @@ import {
 } from '@/modules/payroll/domain/totals'
 
 let seq = 0
-function item(section: LedgerItem['section'], name: string, amount: number, taxable = true): LedgerItem {
+function item(
+  section: LedgerItem['section'],
+  name: string,
+  amount: number,
+  taxable = true,
+  category?: LedgerItem['category'],
+): LedgerItem {
   seq += 1
-  return { section, name, amount, taxable, lineNo: seq }
+  return { section, name, amount, taxable, lineNo: seq, category: category ?? inferCategory('salary', section, name, taxable) }
 }
 
 function slip(over: Partial<PaidSlip> & { items: LedgerItem[] }): PaidSlip {
@@ -123,8 +129,10 @@ describe('源泉徴収簿', () => {
     expect(table.rows.at(-1)!.label).toBe('合計')
   })
 
-  it('数えていない保険・税の名前の行があれば知らせる', () => {
-    expect(ledgerWarnings([slip({ items: [item('earning', '基本給', 1), item('deduction', '社会保険料', 1)] })])[0]).toContain('社会保険料')
+  it('種類が「そのほか」の保険・税らしい行があれば知らせる', () => {
+    expect(
+      ledgerWarnings([slip({ items: [item('earning', '基本給', 1), item('deduction', '社会保険料', 1, true, 'other')] })])[0],
+    ).toContain('社会保険料')
     expect(ledgerWarnings([slip({ items: salaryItems(1) })])).toEqual([])
   })
 })
@@ -252,9 +260,22 @@ describe('給与仕訳', () => {
   })
 
   it('立替・精算の行は給与ではない', () => {
-    expect(classifyEarning('salary', { name: '立替精算', taxable: false })).toBe('reimburse')
-    expect(classifyEarning('salary', { name: '通勤手当', taxable: false })).toBe('commute')
-    expect(classifyEarning('contract', { name: '交通費', taxable: false })).toBe('reimburse')
+    // 名前ではなく行の種類で数える（「交通費」でも立替経費として選んであれば給与にしない）
+    const [entry] = buildPayrollJournal(
+      [slip({ items: [item('earning', '基本給', 200000), item('earning', '交通費', 3000, false, 'reimburse')] })],
+      new Set(),
+      DEFAULT_JOURNAL_ACCOUNTS,
+    )
+    expect(entry!.lines.find((line) => line.side === 'debit' && line.sub === '立替経費')?.amount).toBe(3000)
+    expect(entry!.lines.find((line) => line.side === 'debit' && line.account === DEFAULT_JOURNAL_ACCOUNTS.salary)?.amount).toBe(200000)
+  })
+
+  it('名前を変えた社会保険料の行も、種類が社会保険料なら社会保険料として数える', () => {
+    const ledger = buildWithholdingLedger([
+      slip({ items: [item('earning', '基本給', 300000), item('deduction', '協会けんぽ', 15000, true, 'social')] }),
+    ])
+    expect(ledger.salary[0]!.social).toBe(15000)
+    expect(ledger.salary[0]!.afterSocial).toBe(285000)
   })
 })
 

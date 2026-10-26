@@ -272,6 +272,21 @@ export const EMPLOYMENT_RATES: ReadonlyArray<{
   rates: Record<EmploymentBusiness, number>
 }> = [{ fiscalYear: 2026, rates: { general: 500, agriculture: 600, construction: 600 } }]
 
+/**
+ * 雇用保険の事業主負担率（10 万分率）。年度ごと（041。会社負担の見込みに使う）。
+ * 令和8年度: 一般 8.5/1000・農林水産・清酒製造 9.5/1000・建設 10.5/1000（厚生労働省 令和8年3月公表）
+ */
+export const EMPLOYMENT_EMPLOYER_RATES: ReadonlyArray<{
+  fiscalYear: number
+  rates: Record<EmploymentBusiness, number>
+}> = [{ fiscalYear: 2026, rates: { general: 850, agriculture: 950, construction: 1050 } }]
+
+/** 子ども・子育て拠出金率（会社だけが負担。厚生年金の標準報酬月額・標準賞与額にかける）。0.36%（令和8年度） */
+export const CHILD_CONTRIBUTION_RATE = 360
+
+/** 一般拠出金率（石綿健康被害救済。会社だけが負担。労働保険と一緒に納める）。0.02/1000 */
+export const GENERAL_CONTRIBUTION_RATE = 2
+
 // ---------------------------------------------------------------------------
 // 所得税（月額表の甲欄。電子計算機等を使用して計算する方法 = 財務省告示）
 // 支払日の年で選ぶ。
@@ -633,7 +648,10 @@ export function rulesCoverage(): Array<{ label: string; until: string }> {
     const last = rows.reduce((max, row) => (monthIndex(row.to.year, row.to.month) > monthIndex(max.to.year, max.to.month) ? row : max))
     return `${last.to.year}年${last.to.month}月分まで`
   }
-  const lastEmployment = Math.max(...EMPLOYMENT_RATES.map((row) => row.fiscalYear))
+  const lastEmployment = Math.min(
+    Math.max(...EMPLOYMENT_RATES.map((row) => row.fiscalYear)),
+    Math.max(...EMPLOYMENT_EMPLOYER_RATES.map((row) => row.fiscalYear)),
+  )
   const lastWithholding = Math.max(...WITHHOLDING_TABLES.map((row) => row.year))
   return [
     { label: '健康保険（協会けんぽ）・介護保険', until: lastPeriod(KYOKAI_HEALTH_RATES) },

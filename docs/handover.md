@@ -57,7 +57,8 @@
 | 未入金の可視化 | 完成 | — | `/invoices/unpaid` |
 | 給与明細・支払明細書 | 完成 | **無効** | `modules/payslips` |
 | 給与計算（総額から控除）・個人の PDF 一覧と ZIP | 完成（ADR 0018）。**料率は毎年更新が要る**（operations.md 3-10）。定時決定・随時改定の候補は `payroll/domain/standard-review.ts`（行の名前で報酬・固定的賃金を分ける） | 給与明細と同じ | `modules/payroll`, `/payslips/people` |
-| 年末調整・源泉徴収票・支払調書・賃金台帳・源泉徴収簿・給与仕訳・納付一覧・丙欄 | 完成（ADR 0026・migration 040）。**年末調整の表（`YEAR_END_TABLES`）と丙欄の表（`HEI_DAILY_TABLES`）は毎年足す**（operations.md 3-10）。社会保険料等・所得税・住民税は**行の名前**で数える。マイナンバーは持たない | 給与明細と同じ | `payroll/domain/year-end.ts`・`ledger.ts`・`totals.ts`、`/payslips/year-end`・`/payslips/totals` |
+| 年末調整・源泉徴収票・支払調書・賃金台帳・源泉徴収簿・給与仕訳・納付一覧・丙欄 | 完成（ADR 0026・migration 040）。**年末調整の表（`YEAR_END_TABLES`）と丙欄の表（`HEI_DAILY_TABLES`）は毎年足す**（operations.md 3-10）。社会保険料等・所得税・住民税は**行の種類**（041。古い行は名前から推し量る）で数える。マイナンバーは持たない | 給与明細と同じ | `payroll/domain/year-end.ts`・`ledger.ts`・`totals.ts`、`/payslips/year-end`・`/payslips/totals` |
+| 月の作業台（まとめて作る・送る）・明細の行の種類・本人の年末調整の申告・源泉徴収票の電子交付・法定福利費の見込み・振込データ（全銀形式）・足りない設定・スマホの一覧のカード | 完成（ADR 0027・migration 041）。**雇用保険の事業主負担率（`EMPLOYMENT_EMPLOYER_RATES`）と子ども・子育て拠出金率は毎年確かめる**（operations.md 3-10）。本人の申告は会社設定でオン（既定オフ） | 給与明細と同じ | `payslips/domain/bulk.ts`・`item-category.ts`、`payroll/domain/employer.ts`・`zengin.ts`・`gaps.ts`、`/payslips`（月ごと）・`/payslips/my-year-end`・`/payslips/transfer`、`components/mobile-tables.tsx` |
 | 銀行口座（振込先） | 完成 | — | `modules/bank-accounts` |
 | Google Drive / Sheets 連携 | 完成 | 無効 | `modules/integrations` |
 | 監査ログ | 完成 | — | `modules/audit` |

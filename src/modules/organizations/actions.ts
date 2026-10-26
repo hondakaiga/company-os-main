@@ -39,6 +39,7 @@ import {
 
 import { isPrefecture } from '@/modules/payroll/domain/rates'
 import { DEFAULT_JOURNAL_ACCOUNTS, JOURNAL_ACCOUNT_KEYS } from '@/modules/payroll/domain/totals'
+import { normalizeSource } from '@/modules/payroll/domain/zengin'
 
 import { getSettings, updateOrganization, upsertSettings } from './repository'
 import { organizationSettingsSchema, pickProvidedSettings } from './settings'
@@ -268,6 +269,8 @@ export async function updatePayslipSettings(
       payslip_enabled: enabled,
       // 賞与はオプション（036）。給与明細を使わない会社では意味が無いので一緒に切る
       payroll_bonus_enabled: enabled && checkbox(formData, 'payroll_bonus_enabled'),
+      // 年末調整の申告を社員の画面から出す（041）
+      payroll_year_end_self_service: enabled && checkbox(formData, 'payroll_year_end_self_service'),
     },
     null,
     enabled
@@ -298,6 +301,11 @@ export async function updatePayrollSettings(
   const prefecture = text(formData, 'payroll_prefecture')
   const healthRate = percent(formData, 'payroll_health_rate_percent')
   const careRate = percent(formData, 'payroll_care_rate_percent')
+  const healthEmployerRate = percent(formData, 'payroll_health_employer_rate_percent')
+  const workersComp = percent(formData, 'payroll_workers_comp_rate_permille')
+  if (workersComp !== null && Number.isNaN(workersComp)) {
+    return failure('労災保険率を 1000 分の いくつ で入れてください（例: 3）。')
+  }
 
   if (insurer === 'kyokai' && !isPrefecture(prefecture)) {
     return failure('協会けんぽの都道府県を選んでください。')
@@ -309,6 +317,9 @@ export async function updatePayrollSettings(
     if (careRate === null || Number.isNaN(careRate)) {
       return failure('健康保険組合の介護保険料率を % で入れてください（例: 1.6）。')
     }
+    if (healthEmployerRate !== null && (Number.isNaN(healthEmployerRate) || healthEmployerRate > healthRate)) {
+      return failure('会社負担の健康保険料率は、健康保険料率（合計）以下の % で入れてください（折半なら空のまま）。')
+    }
   }
 
   return saveSettings(
@@ -318,6 +329,8 @@ export async function updatePayrollSettings(
       payroll_care_rate_percent: insurer === 'union' ? careRate : null,
       payroll_employment_business: text(formData, 'payroll_employment_business') ?? 'general',
       payroll_social_collection: text(formData, 'payroll_social_collection') ?? 'next_month',
+      payroll_health_employer_rate_percent: insurer === 'union' ? healthEmployerRate : null,
+      payroll_workers_comp_rate_permille: workersComp,
     },
     null,
     '給与計算の設定を保存しました。',
@@ -345,6 +358,47 @@ export async function updatePayrollFilingSettings(
     },
     null,
     '納付と仕訳の設定を保存しました。',
+  )
+}
+
+/**
+ * 給与の振込元（全銀形式の振込データ。041）。すべて空にすると設定を消す。
+ * 銀行名・支店名・依頼人名は半角カナにして保存する（振込データにそのまま入れるため）。
+ */
+export async function updatePayrollTransferSettings(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const fields = [
+    'requesterCode',
+    'requesterName',
+    'bankCode',
+    'bankName',
+    'branchCode',
+    'branchName',
+    'accountType',
+    'accountNumber',
+    'transferType',
+  ] as const
+  const raw = Object.fromEntries(fields.map((field) => [field, text(formData, `transfer_${field}`) ?? ''])) as Record<
+    (typeof fields)[number],
+    string
+  >
+  const filled = fields.filter((field) => field !== 'accountType' && field !== 'transferType' && raw[field] !== '')
+  if (filled.length === 0) {
+    return saveSettings({ payroll_transfer_source: null }, null, '振込元の設定を消しました。')
+  }
+  const normalized = normalizeSource(raw)
+  if (!normalized.ok) {
+    return failure(
+      '振込元の入力を確かめてください。',
+      Object.fromEntries(normalized.issues.map((issue) => [`transfer_${issue.field}`, issue.message])),
+    )
+  }
+  return saveSettings(
+    { payroll_transfer_source: { ...normalized.value } },
+    null,
+    '振込元を保存しました。給与明細 →「月ごと」から振込データを作れます。',
   )
 }
 

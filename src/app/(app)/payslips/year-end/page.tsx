@@ -12,11 +12,11 @@ import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
-import { CONTRACT_TAX_NAME } from '@/modules/payroll/domain/totals'
 import { defaultYearEndYear, filingDeadlineOf } from '@/modules/payroll/domain/year-end'
 import { CONTRACT_WITHHOLDING_LABELS } from '@/modules/payroll/domain/rates'
 import { listPayrollProfiles } from '@/modules/payroll/repository'
 import { loadCompanyYearEnd } from '@/modules/payroll/year-end'
+import { listDeliveries, listSubmissions } from '@/modules/payroll/year-end-self-service'
 import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
 
 import { PayslipTabs } from '../payslip-tabs'
@@ -45,11 +45,16 @@ export default async function YearEndListPage({ searchParams }: { searchParams: 
 
   const today = yearMonthOfDate(todayInJst())
   const selectedYear = /^\d{4}$/.test(year ?? '') ? Number(year) : defaultYearEndYear(today)
-  const [members, company, profiles] = await Promise.all([
+  const selfService = context.settings.payroll_year_end_self_service
+  const [members, company, profiles, submissions, deliveries] = await Promise.all([
     listMembers(context.organizationId),
     loadCompanyYearEnd(context.organizationId, selectedYear),
     listPayrollProfiles(context.organizationId),
+    listSubmissions(context.organizationId, selectedYear),
+    listDeliveries(context.organizationId, { year: selectedYear }),
   ])
+  const deliveredTo = new Set(deliveries.map((delivery) => delivery.memberId))
+  const waiting = [...submissions.values()].filter((submission) => submission.status === 'submitted').length
   const nameOf = new Map(members.map((member) => [member.id, member.displayName ?? member.invitedEmail]))
 
   const rows = [...company.members.values()].sort((a, b) =>
@@ -66,7 +71,7 @@ export default async function YearEndListPage({ searchParams }: { searchParams: 
     current.consumptionTax += slip.consumptionTax
     current.count += 1
     current.tax += slip.items
-      .filter((item) => item.section === 'deduction' && item.name.trim() === CONTRACT_TAX_NAME)
+      .filter((item) => item.section === 'deduction' && item.category === 'income_tax')
       .reduce((acc, item) => acc + item.amount, 0)
     contractors.set(slip.memberId, current)
   }
@@ -99,6 +104,12 @@ export default async function YearEndListPage({ searchParams }: { searchParams: 
         </p>
         <p>
           確定 {done} 人 ／ 対象 {targets} 人
+          {waiting > 0 && (
+            <>
+              {' '}
+              ／ <strong>本人の申告の取り込み待ち {waiting} 人</strong>
+            </>
+          )}
         </p>
         {rows.length === 0 ? (
           <p className="muted">この年に給与・賞与を払った雇用の人はいません。</p>
@@ -110,7 +121,9 @@ export default async function YearEndListPage({ searchParams }: { searchParams: 
                   <th>氏名</th>
                   <th className="amount">総額</th>
                   <th>状態</th>
+                  {(selfService || submissions.size > 0) && <th>本人の申告</th>}
                   <th className="amount">過不足</th>
+                  <th>源泉徴収票</th>
                 </tr>
               </thead>
               <tbody>
@@ -137,6 +150,19 @@ export default async function YearEndListPage({ searchParams }: { searchParams: 
                           {status}
                         </span>
                       </td>
+                      {(selfService || submissions.size > 0) && (
+                        <td>
+                          {(() => {
+                            const submission = submissions.get(row.memberId)
+                            if (submission === undefined || submission.status === 'draft') return <span className="faint">{submission === undefined ? '—' : '入力中'}</span>
+                            return submission.status === 'submitted' ? (
+                              <span className="badge tone-orange">取り込み待ち</span>
+                            ) : (
+                              <span className="badge tone-green">取り込み済み</span>
+                            )
+                          })()}
+                        </td>
+                      )}
                       <td className="amount">
                         {shown === null
                           ? '—'
@@ -145,6 +171,15 @@ export default async function YearEndListPage({ searchParams }: { searchParams: 
                             : shown.difference > 0
                               ? `徴収 ${yen(shown.difference)}`
                               : 'なし'}
+                      </td>
+                      <td>
+                        {deliveredTo.has(row.memberId) ? (
+                          <span className="badge tone-green">画面に交付済み</span>
+                        ) : submissions.get(row.memberId)?.electronicConsentAt != null ? (
+                          <span className="faint">電子交付の同意あり</span>
+                        ) : (
+                          <span className="faint">紙で渡す</span>
+                        )}
                       </td>
                     </tr>
                   )

@@ -1,14 +1,18 @@
 'use client'
 
 /**
- * 年末調整の申告内容の入力（管理者。2026-10-26・ADR 0026）。
+ * 年末調整の申告内容の入力（管理者。2026-10-26・ADR 0026。本人の申告にも使う。041・ADR 0027）。
+ *
+ *   mode="admin": 管理者が紙の申告書から写す。保存すると計算し直す
+ *   mode="self" : 本人が自分の画面で入れる。下書き保存と「会社に出す」。会社が決める欄（過不足を入れる月・
+ *                 退職者の扱い・摘要）は出さない
  *
  * 本人から受け取った申告書（扶養控除等申告書・基礎控除申告書 兼 配偶者控除等申告書 兼 所得金額調整控除申告書 兼
  * 特定親族特別控除申告書・保険料控除申告書・住宅借入金等特別控除申告書）と、前の勤務先の源泉徴収票の数字を写す。
  * 保存するとサーバーで計算し直し、下に結果が出る。送るときに欄を 1 つの JSON にまとめる。
  */
 
-import { useActionState, useState } from 'react'
+import { useActionState, useRef, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { BirthDateField } from '@/components/birth-date-field'
@@ -20,6 +24,7 @@ import {
   type YearEndDeclaration,
 } from '@/modules/payroll/domain/year-end'
 import { saveYearEndAction } from '@/modules/payroll/year-end-actions'
+import { saveOwnYearEndAction } from '@/modules/payroll/year-end-self-actions'
 import { IDLE } from '@/modules/shared/action-result'
 
 let nextKey = 1
@@ -30,6 +35,21 @@ function Submit({ disabled }: { disabled: boolean }) {
     <button type="submit" className="button" disabled={pending || disabled}>
       {pending ? '保存しています…' : '申告内容を保存して計算する'}
     </button>
+  )
+}
+
+/** 本人の画面: 下書き保存と「会社に出す」 */
+function SelfButtons({ disabled, submitted, onIntent }: { disabled: boolean; submitted: boolean; onIntent: (intent: 'draft' | 'submit') => void }) {
+  const { pending } = useFormStatus()
+  return (
+    <div className="button-row">
+      <button type="submit" className="button" disabled={pending || disabled} onClick={() => onIntent('submit')}>
+        {pending ? '保存しています…' : submitted ? '直した内容で出し直す' : '会社に出す'}
+      </button>
+      <button type="submit" className="button secondary" disabled={pending || disabled} onClick={() => onIntent('draft')}>
+        下書きとして保存
+      </button>
+    </div>
   )
 }
 
@@ -83,14 +103,22 @@ export function DeclarationForm({
   initial,
   finalized,
   retiredInYear,
+  mode = 'admin',
+  submitted = false,
 }: {
   memberId: string
   year: number
   initial: YearEndDeclaration
+  /** 直せない（管理者: 確定済み。本人: 会社が取り込み済み） */
   finalized: boolean
   retiredInYear: boolean
+  mode?: 'admin' | 'self'
+  /** 本人の画面: 一度会社に出したか */
+  submitted?: boolean
 }) {
-  const [state, formAction] = useActionState(saveYearEndAction, IDLE)
+  const self = mode === 'self'
+  const [state, formAction] = useActionState(self ? saveOwnYearEndAction : saveYearEndAction, IDLE)
+  const intent = useRef<'draft' | 'submit'>('submit')
   const [jobs, setJobs] = useState(() => initial.previousJobs.map((job) => ({ key: nextKey++, job })))
   const [relatives, setRelatives] = useState(() => initial.relatives.map((relative) => ({ key: nextKey++, relative })))
   const [hasSpouse, setHasSpouse] = useState(initial.spouse !== null)
@@ -151,6 +179,7 @@ export function DeclarationForm({
     data.set('member_id', memberId)
     data.set('year', String(year))
     data.set('declaration', JSON.stringify(declaration))
+    if (self) data.set('intent', intent.current)
     formAction(data)
   }
 
@@ -161,7 +190,7 @@ export function DeclarationForm({
           {state.message}
         </p>
       )}
-      {finalized && <p className="notice">確定済みです。直すときは、下の「確定を取り消す」を押してから保存してください。</p>}
+      {finalized && !self && <p className="notice">確定済みです。直すときは、下の「確定を取り消す」を押してから保存してください。</p>}
 
       <fieldset className="field" disabled={finalized}>
         <legend>本人</legend>
@@ -191,9 +220,13 @@ export function DeclarationForm({
           name="other_income"
           label="給与以外の所得の見積額（円）"
           defaultValue={initial.otherIncome}
-          hint="基礎控除申告書の「給与所得以外の所得の合計額」。無ければ空のまま。基礎控除・配偶者控除の判定に使います。"
+          hint={
+            self
+              ? '副業・年金・不動産などの所得（収入から経費を引いた額）の 1 年分の見込み。無ければ空のまま。'
+              : '基礎控除申告書の「給与所得以外の所得の合計額」。無ければ空のまま。基礎控除・配偶者控除の判定に使います。'
+          }
         />
-        {retiredInYear && (
+        {retiredInYear && !self && (
           <div className="choice-group">
             <label className="choice">
               <input type="checkbox" name="retiree_adjust" defaultChecked={initial.retireeAdjust} />
@@ -201,7 +234,7 @@ export function DeclarationForm({
             </label>
           </div>
         )}
-        <div className="field">
+        <div className="field" hidden={self}>
           <label htmlFor="apply_month">過不足を入れる給与の支払月</label>
           <select id="apply_month" name="apply_month" defaultValue={String(initial.applyMonth)}>
             {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => (
@@ -216,7 +249,11 @@ export function DeclarationForm({
 
       <fieldset className="field" disabled={finalized}>
         <legend>前の勤務先（その年に転職してきた人）</legend>
-        <p className="hint">前の勤務先の源泉徴収票の数字を写します。届くまでは年末調整を待ちます。</p>
+        <p className="hint">
+          {self
+            ? 'この年に前の会社で給与をもらった人だけ。前の会社の源泉徴収票の数字を入れ、源泉徴収票そのものは会社に渡してください。'
+            : '前の勤務先の源泉徴収票の数字を写します。届くまでは年末調整を待ちます。'}
+        </p>
         {jobs.map(({ key, job }, index) => (
           <div key={key} className="stack optional-section">
             <div className="field-row">
@@ -395,7 +432,11 @@ export function DeclarationForm({
 
       <fieldset className="field" disabled={finalized}>
         <legend>保険料控除申告書</legend>
-        <p className="hint">それぞれ 1 年間に払った額の合計（剰余金・割戻金を引いた額）を写します。控除額はここで計算します。</p>
+        <p className="hint">
+          {self
+            ? '保険会社などから届いた控除証明書の額（1 年分。剰余金・割戻金を引いた額）を入れます。控除額は自動で計算します。証明書は会社に渡してください。'
+            : 'それぞれ 1 年間に払った額の合計（剰余金・割戻金を引いた額）を写します。控除額はここで計算します。'}
+        </p>
         <div className="field-row">
           <MoneyField name="life_new" label="一般の生命保険料（新）" defaultValue={initial.lifeNew} />
           <MoneyField name="life_old" label="一般の生命保険料（旧）" defaultValue={initial.lifeOld} />
@@ -445,13 +486,17 @@ export function DeclarationForm({
         </div>
       </fieldset>
 
-      <fieldset className="field" disabled={finalized}>
+      <fieldset className="field" disabled={finalized} hidden={self}>
         <legend>摘要（源泉徴収票）</legend>
         <textarea name="note" defaultValue={initial.note} maxLength={500} rows={2} />
         <p className="hint">前の勤務先の名前・5 人目以降の扶養親族は自動で入れます。ほかに書くことがあれば入れます。</p>
       </fieldset>
 
-      <Submit disabled={finalized} />
+      {self ? (
+        <SelfButtons disabled={finalized} submitted={submitted} onIntent={(value) => (intent.current = value)} />
+      ) : (
+        <Submit disabled={finalized} />
+      )}
     </form>
   )
 }

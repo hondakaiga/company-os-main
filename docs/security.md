@@ -176,6 +176,9 @@ grant select, insert, update on public.xxx to authenticated;
 - 賃金台帳・源泉徴収簿・給与仕訳・納付一覧・源泉徴収票・支払調書のダウンロード（`payroll.ledger_downloaded`）と、
   年末調整の保存・確定・確定の取り消し（`year_end.saved`・`year_end.finalized`・`year_end.reopened`。申告内容の値は残さない。ADR 0026）
 - 個人番号（マイナンバー）はアプリに持たない。番号法の安全管理措置をこの仕組みでは満たせないため（ADR 0026）
+- 本人の年末調整の申告の保存・提出・電子交付への同意の変更（`year_end.submission_saved`・`year_end.submitted`・`year_end.consent_changed`）、
+  管理者の取り込み・差し戻し（`year_end.submission_imported`・`year_end.submission_returned`）、源泉徴収票の交付（`payroll.withholding_slip_delivered`）、
+  振込データ（全銀形式）のダウンロード（`payroll.transfer_file_downloaded`。件数と合計だけ。口座番号は残さない）（ADR 0027）
 
 ### 6-2. 記録内容
 

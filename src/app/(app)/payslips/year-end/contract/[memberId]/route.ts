@@ -13,7 +13,6 @@ import { recordAudit } from '@/modules/audit/record'
 import { AuthorizationError, requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
-import { CONTRACT_TAX_NAME } from '@/modules/payroll/domain/totals'
 import { buildPaymentReportModel } from '@/modules/payroll/domain/withholding-slip'
 import { getPayrollProfile } from '@/modules/payroll/repository'
 import { renderPaymentReportPdf } from '@/modules/payroll/withholding-slip-pdf'
@@ -84,7 +83,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ memb
     consumptionTax: slips.reduce((acc, slip) => acc + slip.consumptionTax, 0),
     tax: slips.reduce(
       (acc, slip) =>
-        acc + slip.items.filter((item) => item.section === 'deduction' && item.name.trim() === CONTRACT_TAX_NAME).reduce((sum, item) => sum + item.amount, 0),
+        acc + slip.items.filter((item) => item.section === 'deduction' && item.category === 'income_tax').reduce((sum, item) => sum + item.amount, 0),
       0,
     ),
     count: slips.length,

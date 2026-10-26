@@ -19,25 +19,17 @@
  * 【源泉徴収簿（国税庁の様式に合わせた集計）】
  *   給料・手当等と賞与等に分け、総支給金額（所得税の対象の支給）・社会保険料等の控除額・
  *   社会保険料等控除後の金額・算出税額（「所得税」の行）・年末調整による過不足・差引徴収税額を並べる。
- *   社会保険料等は、控除の行のうち SOCIAL_DEDUCTION_NAMES の名前の行の合計。
- *   名前で数えるので、行の名前を変えた明細は正しく数えられない（画面に注意を出す）。
+ *   社会保険料等・所得税・年末調整の過不足は、行の種類（041。item-category.ts）で数える。
+ *   種類の無い古い行は名前から推し量る（categoryOf）。
  */
 
+import type { ItemCategory } from '@/modules/payslips/domain/item-category'
 import type { Attendance, AttendanceKey, PayslipKind } from '@/modules/payslips/domain/payslip'
 
-/** 社会保険料等として数える控除の行の名前（自動計算で入れる名前と同じ） */
-export const SOCIAL_DEDUCTION_NAMES: readonly string[] = [
-  '健康保険料',
-  '介護保険料',
-  '子ども・子育て支援金',
-  '厚生年金保険料',
-  '雇用保険料',
-]
-
-/** 所得税として数える控除の行の名前 */
+/** 所得税の行の名前（自動計算で入れる名前） */
 export const INCOME_TAX_NAME = '所得税'
 
-/** 年末調整の過不足を 12 月（など）の給与明細書に入れるときの行の名前 */
+/** 年末調整の過不足を 12 月（など）の給与明細書に入れるときの行の名前（種類は year_end） */
 export const YEAR_END_REFUND_NAME = '年末調整還付'
 export const YEAR_END_COLLECT_NAME = '年末調整徴収'
 
@@ -47,6 +39,8 @@ export interface LedgerItem {
   amount: number
   taxable: boolean
   lineNo: number
+  /** 行の種類（041。古い行は読み込むときに名前から決めておく） */
+  category: ItemCategory
 }
 
 export interface LedgerSlip {
@@ -246,16 +240,16 @@ export interface WithholdingLedger {
   total: WithholdingTotals
 }
 
-function sumBy(slip: LedgerSlip, section: LedgerItem['section'], names: readonly string[]): number {
+function sumBy(slip: LedgerSlip, section: LedgerItem['section'], category: ItemCategory): number {
   return slip.items
-    .filter((item) => item.section === section && names.includes(item.name.trim()))
+    .filter((item) => item.section === section && item.category === category)
     .reduce((acc, item) => acc + item.amount, 0)
 }
 
 export function withholdingLineOf(slip: LedgerSlip): WithholdingLine {
-  const social = sumBy(slip, 'deduction', SOCIAL_DEDUCTION_NAMES)
-  const tax = sumBy(slip, 'deduction', [INCOME_TAX_NAME])
-  const yearEnd = sumBy(slip, 'deduction', [YEAR_END_COLLECT_NAME]) - sumBy(slip, 'earning', [YEAR_END_REFUND_NAME])
+  const social = sumBy(slip, 'deduction', 'social')
+  const tax = sumBy(slip, 'deduction', 'income_tax')
+  const yearEnd = sumBy(slip, 'deduction', 'year_end') - sumBy(slip, 'earning', 'year_end')
   return {
     slipId: slip.id,
     kind: slip.kind,
@@ -326,28 +320,25 @@ export function withholdingLedgerTable(ledger: WithholdingLedger): LedgerTable {
 }
 
 // ---------------------------------------------------------------------------
-// 注意（名前で数えるための落とし穴を知らせる）
+// 注意（種類が「そのほか」なのに、名前が保険料・税に見える行）
 // ---------------------------------------------------------------------------
 
-/** 源泉徴収簿の数え方で拾えていないかもしれない行 */
+/** 種類の選び間違いかもしれない行（「そのほか」の控除なのに名前が保険料・税） */
 export function ledgerWarnings(input: readonly AnySlip[]): string[] {
-  const warnings: string[] = []
-  const known = new Set([...SOCIAL_DEDUCTION_NAMES, INCOME_TAX_NAME, YEAR_END_COLLECT_NAME])
   const suspicious = new Set<string>()
   for (const slip of input) {
     for (const item of slip.items) {
-      const name = item.name.trim()
-      if (item.section !== 'deduction' || known.has(name)) continue
-      if (/保険|年金|所得税|源泉/.test(name)) suspicious.add(name)
+      if (item.section === 'deduction' && item.category === 'other' && /保険|年金|所得税|源泉|住民税/.test(item.name)) {
+        suspicious.add(item.name.trim())
+      }
     }
   }
-  if (suspicious.size > 0) {
-    warnings.push(
-      `控除の行「${[...suspicious].join('」「')}」は、源泉徴収簿の社会保険料等・所得税に数えていません。` +
-        `数える行は「${[...SOCIAL_DEDUCTION_NAMES, INCOME_TAX_NAME].join('」「')}」の名前の行だけです。`,
-    )
-  }
-  return warnings
+  return suspicious.size === 0
+    ? []
+    : [
+        `控除の行「${[...suspicious].join('」「')}」は種類が「そのほか」のため、社会保険料等・所得税・住民税に数えていません。` +
+          '保険料や税なら、明細を直して行の種類を選び直してください。',
+      ]
 }
 
 // ---------------------------------------------------------------------------

@@ -41,6 +41,9 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/027_assert_payr
 echo "== 年末調整・丙欄・書類に載せる欄（040） =="
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/031_assert_year_end.sql
 
+echo "== 明細の行の種類・本人の年末調整の申告・源泉徴収票の交付・振込先（041） =="
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/032_assert_payroll_self_service.sql
+
 echo "== 実績の事業 =="
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/028_assert_performance_business.sql
 

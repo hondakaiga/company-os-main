@@ -12,14 +12,22 @@ import { redirect } from 'next/navigation'
 import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
+import { resolveMailConfig } from '@/modules/mail/resend'
 import { listMembers } from '@/modules/members/repository'
+import { defaultYearEndYear } from '@/modules/payroll/domain/year-end'
+import { listPayrollProfiles } from '@/modules/payroll/repository'
+import { readSource } from '@/modules/payroll/domain/zengin'
+import { loadTransferGroups } from '@/modules/payroll/transfer'
+import { getSubmission, listDeliveries } from '@/modules/payroll/year-end-self-service'
+import { buildWorkspaceRows, canBulkCreate, canBulkSend } from '@/modules/payslips/domain/bulk'
 import {
   PAYSLIP_TITLES,
   formatPayDate,
   payslipBadge,
   type PayslipStatus,
 } from '@/modules/payslips/domain/payslip'
-import { listPayslips, type Payslip } from '@/modules/payslips/repository'
+import { loadOrganizationProfile } from '@/modules/payslips/profile'
+import { listPayslips, listPreviousSummaries, type Payslip } from '@/modules/payslips/repository'
 import {
   parseYearMonth,
   todayInJst,
@@ -27,10 +35,14 @@ import {
   type YearMonth,
 } from '@/modules/shared/domain/month'
 
+import { MonthWorkspace, type MonthRow } from './month-workspace'
 import { PayslipTabs } from './payslip-tabs'
 import { PayrollRulesStatus } from '@/components/payroll-rules-status'
 
 export const metadata = { title: '給与明細' }
+
+/** まとめて送るとき、1 回の呼び出しで PDF の生成とメール送信を行うため、既定より長く取る */
+export const maxDuration = 60
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
@@ -67,7 +79,7 @@ export default async function PayslipsPage({
     (latestRow !== null ? { year: latestRow.year, month: latestRow.month } : thisMonth)
   const selectedYear = /^\d{4}$/.test(year ?? '') ? Number(year) : thisMonth.year
 
-  const [payslips, unsent, members] = await Promise.all([
+  const [payslips, unsent, members, profiles, previous, orgProfile] = await Promise.all([
     canManage
       ? listPayslips(context.organizationId, {
           year: selected.year,
@@ -79,11 +91,103 @@ export default async function PayslipsPage({
       ? listPayslips(context.organizationId, { statuses: UNSENT, limit: 500 })
       : Promise.resolve([]),
     canManage ? listMembers(context.organizationId) : Promise.resolve([]),
+    canManage ? listPayrollProfiles(context.organizationId) : Promise.resolve(new Map()),
+    canManage ? listPreviousSummaries(context.organizationId, selected) : Promise.resolve(new Map()),
+    canManage ? loadOrganizationProfile(context.organizationId) : Promise.resolve(null),
   ])
 
-  // 上の「まだ送っていない明細」に出した分は、月の一覧で重ねて出さない
-  const unsentIds = new Set(unsent.map((row) => row.id))
-  const rows = payslips.filter((row) => !unsentIds.has(row.id))
+  // 本人: 年末調整の申告（会社が受け付けているとき）と、交付された源泉徴収票
+  const yearEndYear = defaultYearEndYear(thisMonth)
+  const [ownSubmission, ownDeliveries] = canManage
+    ? [null, []]
+    : await Promise.all([
+        context.settings.payroll_year_end_self_service
+          ? getSubmission(context.organizationId, context.memberId, yearEndYear)
+          : Promise.resolve(null),
+        listDeliveries(context.organizationId, { memberId: context.memberId }),
+      ])
+  const employeeSlipsThisYear = !canManage && payslips.some((slip) => slip.kind !== 'contract')
+  const showYearEnd =
+    !canManage && context.settings.payroll_year_end_self_service && (ownSubmission !== null || employeeSlipsThisYear)
+
+  // 本人: 1 年分。管理者: その月の作業台（下）と、ほかの月のまだ送っていない明細
+  const rows = payslips
+  const otherUnsent = unsent.filter((row) => !(row.year === selected.year && row.month === selected.month))
+  const mailReady =
+    orgProfile !== null &&
+    resolveMailConfig(orgProfile.settings.mail_from_address, orgProfile.settings.mail_from_name) !== null
+
+  // 給与の設定が無く、明細を作ったことも無い在籍の人は、作業台に出さない（給与を払わないメンバーもいるため）
+  const payrollMembers = members.filter((member) => {
+    const profile = profiles.get(member.id)
+    return (
+      profile?.employmentType != null ||
+      previous.has(`${member.id}:salary`) ||
+      previous.has(`${member.id}:contract`) ||
+      payslips.some((slip) => slip.memberId === member.id)
+    )
+  })
+  // 振込データ（全銀形式）: この月の明細の支払日ごと
+  const transferSource = canManage ? readSource(context.settings.payroll_transfer_source) : null
+  const payDates = [
+    ...new Set(
+      payslips
+        .filter((slip) => slip.payDate !== null && slip.status !== 'discarded')
+        .map((slip) => slip.payDate!),
+    ),
+  ]
+  const transferGroups = canManage ? await loadTransferGroups(context.organizationId, payDates) : []
+
+  const hiddenCount = members.filter((member) => member.isActive).length - payrollMembers.filter((member) => member.isActive).length
+  const workspaceRows: MonthRow[] = canManage
+    ? buildWorkspaceRows({
+        members: payrollMembers.map((member) => ({
+          id: member.id,
+          name: member.displayName ?? member.invitedEmail,
+          employeeCode: member.employeeCode,
+          active: member.isActive,
+          employmentType: profiles.get(member.id)?.employmentType ?? null,
+        })),
+        slips: payslips.map((slip) => ({
+          id: slip.id,
+          memberId: slip.memberId,
+          kind: slip.kind,
+          status: slip.status,
+          netTotal: slip.netTotal,
+          payDate: slip.payDate,
+          recipients: slip.recipients,
+          sendError: slip.sendError,
+          supersededBy: slip.supersededBy,
+          supersededAt: slip.supersededAt,
+          correctsPayslipId: slip.correctsPayslipId,
+        })),
+        previous,
+      }).map((row) => {
+        const slip = row.slip === null ? null : payslips.find((item) => item.id === row.slip!.id) ?? null
+        const badge = slip === null ? { label: '未作成', tone: 'gray' } : payslipBadge(slip, { canManage })
+        return {
+          key: row.key,
+          memberId: row.memberId,
+          name: row.name,
+          kind: row.kind,
+          kindLabel: PAYSLIP_TITLES[row.kind],
+          state: row.state,
+          href:
+            slip === null
+              ? `/payslips/new?member=${row.memberId}${row.kind === 'salary' ? '' : `&kind=${row.kind}`}`
+              : `/payslips/${slip.id}`,
+          slipId: slip?.id ?? null,
+          netTotal: slip?.netTotal ?? null,
+          payDateText: slip === null || slip.payDate === null ? null : formatPayDate(slip.payDate),
+          badge,
+          sendError: slip !== null && slip.sendError !== null && slip.status === 'approved',
+          recipients: slip?.recipients ?? [],
+          previous: row.previous,
+          creatable: canBulkCreate(row),
+          sendable: canBulkSend(row.slip),
+        }
+      })
+    : []
 
   const nameOf = (memberId: string): string => {
     const member = members.find((item) => item.id === memberId)
@@ -117,11 +221,11 @@ export default async function PayslipsPage({
           : 'あなた宛に発行された明細です。PDF を開いて内容を確かめられます。'}
       </p>
 
-      {unsent.length > 0 && (
+      {otherUnsent.length > 0 && (
         <section className="panel">
-          <h2>まだ送っていない明細（{unsent.length} 件）</h2>
-          <p className="muted">下書き・送信待ちの明細です。対象月に関わらずここに出ます。</p>
-          <PayslipTable rows={unsent} canManage={canManage} nameOf={nameOf} />
+          <h2>ほかの月のまだ送っていない明細（{otherUnsent.length} 件）</h2>
+          <p className="muted">下の月とは別の月の、送信待ちの明細です。</p>
+          <PayslipTable rows={otherUnsent} canManage={canManage} nameOf={nameOf} />
         </section>
       )}
 
@@ -140,32 +244,142 @@ export default async function PayslipsPage({
         />
       )}
 
-      <section className="panel">
-        <h2>
-          {canManage
-            ? `${selected.year}年${selected.month}月分の明細`
-            : `${selectedYear}年の明細`}
-          （{rows.length} 件）
-        </h2>
-
-        {rows.length === 0 ? (
-          <p className="muted">
-            {canManage ? 'この月の明細はありません。' : 'この年の明細はありません。'}
-          </p>
-        ) : (
-          <PayslipTable rows={rows} canManage={canManage} nameOf={nameOf} />
+      {canManage ? (
+        <>
+          <MonthWorkspace
+            key={`${selected.year}-${selected.month}`}
+            year={selected.year}
+            month={selected.month}
+            rows={workspaceRows}
+            mailReady={mailReady}
+          />
+          {hiddenCount > 0 && (
+            <p className="hint">
+              給与の設定（雇用か業務委託か）が無く、明細を作ったことも無い {hiddenCount} 人は出していません。
+              「個人」のタブで設定するか、「明細を作る」から作ると出ます。
+            </p>
+          )}
+          {transferGroups.length > 0 && (
+            <section className="panel">
+              <h2>振込データ（全銀形式）</h2>
+              {transferSource === null ? (
+                <p className="muted">
+                  会社設定 →「給与」の「給与の振込元」（委託者コード・会社の口座）を入れると、ネットバンキングに取り込む振込データを作れます。
+                </p>
+              ) : (
+                <>
+                  <div className="table-scroll">
+                    <table className="transfer-table">
+                      <thead>
+                        <tr>
+                          <th>支払日</th>
+                          <th className="amount">件数</th>
+                          <th className="amount">振込の合計</th>
+                          <th>確かめること</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {transferGroups.map((group) => (
+                          <tr key={group.payDate}>
+                            <td>{formatPayDate(group.payDate)}</td>
+                            <td className="amount">{group.slips.length} 件</td>
+                            <td className="amount">{YEN.format(group.total)} 円</td>
+                            <td>
+                              {group.missing.length > 0 ? (
+                                <span className="warning">
+                                  振込先が未登録:{' '}
+                                  {group.missing.map((item, index) => (
+                                    <span key={item.memberId}>
+                                      {index > 0 && '、'}
+                                      <Link href={`/payslips/people/${item.memberId}#payee`}>{item.name}</Link>
+                                    </span>
+                                  ))}
+                                </span>
+                              ) : group.unsent > 0 ? (
+                                <span className="faint">まだ送っていない明細 {group.unsent} 件を含みます</span>
+                              ) : (
+                                <span className="faint">—</span>
+                              )}
+                            </td>
+                            <td className="transfer-action">
+                              {group.missing.length === 0 ? (
+                                <a className="button secondary" href={`/payslips/transfer?date=${group.payDate}`}>
+                                  ダウンロード
+                                </a>
+                              ) : (
+                                <span className="faint">作れません</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="hint">
+                    支払日が同じ明細（ほかの月の分・賞与・業務委託を含む）の差引支給額を、1 つのファイルにします。
+                    {transferSource.transferType === 'salary' ? '給与振込' : '総合振込'}の形式（全銀協規定・Shift_JIS）です。
+                    ネットバンキングのファイル取り込みで読み込み、件数と合計がここと同じか確かめてから承認してください。
+                    取り込んだ後に明細を直したときは、作り直してください。
+                  </p>
+                </>
+              )}
+            </section>
+          )}
+          {payslips.some((row) => row.status === 'sent') && (
+            <p>
+              <a href={`/payslips/archive?month=${selected.year}-${String(selected.month).padStart(2, '0')}`}>
+                この月に送った PDF を全員分まとめてダウンロード（ZIP）
+              </a>
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+        {showYearEnd && (
+          <Link href="/payslips/my-year-end" className="task-card">
+            <span className="task-card-label">{yearEndYear}年分 年末調整の申告</span>
+            <span className="task-card-status">
+              {ownSubmission === null || ownSubmission.status === 'draft'
+                ? ownSubmission === null
+                  ? 'まだ出していません'
+                  : '下書き・まだ出していません'
+                : ownSubmission.status === 'submitted'
+                  ? '会社に出しました'
+                  : '会社が受け取りました'}
+            </span>
+            <span className="task-card-arrow" aria-hidden="true">
+              →
+            </span>
+          </Link>
         )}
-
-        {canManage && rows.some((row) => row.status === 'sent') && (
-          <p>
-            <a
-              href={`/payslips/archive?month=${selected.year}-${String(selected.month).padStart(2, '0')}`}
-            >
-              この月に送った PDF を全員分まとめてダウンロード（ZIP）
-            </a>
-          </p>
+        {ownDeliveries.length > 0 && (
+          <section className="panel">
+            <h2>源泉徴収票</h2>
+            <ul className="doc-list">
+              {ownDeliveries.map((delivery) => (
+                <li key={delivery.id}>
+                  <a href={`/payslips/withholding-slips/${delivery.id}`} target="_blank" rel="noreferrer">
+                    {delivery.year}年分 源泉徴収票
+                  </a>
+                  <span className="muted">PDF</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
-      </section>
+        <section className="panel">
+          <h2>
+            {selectedYear}年の明細（{rows.length} 件）
+          </h2>
+          {rows.length === 0 ? (
+            <p className="muted">この年の明細はありません。</p>
+          ) : (
+            <PayslipTable rows={rows} canManage={false} nameOf={nameOf} />
+          )}
+        </section>
+        </>
+      )}
     </main>
   )
 }

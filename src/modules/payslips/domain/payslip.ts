@@ -17,6 +17,7 @@
  *   というすれ違いが起きる。差し引きは合計の計算で行う。
  */
 
+import { isItemCategory, type ItemCategory } from './item-category'
 import { divideAndRound, type RoundMode } from '@/modules/shared/domain/integer-math'
 
 /**
@@ -90,21 +91,6 @@ export const SUGGESTED_ITEMS: Record<PayslipKind, { earnings: string[]; deductio
     earnings: ['業務委託報酬', '歩合報酬', '立替経費'],
     deductions: ['源泉徴収税'],
   },
-}
-
-/** 税の対象から外す行の名前の目安（入れたときに「対象外」の印を付ける）。 */
-export function suggestTaxable(kind: PayslipKind, name: string): boolean {
-  const trimmed = name.trim()
-  if (kind === 'contract') return !/立替/.test(trimmed)
-  // 年末調整の還付は所得税を返すもので、給与ではない（040）
-  return !/通勤|立替|年末調整/.test(trimmed)
-}
-
-/** 行の「税の対象外」の印の呼び方 */
-export const NON_TAXABLE_LABELS: Record<PayslipKind, string> = {
-  salary: '非課税（所得税の対象外。通勤手当・立替精算など）',
-  bonus: '非課税（所得税の対象外）',
-  contract: '立替経費（消費税・源泉徴収の対象外）',
 }
 
 // ---------------------------------------------------------------------------
@@ -350,6 +336,8 @@ export interface PayslipItemInput {
   amount: number
   /** 税の対象か（036）。省略は対象。控除の行では使わない */
   taxable?: boolean
+  /** 行の種類（041）。省略は名前から推し量る（保存するときに決める） */
+  category?: ItemCategory | null
 }
 
 export interface PayslipTotals {
@@ -419,10 +407,14 @@ export function checkPayslipItems(
       return
     }
 
+    const category =
+      item.category !== undefined && item.category !== null && isItemCategory(item.section, item.category)
+        ? { category: item.category }
+        : {}
     kept.push(
       item.section === 'earning'
-        ? { section: item.section, name, amount: item.amount, taxable: item.taxable !== false }
-        : { section: item.section, name, amount: item.amount },
+        ? { section: item.section, name, amount: item.amount, taxable: item.taxable !== false, ...category }
+        : { section: item.section, name, amount: item.amount, ...category },
     )
   })
 

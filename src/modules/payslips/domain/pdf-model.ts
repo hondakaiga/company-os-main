@@ -17,6 +17,7 @@
  *   明細は支給と控除の並びで、数量も出てこない。同じ型に押し込むと、どちらの検査も中途半端になる。
  */
 
+import { categoryOf, type ItemCategory } from './item-category'
 import {
   ATTENDANCE_FIELDS,
   PAYSLIP_TITLES,
@@ -44,8 +45,8 @@ export interface PayslipPdfInput {
     registrationNumber?: string | null
     tradeName?: string | null
   }
-  earnings: ReadonlyArray<{ name: string; amount: number; taxable?: boolean }>
-  deductions: ReadonlyArray<{ name: string; amount: number }>
+  earnings: ReadonlyArray<{ name: string; amount: number; taxable?: boolean; category?: ItemCategory | null }>
+  deductions: ReadonlyArray<{ name: string; amount: number; category?: ItemCategory | null }>
   totals: { gross: number; deduction: number; net: number }
   attendance?: Attendance
   taxableTotal?: number
@@ -119,9 +120,8 @@ export interface ContractPdfModel extends CommonModel {
 
 export type PayslipPdfModel = EmploymentPdfModel | ContractPdfModel
 
-/** 控除の行の組。名前で分ける（自動で入れる名前と同じ） */
-const SOCIAL_NAMES = ['健康保険料', '介護保険料', '子ども・子育て支援金', '厚生年金保険料', '雇用保険料']
-const TAX_NAMES = ['所得税', '年末調整徴収', '住民税', '源泉徴収税']
+/** 控除の行の組（社会保険料 → 税金 → そのほか）。行の種類で分ける（041。種類の無い古い行は名前から） */
+const TAX_CATEGORIES: readonly ItemCategory[] = ['income_tax', 'year_end', 'resident_tax']
 
 function rows(items: ReadonlyArray<{ name: string; amount: number }>): PayslipPdfRow[] {
   return items.map((item) => ({ name: item.name, amount: formatYen(item.amount) }))
@@ -222,10 +222,12 @@ export function buildPayslipPdfModel(payslip: PayslipPdfInput, issuer: PayslipIs
         }))
       : []
 
-  const social = payslip.deductions.filter((item) => SOCIAL_NAMES.includes(item.name.trim()))
-  const taxes = payslip.deductions.filter((item) => TAX_NAMES.includes(item.name.trim()))
+  const deductionCategory = (item: (typeof payslip.deductions)[number]): ItemCategory =>
+    categoryOf(payslip.kind, { section: 'deduction', name: item.name, category: item.category ?? null })
+  const social = payslip.deductions.filter((item) => deductionCategory(item) === 'social')
+  const taxes = payslip.deductions.filter((item) => TAX_CATEGORIES.includes(deductionCategory(item)))
   const others = payslip.deductions.filter(
-    (item) => !SOCIAL_NAMES.includes(item.name.trim()) && !TAX_NAMES.includes(item.name.trim()),
+    (item) => deductionCategory(item) !== 'social' && !TAX_CATEGORIES.includes(deductionCategory(item)),
   )
   const deductions = rows([...social, ...taxes, ...others])
 

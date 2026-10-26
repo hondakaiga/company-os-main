@@ -133,11 +133,27 @@ export const organizationSettingsSchema = z.object({
    */
   payroll_social_collection: z.enum(['next_month', 'same_month']).default('next_month'),
   /**
+   * 労災保険率（1000 分の。事業の種類で決まる。例: 3）。会社負担の労働保険料の見込みに使う（041）。
+   * 事業の種類は会社ごとに違うため、既定は未設定（労災保険の見込みを出さない）。
+   */
+  payroll_workers_comp_rate_permille: z.number().min(0).max(100).nullable().default(null),
+  /**
+   * 健康保険組合で、会社負担の健康保険料率（%）が本人負担と違うとき（041）。協会けんぽ・折半なら未設定。
+   * 会社負担の社会保険料（法定福利費）の見込みに使う。
+   */
+  payroll_health_employer_rate_percent: z.number().min(0).max(20).nullable().default(null),
+  /**
    * 賞与の明細（賞与明細書）を使うか（036・ADR 0021）。
    * 賞与を出さない会社もあるためオプションにし、既定は使わない。
    * オンにすると、雇用の方に毎月の給与とは別の「賞与明細書」を作れる（同じ月に 1 枚まで）。
    */
   payroll_bonus_enabled: z.boolean().default(false),
+  /**
+   * 社員が年末調整の申告を自分の画面から出せるようにするか（041・ADR 0027）。
+   * 紙の申告書を集めて管理者が写す会社もあるためオプションにし、既定は使わない。
+   * オンでも、管理者が紙の申告書から写すこともできる（取り込むまでは本人の申告と管理者の入力は別に持つ）。
+   */
+  payroll_year_end_self_service: z.boolean().default(false),
   /**
    * 源泉所得税の納期の特例（2026-10-26）。税務署の承認を受けた会社（常時 10 人未満）は、
    * 1〜6 月分を 7 月 10 日、7〜12 月分を翌年 1 月 20 日にまとめて納める。既定は受けていない（毎月 10 日）。
@@ -153,6 +169,12 @@ export const organizationSettingsSchema = z.object({
    * 入っていないキーは一般的な名前（DEFAULT_JOURNAL_ACCOUNTS）を使う。
    */
   payroll_journal_accounts: z.record(z.string(), z.string().max(40)).default({}),
+  /**
+   * 給与の振込元（041・ADR 0027）。全銀形式の振込データのヘッダーに使う。
+   * 形は modules/payroll/domain/zengin.ts の TransferSource（委託者コード・会社の口座・振込の種類）。
+   * 銀行と契約して決まる値なので、既定は未設定（振込データを作らない）。
+   */
+  payroll_transfer_source: z.record(z.string(), z.string().max(60)).nullable().default(null),
 
   // ── LINE 通知 ─────────────────────────────────────────────
   /**

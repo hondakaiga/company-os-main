@@ -12,23 +12,20 @@
  *   借方: 給与（役員は役員報酬）・賞与・外注費、通勤手当、立替経費の精算
  *   貸方: 預り金（社会保険料・所得税・住民税・そのほかの控除）、差引支給額（未払金など）
  *   勘定科目の名前は会社設定（payroll_journal_accounts）で変えられる。
- *   会社が負担する社会保険料（法定福利費）は明細に無いため、ここでは作らない。
+ *   会社が負担する社会保険料（法定福利費）は、明細の本人負担から見積もって同じ仕訳に入れる（041。employer.ts）。
+ *     借方: 法定福利費 / 貸方: 未払費用（翌月末に年金機構へ納めるまで）。
+ *     労働保険（雇用保険の会社負担・労災保険）は年度更新でまとめて納めるため、ここには入れない（画面に見込みを出す）。
  *
- * 【行の分け方は名前で】
- *   通勤手当: 名前に「通勤」を含む支給の行
- *   立替経費: 名前に「立替」「精算」を含む支給の行、業務委託の課税でない行
- *   年末調整: 「年末調整還付」（支給）・「年末調整徴収」（控除）の行は所得税の預り金を増減させる
+ * 【行の分け方は行の種類で】（041。item-category.ts）
+ *   通勤手当（commute）・立替経費（reimburse）・給与（pay）を借方の科目に分ける。
+ *   年末調整（year_end）の還付・徴収は、所得税の預り金を増減させる
  */
 
+import type { ItemCategory } from '@/modules/payslips/domain/item-category'
 import { isEmploymentKind, type PayslipKind } from '@/modules/payslips/domain/payslip'
 
-import {
-  INCOME_TAX_NAME,
-  SOCIAL_DEDUCTION_NAMES,
-  YEAR_END_COLLECT_NAME,
-  YEAR_END_REFUND_NAME,
-  type PaidSlip,
-} from './ledger'
+import type { EmployerShare } from './employer'
+import { INCOME_TAX_NAME, type PaidSlip } from './ledger'
 
 /** 業務委託の源泉徴収税の行の名前 */
 export const CONTRACT_TAX_NAME = '源泉徴収税'
@@ -49,6 +46,8 @@ export const JOURNAL_ACCOUNT_KEYS = [
   'reimburse',
   'deposit',
   'payable',
+  'welfare',
+  'welfare_payable',
 ] as const
 export type JournalAccountKey = (typeof JOURNAL_ACCOUNT_KEYS)[number]
 export type JournalAccounts = Record<JournalAccountKey, string>
@@ -63,6 +62,8 @@ export const JOURNAL_ACCOUNT_LABELS: Record<JournalAccountKey, string> = {
   reimburse: '立替経費の精算',
   deposit: '控除した額（社会保険料・所得税・住民税など）',
   payable: '差引支給額（支払う額）',
+  welfare: '会社負担の社会保険料',
+  welfare_payable: '会社負担の社会保険料の未払い（納めるまで）',
 }
 
 /** 既定の勘定科目（一般的な名前。会社設定で変えられる） */
@@ -76,6 +77,8 @@ export const DEFAULT_JOURNAL_ACCOUNTS: JournalAccounts = {
   reimburse: '未払金',
   deposit: '預り金',
   payable: '未払金',
+  welfare: '法定福利費',
+  welfare_payable: '未払費用',
 }
 
 export function journalAccountsOf(value: Partial<Record<string, string>> | null | undefined): JournalAccounts {
@@ -88,29 +91,8 @@ export function journalAccountsOf(value: Partial<Record<string, string>> | null 
 }
 
 // ---------------------------------------------------------------------------
-// 行の分け方
+// 行の分け方（041 から行の種類で。種類の無い古い行は読み込むときに名前から決めてある）
 // ---------------------------------------------------------------------------
-
-export type EarningClass = 'pay' | 'commute' | 'reimburse' | 'year_end_refund'
-
-export function classifyEarning(kind: PayslipKind, item: { name: string; taxable: boolean }): EarningClass {
-  const name = item.name.trim()
-  if (name === YEAR_END_REFUND_NAME) return 'year_end_refund'
-  if (kind === 'contract') return item.taxable ? 'pay' : 'reimburse'
-  if (/立替|精算/.test(name)) return 'reimburse'
-  if (/通勤/.test(name)) return 'commute'
-  return 'pay'
-}
-
-export type DeductionClass = 'social' | 'income_tax' | 'resident_tax' | 'other'
-
-export function classifyDeduction(name: string): DeductionClass {
-  const trimmed = name.trim()
-  if (SOCIAL_DEDUCTION_NAMES.includes(trimmed)) return 'social'
-  if (trimmed === INCOME_TAX_NAME || trimmed === CONTRACT_TAX_NAME || trimmed === YEAR_END_COLLECT_NAME) return 'income_tax'
-  if (trimmed === RESIDENT_TAX_NAME) return 'resident_tax'
-  return 'other'
-}
 
 // ---------------------------------------------------------------------------
 // 給与仕訳
@@ -151,6 +133,8 @@ export function buildPayrollJournal(
   slips: readonly PaidSlip[],
   officerIds: ReadonlySet<string>,
   accounts: JournalAccounts,
+  /** 明細ごとの会社負担の見込み（041）。渡さなければ法定福利費の行を作らない */
+  employer?: ReadonlyMap<string, EmployerShare>,
 ): JournalEntry[] {
   const groups = new Map<string, PaidSlip[]>()
   for (const slip of slips) {
@@ -183,16 +167,16 @@ export function buildPayrollJournal(
               : accounts.salary
       for (const item of slip.items) {
         if (item.section === 'earning') {
-          const kindOf = classifyEarning(slip.kind, item)
+          const kindOf = item.category
           if (kindOf === 'pay') addLine(lines, 'debit', payAccount, '', item.amount)
           else if (kindOf === 'commute') addLine(lines, 'debit', accounts.commute, '', item.amount)
           else if (kindOf === 'reimburse') addLine(lines, 'debit', accounts.reimburse, '立替経費', item.amount)
           // 年末調整の還付: 預かっている所得税を本人に返す
           else addLine(lines, 'debit', accounts.deposit, INCOME_TAX_NAME, item.amount)
         } else {
-          const kindOf = classifyDeduction(item.name)
+          const kindOf = item.category
           const sub =
-            kindOf === 'income_tax'
+            kindOf === 'income_tax' || kindOf === 'year_end'
               ? slip.kind === 'contract'
                 ? '源泉所得税'
                 : INCOME_TAX_NAME
@@ -203,6 +187,11 @@ export function buildPayrollJournal(
       // 業務委託の消費税は報酬と同じ科目に入れる（税込の外注費）
       if (slip.consumptionTax > 0) addLine(lines, 'debit', payAccount, '', slip.consumptionTax)
       addLine(lines, 'credit', accounts.payable, kind === 'contract' ? '業務委託' : KIND_MEMO[kind], slip.netTotal)
+      const share = employer?.get(slip.id)
+      if (share !== undefined && share.socialTotal > 0) {
+        addLine(lines, 'debit', accounts.welfare, '社会保険料（会社負担）', share.socialTotal)
+        addLine(lines, 'credit', accounts.welfare_payable, '社会保険料（会社負担）', share.socialTotal)
+      }
     }
     const debitTotal = lines.filter((line) => line.side === 'debit').reduce((acc, line) => acc + line.amount, 0)
     const creditTotal = lines.filter((line) => line.side === 'credit').reduce((acc, line) => acc + line.amount, 0)
@@ -270,34 +259,34 @@ export interface WithholdingSummary {
   contract: WithholdingRow
 }
 
-function sumItems(slip: PaidSlip, section: 'earning' | 'deduction', names: readonly string[]): number {
+function sumItems(slip: PaidSlip, section: 'earning' | 'deduction', category: ItemCategory): number {
   return slip.items
-    .filter((item) => item.section === section && names.includes(item.name.trim()))
+    .filter((item) => item.section === section && item.category === category)
     .reduce((acc, item) => acc + item.amount, 0)
 }
 
 export function buildWithholdingSummary(slips: readonly PaidSlip[]): WithholdingSummary {
-  const row = (kind: PayslipKind, taxName: string): WithholdingRow => {
+  const row = (kind: PayslipKind): WithholdingRow => {
     const target = slips.filter((slip) => slip.kind === kind)
-    const taxed = kind === 'contract' ? target.filter((slip) => sumItems(slip, 'deduction', [taxName]) > 0) : target
+    const taxed = kind === 'contract' ? target.filter((slip) => sumItems(slip, 'deduction', 'income_tax') > 0) : target
     return {
       people: new Set(taxed.map((slip) => slip.memberId)).size,
       paid: taxed.reduce((acc, slip) => acc + slip.taxableTotal, 0),
-      tax: taxed.reduce((acc, slip) => acc + sumItems(slip, 'deduction', [taxName]), 0),
+      tax: taxed.reduce((acc, slip) => acc + sumItems(slip, 'deduction', 'income_tax'), 0),
     }
   }
-  const salary = row('salary', INCOME_TAX_NAME)
-  const bonus = row('bonus', INCOME_TAX_NAME)
+  const salary = row('salary')
+  const bonus = row('bonus')
   const employment = slips.filter((slip) => isEmploymentKind(slip.kind))
-  const yearEndCollect = employment.reduce((acc, slip) => acc + sumItems(slip, 'deduction', [YEAR_END_COLLECT_NAME]), 0)
-  const yearEndRefund = employment.reduce((acc, slip) => acc + sumItems(slip, 'earning', [YEAR_END_REFUND_NAME]), 0)
+  const yearEndCollect = employment.reduce((acc, slip) => acc + sumItems(slip, 'deduction', 'year_end'), 0)
+  const yearEndRefund = employment.reduce((acc, slip) => acc + sumItems(slip, 'earning', 'year_end'), 0)
   return {
     salary,
     bonus,
     yearEndCollect,
     yearEndRefund,
     employmentDue: salary.tax + bonus.tax + yearEndCollect - yearEndRefund,
-    contract: row('contract', CONTRACT_TAX_NAME),
+    contract: row('contract'),
   }
 }
 
@@ -320,7 +309,7 @@ export function buildResidentTaxList(
   const byCity = new Map<string | null, Map<string, { name: string; amount: number }>>()
   for (const slip of slips) {
     if (!isEmploymentKind(slip.kind)) continue
-    const amount = sumItems(slip, 'deduction', [RESIDENT_TAX_NAME])
+    const amount = sumItems(slip, 'deduction', 'resident_tax')
     if (amount === 0) continue
     const city = cityOf(slip.memberId)
     const people = byCity.get(city) ?? new Map<string, { name: string; amount: number }>()
@@ -424,9 +413,9 @@ export function summarizeByKind(slips: readonly PaidSlip[]): KindTotal[] {
         total.net += slip.netTotal
         for (const item of slip.items) {
           if (item.section !== 'deduction') continue
-          const kindOf = classifyDeduction(item.name)
+          const kindOf = item.category
           if (kindOf === 'social') total.social += item.amount
-          else if (kindOf === 'income_tax') total.incomeTax += item.amount
+          else if (kindOf === 'income_tax' || kindOf === 'year_end') total.incomeTax += item.amount
           else if (kindOf === 'resident_tax') total.residentTax += item.amount
           else total.other += item.amount
         }

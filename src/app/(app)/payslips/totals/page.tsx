@@ -5,7 +5,8 @@
  *   1. 月の集計（給与・賞与・業務委託ごと）
  *   2. 源泉所得税の納付（所得税徴収高計算書に写す数字と期限）
  *   3. 住民税（特別徴収）の納付一覧（市区町村ごと）
- *   4. 給与仕訳（会計ソフトに取り込む CSV）
+ *   4. 会社負担の社会保険料・労働保険料（法定福利費）の見込みと、社会保険料の納付（041）
+ *   5. 給与仕訳（会計ソフトに取り込む CSV。会社負担の社会保険料を含む）
  */
 
 import Link from 'next/link'
@@ -14,6 +15,7 @@ import { redirect } from 'next/navigation'
 import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
+import { EMPLOYMENT_EMPLOYER_RATES } from '@/modules/payroll/domain/rates'
 import { summarizeByKind } from '@/modules/payroll/domain/totals'
 import { loadPayrollTotals } from '@/modules/payroll/totals'
 import { PAYSLIP_TITLES } from '@/modules/payslips/domain/payslip'
@@ -53,7 +55,11 @@ export default async function PayslipTotalsPage({ searchParams }: { searchParams
   const key = formatYearMonth(selected)
   const totals = await loadPayrollTotals(context.organizationId, context.settings, selected)
   const byKind = summarizeByKind(totals.slips)
-  const { withholding, resident } = totals
+  const { withholding, resident, employer } = totals
+  const employerEmploymentRate =
+    EMPLOYMENT_EMPLOYER_RATES.find((row) => row.fiscalYear === employer.labor.fiscalYear)?.rates[
+      context.settings.payroll_employment_business
+    ] ?? null
   const withholdingSpecial = context.settings.payroll_withholding_special_due
   const residentSpecial = context.settings.payroll_resident_special_due
   const csv = (type: string): string => `/payslips/totals/csv?month=${key}&type=${type}`
@@ -266,10 +272,83 @@ export default async function PayslipTotalsPage({ searchParams }: { searchParams
       </section>
 
       <section className="panel">
+        <h2>社会保険料の納付と会社負担（見込み）</h2>
+        <p className="muted">
+          健康保険・介護保険・子ども・子育て支援金・厚生年金は、本人から引いた額と同じ額を会社も負担し、子ども・子育て拠出金（会社だけ）と合わせて日本年金機構に納めます。
+          実際に納める額は、毎月 20 日ごろに届く納入告知書（保険料納入告知額通知書）の額です。ここは資金繰りと仕訳のための見込みです。
+        </p>
+        {employer.social.length === 0 ? (
+          <p className="muted">この月に支払った給与・賞与の明細はありません。</p>
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>種類</th>
+                  <th className="amount">本人負担</th>
+                  <th className="amount">会社負担</th>
+                  <th className="amount">うち拠出金</th>
+                  <th className="amount">納める額</th>
+                  <th>納める期限</th>
+                </tr>
+              </thead>
+              <tbody>
+                {employer.social.map((row) => (
+                  <tr key={row.kind}>
+                    <td>{row.kind === 'salary' ? '給与から引いた分' : '賞与から引いた分'}</td>
+                    <td className="amount">{yen(row.totals.employeeSocial)}</td>
+                    <td className="amount">{yen(row.totals.socialTotal)}</td>
+                    <td className="amount">{yen(row.totals.childContribution)}</td>
+                    <td className="amount">
+                      <strong>{yen(row.totals.employeeSocial + row.totals.socialTotal)}</strong>
+                    </td>
+                    <td>{dateText(row.due)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="hint">
+          {context.settings.payroll_social_collection === 'next_month'
+            ? '翌月徴収のため、この月の給与から引いた分は前月分の保険料で、この月の末日までに納めます（口座振替なら末日に引き落とし）。'
+            : '当月徴収のため、この月の給与から引いた分はこの月の保険料で、翌月の末日までに納めます。'}
+          賞与の保険料は、払った月の翌月末までです。
+        </p>
+
+        <h3>労働保険（年度更新で納める分）</h3>
+        <p className="muted">
+          雇用保険の会社負担（{employer.labor.fiscalYear}年度は
+          {employerEmploymentRate === null ? '率が未登録' : `1000 分の ${employerEmploymentRate / 100}`}）と労災保険・一般拠出金は、毎年 6 月 1 日〜7 月 10 日の年度更新でまとめて精算します。
+          {employer.labor.fiscalYear}年度（4 月〜）に払った分の見込みです。
+        </p>
+        <dl className="kv">
+          <dt>対象の賃金</dt>
+          <dd>{yen(employer.labor.totals.laborWage)}</dd>
+          <dt>雇用保険（本人負担）</dt>
+          <dd>{yen(employer.labor.totals.employeeEmployment)}</dd>
+          <dt>雇用保険（会社負担）</dt>
+          <dd>{yen(employer.labor.totals.employment)}</dd>
+          <dt>労災保険・一般拠出金（会社負担）</dt>
+          <dd>
+            {employer.labor.workersCompSet
+              ? yen(employer.labor.totals.workersComp + employer.labor.totals.generalContribution)
+              : '労災保険率が未設定です（会社設定 →「給与」の「給与計算の前提」で入れると出ます）'}
+          </dd>
+        </dl>
+        {employer.notes.map((note) => (
+          <p key={note} className="hint warning">
+            {note}
+          </p>
+        ))}
+      </section>
+
+      <section className="panel">
         <h2>給与仕訳</h2>
         <p className="muted">
           支払日・種類ごとに 1 つの仕訳にまとめています。勘定科目の名前は 会社設定 →「給与」の「納付と仕訳」で変えられます。
-          会社が負担する社会保険料（法定福利費）は明細に無いため、入っていません。
+          会社負担の社会保険料（法定福利費）は、上の見込みの額で「法定福利費 / 未払費用」として入れています。納入告知書の額と違ったら、差額を会計ソフトで直してください。
+          労働保険の会社負担は、年度更新で納めたときに仕訳してください。
         </p>
         {totals.journal.length === 0 ? (
           <p className="muted">この月に支払った、送信済みの明細はありません。</p>

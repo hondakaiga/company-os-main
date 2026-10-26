@@ -26,6 +26,7 @@
  * 【住民税】賞与からは引かない（特別徴収は毎月の給与から決まった額を引く）
  */
 
+import { inferDeductionCategory } from '@/modules/payslips/domain/item-category'
 import {
   coverageWarnings,
   formatMonth,
@@ -129,7 +130,7 @@ export function calculateBonus(input: BonusInput, profile: PayrollProfile, compa
   const basis: string[] = []
   const warnings: string[] = []
   const push = (name: string, amount: number): void => {
-    if (amount > 0) deductions.push({ name, amount })
+    if (amount > 0) deductions.push({ name, amount, category: inferDeductionCategory(name) })
   }
 
   const standard = standardBonusOf(gross)

@@ -926,6 +926,7 @@ export interface Database {
           hired_on: string | null
           retired_on: string | null
           resident_city: string | null
+          payee_account: Json | null
         }
         Insert: {
           organization_id: string
@@ -965,6 +966,7 @@ export interface Database {
           hired_on?: string | null
           retired_on?: string | null
           resident_city?: string | null
+          payee_account?: Json | null
         }
         Update: {
           organization_id?: string
@@ -1004,6 +1006,7 @@ export interface Database {
           hired_on?: string | null
           retired_on?: string | null
           resident_city?: string | null
+          payee_account?: Json | null
         }
         Relationships: []
       }
@@ -1250,6 +1253,7 @@ export interface Database {
           created_at: string
           updated_at: string
           taxable: boolean
+          category: string | null
         }
         Insert: {
           organization_id: string
@@ -1262,6 +1266,7 @@ export interface Database {
           created_at?: string
           updated_at?: string
           taxable?: boolean
+          category?: string | null
         }
         Update: {
           organization_id?: string
@@ -1274,6 +1279,7 @@ export interface Database {
           created_at?: string
           updated_at?: string
           taxable?: boolean
+          category?: string | null
         }
         Relationships: []
       }
@@ -1997,6 +2003,51 @@ export interface Database {
         }
         Relationships: []
       }
+      withholding_slip_deliveries: {
+        Row: {
+          organization_id: string
+          id: string
+          member_id: string
+          year: number
+          file_id: string
+          adjusted: boolean
+          published_at: string
+          superseded_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          member_id: string
+          year: number
+          file_id: string
+          adjusted?: boolean
+          published_at?: string
+          superseded_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          member_id?: string
+          year?: number
+          file_id?: string
+          adjusted?: boolean
+          published_at?: string
+          superseded_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       workflow_steps: {
         Row: {
           organization_id: string
@@ -2098,6 +2149,57 @@ export interface Database {
           status?: string
           finalized_at?: string | null
           finalized_by?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      year_end_submissions: {
+        Row: {
+          organization_id: string
+          id: string
+          member_id: string
+          year: number
+          declaration: Json
+          status: string
+          submitted_at: string | null
+          accepted_at: string | null
+          accepted_by: string | null
+          electronic_consent_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          member_id: string
+          year: number
+          declaration?: Json
+          status?: string
+          submitted_at?: string | null
+          accepted_at?: string | null
+          accepted_by?: string | null
+          electronic_consent_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          member_id?: string
+          year?: number
+          declaration?: Json
+          status?: string
+          submitted_at?: string | null
+          accepted_at?: string | null
+          accepted_by?: string | null
+          electronic_consent_at?: string | null
           created_at?: string
           updated_at?: string
           created_by?: string | null

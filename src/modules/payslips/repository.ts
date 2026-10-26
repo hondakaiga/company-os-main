@@ -16,14 +16,15 @@ import 'server-only'
 import { z } from 'zod'
 
 import { createClient } from '@/lib/supabase/server'
-import { SOCIAL_DEDUCTION_NAMES, type LedgerSlip, type PaidSlip } from '@/modules/payroll/domain/ledger'
+import type { LedgerSlip, PaidSlip } from '@/modules/payroll/domain/ledger'
+
+import { categoryOf, isItemCategory, type ItemCategory } from './domain/item-category'
 
 import {
   isPayslipKind,
   isPayslipStatus,
   memberKindKey,
   readAttendance,
-  suggestTaxable,
   type Attendance,
   type ConsumptionTaxRate,
   type PayslipItemInput,
@@ -127,6 +128,8 @@ export interface PayslipItem {
   amount: number
   /** 税の対象か（036） */
   taxable: boolean
+  /** 行の種類（041）。041 より前の行は null（categoryOf で名前から推し量る） */
+  category: ItemCategory | null
 }
 
 const SELECT =
@@ -135,6 +138,10 @@ const SELECT =
   ' status, note, recipients, pdf_file_id,' +
   ' sent_at, send_error, send_attempts, discarded_at, discard_reason,' +
   ' corrects_payslip_id, superseded_by, superseded_at, created_at'
+
+function readCategory(section: 'earning' | 'deduction', value: string | null): ItemCategory | null {
+  return value !== null && isItemCategory(section, value) ? value : null
+}
 
 function toRecipient(value: unknown): PayslipRecipient {
   const parsed = recipientSchema.safeParse(value)
@@ -196,6 +203,8 @@ export async function listPayslips(
     /** 対象月で絞る（year と一緒に使う） */
     month?: number
     statuses?: readonly PayslipStatus[]
+    /** 支払日で絞る（'YYYY-MM-DD' の配列。振込データ。041） */
+    payDates?: readonly string[]
     limit?: number
   } = {},
 ): Promise<Payslip[]> {
@@ -216,6 +225,7 @@ export async function listPayslips(
   if (filter.year !== undefined) query = query.eq('year', filter.year)
   if (filter.month !== undefined) query = query.eq('month', filter.month)
   if (filter.statuses !== undefined) query = query.in('status', [...filter.statuses])
+  if (filter.payDates !== undefined) query = query.in('pay_date', [...filter.payDates])
 
   const { data, error } = await query
   if (error) throw new Error(`明細の取得に失敗しました: ${error.message}`)
@@ -238,7 +248,7 @@ export async function getPayslip(
       .maybeSingle(),
     supabase
       .from('payslip_items')
-      .select('line_no, section, name, amount, taxable')
+      .select('line_no, section, name, amount, taxable, category')
       .eq('organization_id', organizationId)
       .eq('payslip_id', payslipId)
       .order('section', { ascending: true })
@@ -257,6 +267,7 @@ export async function getPayslip(
         name: z.string(),
         amount: z.number(),
         taxable: z.boolean(),
+        category: z.string().nullable(),
       }),
     )
     .parse(itemRows ?? [])
@@ -266,6 +277,7 @@ export async function getPayslip(
       name: item.name,
       amount: item.amount,
       taxable: item.taxable,
+      category: readCategory(item.section, item.category),
     }))
 
   return { payslip: toPayslip(payslipRowSchema.parse(row)), items }
@@ -303,7 +315,7 @@ export async function listLatestPayslipsByMember(
 
   const { data: itemRows, error: itemError } = await supabase
     .from('payslip_items')
-    .select('payslip_id, line_no, section, name, amount, taxable')
+    .select('payslip_id, line_no, section, name, amount, taxable, category')
     .eq('organization_id', organizationId)
     .in('payslip_id', [...latest.values()].map((payslip) => payslip.id))
     .order('section', { ascending: true })
@@ -320,18 +332,85 @@ export async function listLatestPayslipsByMember(
         name: z.string(),
         amount: z.number(),
         taxable: z.boolean(),
+        category: z.string().nullable(),
       }),
     )
     .parse(itemRows ?? [])
   for (const row of rows) {
     const list = itemsOf.get(row.payslip_id) ?? []
-    list.push({ lineNo: row.line_no, section: row.section, name: row.name, amount: row.amount, taxable: row.taxable })
+    list.push({
+      lineNo: row.line_no,
+      section: row.section,
+      name: row.name,
+      amount: row.amount,
+      taxable: row.taxable,
+      category: readCategory(row.section, row.category),
+    })
     itemsOf.set(row.payslip_id, list)
   }
 
   return new Map(
     [...latest.entries()].map(([key, payslip]) => [key, { payslip, items: itemsOf.get(payslip.id) ?? [] }]),
   )
+}
+
+/**
+ * 対象月より前の、個人・種類ごとの直近の明細（行なし）。月の一覧で「前回の内容で作れるか」を出すのに使う。
+ * 破棄したもの・訂正版を作った元の明細は使わない（listLatestPayslipsByMember と同じ）。
+ */
+export async function listPreviousSummaries(
+  organizationId: string,
+  before: { year: number; month: number },
+): Promise<Map<string, { label: string; netTotal: number }>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('payslips')
+    .select(SELECT)
+    .eq('organization_id', organizationId)
+    .neq('status', 'discarded')
+    .is('superseded_by', null)
+    .neq('kind', 'bonus')
+    .or(`year.lt.${before.year},and(year.eq.${before.year},month.lt.${before.month})`)
+    // 直近 2 年分あれば足りる（1 人 1 月 1 枚）
+    .gte('year', before.year - 2)
+    .order('year', { ascending: false })
+    .order('month', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(5000)
+  if (error) throw new Error(`明細の取得に失敗しました: ${error.message}`)
+
+  const result = new Map<string, { label: string; netTotal: number }>()
+  for (const payslip of z.array(payslipRowSchema).parse(data ?? []).map(toPayslip)) {
+    const key = memberKindKey(payslip.memberId, payslip.kind)
+    if (!result.has(key)) result.set(key, { label: `${payslip.year}年${payslip.month}月分`, netTotal: payslip.netTotal })
+  }
+  return result
+}
+
+/** 対象月より前の、その人・種類の直近の明細（行つき）。まとめて作るときの写しの元 */
+export async function findPreviousPayslip(
+  organizationId: string,
+  memberId: string,
+  kind: PayslipKind,
+  before: { year: number; month: number },
+): Promise<{ payslip: Payslip; items: PayslipItem[] } | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('payslips')
+    .select('id')
+    .eq('organization_id', organizationId)
+    .eq('member_id', memberId)
+    .eq('kind', kind)
+    .neq('status', 'discarded')
+    .is('superseded_by', null)
+    .or(`year.lt.${before.year},and(year.eq.${before.year},month.lt.${before.month})`)
+    .order('year', { ascending: false })
+    .order('month', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(1)
+  if (error) throw new Error(`明細の取得に失敗しました: ${error.message}`)
+  const id = z.array(z.object({ id: z.string() })).parse(data ?? [])[0]?.id
+  return id === undefined ? null : getPayslip(organizationId, id)
 }
 
 // ---------------------------------------------------------------------------
@@ -385,8 +464,15 @@ export async function savePayslip(input: SavePayslipInput): Promise<PayslipRpcRe
     target_note: input.note as string,
     target_items: input.items.map((item) =>
       item.section === 'earning'
-        ? { section: item.section, name: item.name, amount: item.amount, taxable: item.taxable !== false }
-        : { section: item.section, name: item.name, amount: item.amount },
+        ? {
+            section: item.section,
+            name: item.name,
+            amount: item.amount,
+            taxable: item.taxable !== false,
+            // 種類を選んでいない行は名前から決めて残す（041）
+            category: categoryOf(input.kind, item),
+          }
+        : { section: item.section, name: item.name, amount: item.amount, category: categoryOf(input.kind, item) },
     ),
     target_attendance: input.attendance,
     target_tax_rate: input.consumptionTaxRate as number,
@@ -533,13 +619,14 @@ export async function findPreviousSalary(
     taxable += slip.taxable_total
     const { data: items, error: itemError } = await supabase
       .from('payslip_items')
-      .select('name, amount')
+      .select('name, amount, category')
       .eq('organization_id', organizationId)
       .eq('payslip_id', slip.id)
       .eq('section', 'deduction')
     if (itemError) throw new Error(`前月の給与明細の行を読めませんでした: ${itemError.message}`)
     for (const item of items ?? []) {
-      if (SOCIAL_DEDUCTION_NAMES.includes(item.name.trim())) social += item.amount
+      const category = categoryOf('salary', { section: 'deduction', name: item.name, category: readCategory('deduction', item.category) })
+      if (category === 'social') social += item.amount
     }
   }
   const first = data![0]!
@@ -558,7 +645,12 @@ export async function listSalaryRemuneration(
   memberId: string,
   from: string,
 ): Promise<
-  Array<{ payDate: string; earnings: Array<{ name: string; amount: number }>; workDays?: number; paidLeaveDays?: number }>
+  Array<{
+    payDate: string
+    earnings: Array<{ name: string; amount: number; category: ItemCategory }>
+    workDays?: number
+    paidLeaveDays?: number
+  }>
 > {
   const supabase = await createClient()
   const { data, error } = await supabase
@@ -577,7 +669,7 @@ export async function listSalaryRemuneration(
 
   const { data: items, error: itemError } = await supabase
     .from('payslip_items')
-    .select('payslip_id, name, amount')
+    .select('payslip_id, name, amount, taxable, category')
     .eq('organization_id', organizationId)
     .eq('section', 'earning')
     .in(
@@ -592,7 +684,16 @@ export async function listSalaryRemuneration(
       payDate: slip.pay_date as string,
       earnings: (items ?? [])
         .filter((item) => item.payslip_id === slip.id)
-        .map((item) => ({ name: item.name, amount: item.amount })),
+        .map((item) => ({
+          name: item.name,
+          amount: item.amount,
+          category: categoryOf('salary', {
+            section: 'earning',
+            name: item.name,
+            taxable: item.taxable,
+            category: readCategory('earning', item.category),
+          }),
+        })),
       ...(attendance.work_days !== undefined ? { workDays: attendance.work_days } : {}),
       ...(attendance.paid_leave_days !== undefined ? { paidLeaveDays: attendance.paid_leave_days } : {}),
     }
@@ -650,13 +751,21 @@ export async function listSentSlips(
     })
   if (slips.length === 0) return []
 
-  const items: Array<{ payslip_id: string; line_no: number; section: 'earning' | 'deduction'; name: string; amount: number; taxable: boolean }> = []
+  const items: Array<{
+    payslip_id: string
+    line_no: number
+    section: 'earning' | 'deduction'
+    name: string
+    amount: number
+    taxable: boolean
+    category: string | null
+  }> = []
   // .in に渡す ID が多すぎると URL が長くなりすぎるため、200 件ずつ読む
   for (let index = 0; index < slips.length; index += 200) {
     const ids = slips.slice(index, index + 200).map((slip) => slip.id)
     const { data: rows, error: itemError } = await supabase
       .from('payslip_items')
-      .select('payslip_id, line_no, section, name, amount, taxable')
+      .select('payslip_id, line_no, section, name, amount, taxable, category')
       .eq('organization_id', organizationId)
       .in('payslip_id', ids)
     if (itemError) throw new Error(`明細の行の取得に失敗しました: ${itemError.message}`)
@@ -670,6 +779,7 @@ export async function listSentSlips(
             name: z.string(),
             amount: z.number(),
             taxable: z.boolean(),
+            category: z.string().nullable(),
           }),
         )
         .parse(rows ?? []),
@@ -679,7 +789,14 @@ export async function listSentSlips(
   return slips.map((slip) => {
     const own = items
       .filter((item) => item.payslip_id === slip.id)
-      .map((item) => ({ section: item.section, name: item.name, amount: item.amount, taxable: item.taxable, lineNo: item.line_no }))
+      .map((item) => ({
+        section: item.section,
+        name: item.name,
+        amount: item.amount,
+        taxable: item.taxable,
+        lineNo: item.line_no,
+        category: categoryOf(slip.kind, { section: item.section, name: item.name, taxable: item.taxable, category: readCategory(item.section, item.category) }),
+      }))
     return toPaidSlip(slip, own)
   })
 }
@@ -692,7 +809,7 @@ function toPaidSlip(slip: Payslip, own: PaidSlip['items']): PaidSlip {
   const legacy = slip.taxableTotal === 0 && slip.grossTotal > 0
   const taxableTotal = legacy
     ? own
-        .filter((item) => item.section === 'earning' && item.taxable && suggestTaxable(slip.kind, item.name))
+        .filter((item) => item.section === 'earning' && item.taxable && item.category === 'pay')
         .reduce((acc, item) => acc + item.amount, 0)
     : slip.taxableTotal
   return {

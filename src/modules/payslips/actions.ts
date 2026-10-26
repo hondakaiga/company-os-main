@@ -22,7 +22,7 @@ import { redirect } from 'next/navigation'
 
 import { recordAudit } from '@/modules/audit/record'
 import { notifyLine } from '@/modules/line/notify'
-import { requireCapability, requireMember } from '@/modules/auth/context'
+import { requireCapability, requireMember, type AuthContext } from '@/modules/auth/context'
 import { resolveMailConfig } from '@/modules/mail/resend'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { integer, list, requiredText, text } from '@/modules/shared/form-data'
@@ -34,6 +34,7 @@ import {
   PAYSLIP_KIND_LABELS,
   PAYSLIP_SECTIONS,
   PAYSLIP_TITLES,
+  canSendPayslip,
   checkPayslipItems,
   describePayslipReason,
   isPayslipKind,
@@ -45,6 +46,7 @@ import {
   type PayslipItemInput,
   type PayslipSection,
 } from './domain/payslip'
+import { isItemCategory } from './domain/item-category'
 import { deliverPayslip } from './delivery'
 import { loadCorrectionOf, loadOrganizationProfile, renderPdfForPayslip, storePayslipPdf } from './profile'
 import {
@@ -79,6 +81,8 @@ function readItems(formData: FormData): PayslipItemInput[] {
     const amounts = formData.getAll(`${section}_amount`)
     // 支給の行の「税の対象か」（036）。行と同じ順に '1' / '0' が並ぶ
     const taxables = formData.getAll(`${section}_taxable`)
+    // 行の種類（041）。行と同じ順に並ぶ。合わない値は名前から推し量る（保存時の categoryOf）
+    const categories = formData.getAll(`${section}_category`)
 
     names.forEach((value, index) => {
       if (typeof value !== 'string') return
@@ -90,6 +94,8 @@ function readItems(formData: FormData): PayslipItemInput[] {
         amount: digits === '' ? 0 : Number(digits),
       }
       if (section === 'earning') item.taxable = taxables[index] !== '0'
+      const category = categories[index]
+      if (isItemCategory(section as PayslipSection, category)) item.category = category
       items.push(item)
     })
   }
@@ -207,21 +213,56 @@ export async function sendPayslipAction(
   requireCapability(context, 'payslip.manage')
 
   const payslipId = requiredText(formData, 'payslip_id')
-  const loaded = await getPayslip(context.organizationId, payslipId)
-  if (loaded === null) return failure('明細が見つかりません。')
-
-  const { items, payslip } = loaded
-
   const recipients = list(formData, 'recipients')
   if (recipients.length === 0) return failure('送信先のメールアドレスを入力してください。')
+
+  const outcome = await sendOne(context, payslipId, recipients)
+  return outcome.ok ? success(outcome.message) : failure(outcome.message)
+}
+
+/**
+ * 月の一覧からまとめて送る（2026-10-27）。1 回の呼び出しで 1 枚だけ送る。
+ * 画面が 1 枚ずつ順に呼び、進み具合を出す（1 回で全員分を送ると、途中で時間切れになったときに
+ * どこまで送れたか分からなくなるため）。送信先は保存してある宛先（初めは本人のメールアドレス）。
+ */
+export async function sendPayslipFromListAction(
+  payslipId: string,
+): Promise<{ ok: true; message: string; safeMode: boolean } | { ok: false; message: string }> {
+  const context = await requireMember()
+  requireCapability(context, 'payslip.manage')
+  if (!context.settings.payslip_enabled) return { ok: false, message: '給与明細の機能が使えない設定です。' }
+
+  const loaded = await getPayslip(context.organizationId, payslipId)
+  if (loaded === null) return { ok: false, message: '明細が見つかりません。' }
+  const { payslip } = loaded
+  if (!canSendPayslip(payslip.status) || payslip.supersededBy !== null) {
+    return { ok: false, message: 'この明細は送信できる状態ではありません（画面を読み込み直してください）。' }
+  }
+  if (payslip.recipients.length === 0) {
+    return { ok: false, message: '送信先がありません。明細を開いて送信先を入れてから送ってください。' }
+  }
+  return sendOne(context, payslipId, payslip.recipients)
+}
+
+/** 1 枚送る（PDF を作って保存 → 送信を始める → 送る → 監査ログ・LINE） */
+async function sendOne(
+  context: AuthContext,
+  payslipId: string,
+  recipients: readonly string[],
+): Promise<{ ok: true; message: string; safeMode: boolean } | { ok: false; message: string }> {
+  const loaded = await getPayslip(context.organizationId, payslipId)
+  if (loaded === null) return { ok: false, message: '明細が見つかりません。' }
+
+  const { items, payslip } = loaded
 
   const profile = await loadOrganizationProfile(context.organizationId)
   if (
     resolveMailConfig(profile.settings.mail_from_address, profile.settings.mail_from_name) === null
   ) {
-    return failure(
-      'メール送信が設定されていないため送信できません。会社設定 → メールで差出人アドレスを設定してください。',
-    )
+    return {
+      ok: false,
+      message: 'メール送信が設定されていないため送信できません。会社設定 → メールで差出人アドレスを設定してください。',
+    }
   }
 
   // 明細には番号を付けない（037）。誰の・何月の・どの種類かで見分ける
@@ -238,13 +279,11 @@ export async function sendPayslipAction(
       organizationId: context.organizationId,
     })
   } catch (cause) {
-    return failure(
-      `PDF を作成できませんでした: ${cause instanceof Error ? cause.message : String(cause)}`,
-    )
+    return { ok: false, message: `PDF を作成できませんでした: ${cause instanceof Error ? cause.message : String(cause)}` }
   }
 
   const begun = await beginPayslipSend({ payslipId, recipients, pdfFileId })
-  if (!begun.ok) return failure(reasonMessage(begun))
+  if (!begun.ok) return { ok: false, message: reasonMessage(begun) }
 
   const outcome = await deliverPayslip(context.organizationId, payslipId)
 
@@ -255,8 +294,9 @@ export async function sendPayslipAction(
       targetId: payslipId,
       after: { kind: payslip.kind, year: payslip.year, month: payslip.month, message: outcome.message },
     })
+    revalidatePath(PAYSLIPS_PATH)
     revalidatePath(`${PAYSLIPS_PATH}/${payslipId}`)
-    return failure(`送信できませんでした: ${outcome.message}`)
+    return { ok: false, message: `送信できませんでした: ${outcome.message}` }
   }
 
   await recordAudit(context, {
@@ -289,12 +329,13 @@ export async function sendPayslipAction(
   revalidatePath(`${PAYSLIPS_PATH}/${payslipId}`)
   if (payslip.correctsPayslipId !== null) revalidatePath(`${PAYSLIPS_PATH}/${payslip.correctsPayslipId}`)
 
-  return success(
-    `${payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}${correctionOf !== null ? 'の訂正版' : ''}（${YEN.format(payslip.netTotal)} 円）を ${outcome.recipients.join(', ')} へ送信しました。` +
-      (outcome.safeMode
-        ? '\n（セーフモードが有効なため、実際にはテスト用のアドレスにだけ届いています）'
-        : ''),
-  )
+  return {
+    ok: true,
+    safeMode: outcome.safeMode,
+    message:
+      `${payslipLabel({ kind: payslip.kind, year: payslip.year, month: payslip.month })}${correctionOf !== null ? 'の訂正版' : ''}（${YEN.format(payslip.netTotal)} 円）を ${outcome.recipients.join(', ')} へ送信しました。` +
+      (outcome.safeMode ? '\n（セーフモードが有効なため、実際にはテスト用のアドレスにだけ届いています）' : ''),
+  }
 }
 
 export async function discardPayslipAction(

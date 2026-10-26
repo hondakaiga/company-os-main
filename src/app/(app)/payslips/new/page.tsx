@@ -67,8 +67,10 @@ export default async function NewPayslipPage({
       consumptionTaxRate: payslip.consumptionTaxRate,
       earnings: items
         .filter((item) => item.section === 'earning')
-        .map(({ name, amount, taxable }) => ({ name, amount, taxable })),
-      deductions: items.filter((item) => item.section === 'deduction').map(({ name, amount }) => ({ name, amount })),
+        .map(({ name, amount, taxable, category }) => ({ name, amount, taxable, category })),
+      deductions: items
+        .filter((item) => item.section === 'deduction')
+        .map(({ name, amount, category }) => ({ name, amount, category })),
     }
   }
 

@@ -60,6 +60,7 @@ SQL の正本は migration ファイルです。矛盾があれば migration が
 | `037_payslip_without_number.sql` | 給与明細・支払明細書に番号を付けない（ADR 0021 追記）。送信済みでも `slip_number` を持たなくてよい。作りかけの削除と送った後の破棄は `sent_at` で見分ける |
 | `038_payslip_correction.sql` | 送った給与明細書・賞与明細書の訂正版（ADR 0022）。`payslips.corrects_payslip_id`（訂正版 → 元）・`superseded_by`（元 → 訂正版）・`superseded_at`（訂正版を送った日時）。1 人 1 月 1 枚は `superseded_by` が空のもので数える。`app.start_payslip_correction`、訂正版を送った・削除したときに元へ書き戻すトリガ、訂正版の人・月・種類を固定するガード |
 | `039_invoice_without_number.sql` | 請求書に番号を付けない（ADR 0024）。送信済みでも `invoice_number` を持たなくてよい。作りかけの削除と送った後の破棄は `sent_at` で見分ける。付いた番号は「以前の請求書番号」として残す |
+| `041_payroll_items_and_self_service.sql` | 明細の行の種類・本人の年末調整の申告・源泉徴収票の交付・振込先（ADR 0027）。`payslip_items.category`（支給・控除ごとに決まった値。null は名前から推し量る）と、それを保存・訂正版に写す `save_payslip`・`start_payslip_correction`。本人の申告 `year_end_submissions`（本人と admin 以上が読める。本人だけが作る。トリガ `guard_year_end_submission` で、取り込み後は本人は同意だけ・admin は状態だけ）。交付 `withholding_slip_deliveries`（admin 以上が作る。本人は自分の分を読む。記録は「前の交付」の印だけ付けられる）。`member_payroll_profiles.payee_account`（振込先の jsonb） |
 | `040_payroll_year_end.sql` | 年末調整・源泉徴収票・丙欄・帳簿（ADR 0026）。`member_payroll_profiles` に丙欄（`withholding_column = 'hei'`）・フリガナ・性別・住所・入社日・退職日・住民税の納付先の市区町村。年末調整の `year_end_adjustments`（1 人 1 年 1 行。申告内容 `declaration`・確定した結果 `result`・`status`。admin 以上だけ。DELETE なし）。マイナンバーは持たない |
 
 **既存の migration ファイルは書き換えません。** 変更は必ず新しい番号のファイルで行います。
@@ -405,6 +406,12 @@ create policy payslips_select on public.payslips
 DELETE は作りません。`health_prefecture`（033）は協会けんぽの都道府県を人ごとに変えるときだけ入れます。035 で、役員・非居住者・通勤の方法・社会保険の資格取得日と喪失日・標準報酬月額の履歴（`standard_history`）・休業（`leaves`）・住民税の 12 か月の表（`resident_tax_table`）を足しました（jsonb の形は `src/modules/payroll/domain/profile-json.ts` で確かめます）。036 で、雇用か業務委託か（`employment_type`。明細の種類を決める）と、業務委託の方の登録番号（T＋13 桁）・屋号を足しました（加入している事業所の所在地。住所ではない。空なら会社設定）。040 で、丙欄と、源泉徴収票・賃金台帳・納付一覧に載せるフリガナ・性別・住所・入社日・退職日・住民税の納付先を足しました。
 
 **年末調整（`year_end_adjustments`・040・ADR 0026）も admin 以上だけ**が読み書きできます。1 人 1 年 1 行で、本人の申告書の数字（扶養・保険料・住宅ローン・前の勤務先）を `declaration`（jsonb。形は `src/modules/payroll/domain/year-end.ts` の zod で確かめる）に、確定した時の計算の結果を `result` に持ちます。確定しているときだけ `finalized_at` と `result` がある（CHECK 制約）。DELETE は作りません。個人番号（マイナンバー）は持ちません（ADR 0026 の 6）。料率・税額表は法定の値なので DB ではなく `src/modules/payroll/domain/rates.ts` に期間つきで持ちます。
+
+**本人の年末調整の申告（`year_end_submissions`・041・ADR 0027）** は本人と admin 以上が読めます。1 人 1 年 1 行。本人だけが作れ、取り込まれる（`accepted`）までは本人が申告（`declaration`）と状態（`draft`・`submitted`）を変えられます。源泉徴収票の電子交付への同意（`electronic_consent_at`）は本人だけがいつでも変えられます。admin は取り込み・差し戻し（状態と取り込みの記録）だけを変えられ、中身と同意は変えられません（トリガ `app.guard_year_end_submission`）。取り込みはアプリが `year_end_adjustments.declaration` に写します（会社が決める欄は残す）。
+
+**源泉徴収票の交付（`withholding_slip_deliveries`・041）** は admin 以上が作り、本人は自分の分を読めます。PDF は `files` に保存し、交付の記録は書き換えません（作り直したときに `superseded_at` を付けるだけ。トリガ `app.guard_withholding_slip_delivery`）。
+
+**振込先（`member_payroll_profiles.payee_account`・041）** は銀行コード・支店コード・預金種目・口座番号・半角カナの名義を持つ jsonb（形は `src/modules/payroll/domain/zengin.ts`）。振込元は会社設定 `payroll_transfer_source`。
 
 **実績の事業（`performance_businesses`・032・ADR 0019）**: 1 社で複数の事業の実績を持つ。事業ごとに段の呼び名・項目（10 枠の名前と使う項目）・
 生産性と案件数の数え方を持つ。キャリアが `business_id` で事業に属し、現場と明細はキャリアを通じて事業に属する。

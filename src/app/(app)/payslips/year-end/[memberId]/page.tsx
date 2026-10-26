@@ -7,6 +7,7 @@
  */
 
 import Link from 'next/link'
+import { Fragment } from 'react'
 import { notFound, redirect } from 'next/navigation'
 
 import { MonthSwitch } from '@/components/month-switch'
@@ -16,13 +17,21 @@ import { listMembers } from '@/modules/members/repository'
 import { WITHHOLDING_COLUMN_LABELS } from '@/modules/payroll/domain/calculate'
 import { EMPTY_DECLARATION, defaultYearEndYear, yearEndLineOf } from '@/modules/payroll/domain/year-end'
 import { loadMemberYearEnd } from '@/modules/payroll/year-end'
+import { getSubmission, listDeliveries, type YearEndSubmission } from '@/modules/payroll/year-end-self-service'
 import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
 
 import { PayslipTabs } from '../../payslip-tabs'
 
 import { DeclarationForm } from './declaration-form'
 import { YearEndResultTable } from './result-table'
-import { ApplyButton, FinalizeButton, ReopenButton } from './year-end-buttons'
+import {
+  ApplyButton,
+  DeliverSlipButton,
+  FinalizeButton,
+  ImportSubmissionButton,
+  ReopenButton,
+  ReturnSubmissionButton,
+} from './year-end-buttons'
 
 export const metadata = { title: '年末調整' }
 
@@ -30,6 +39,29 @@ const YEN = new Intl.NumberFormat('ja-JP')
 
 function yen(value: number): string {
   return `${YEN.format(value)} 円`
+}
+
+function dateTime(value: string | null): string {
+  if (value === null) return ''
+  return new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'numeric', day: 'numeric' }).format(new Date(value))
+}
+
+/** 本人の申告の要点（取り込む前に、紙の書類と見比べるため） */
+function submissionSummary(submission: YearEndSubmission): Array<[string, string]> {
+  const d = submission.declaration
+  const insurance = d.lifeNew + d.lifeOld + d.careMedical + d.pensionNew + d.pensionOld
+  const rows: Array<[string, string]> = [
+    ['配偶者', d.spouse === null ? 'なし' : `${d.spouse.name}（所得の見積 ${yen(d.spouse.income)}）`],
+    ['扶養親族など', d.relatives.length === 0 ? 'なし' : d.relatives.map((relative) => `${relative.name}（${relative.relation}）`).join('、')],
+    ['前の勤務先', d.previousJobs.length === 0 ? 'なし' : d.previousJobs.map((job) => job.payer).join('、')],
+    ['生命保険料など（払った額の合計）', yen(insurance)],
+    ['地震保険料', yen(d.earthquake)],
+    ['本人が払った社会保険料', yen(d.socialDeclared)],
+    ['小規模企業共済等掛金', yen(d.smallBusiness)],
+    ['住宅借入金等特別控除額', yen(d.housingLoan)],
+  ]
+  if (d.otherIncome > 0) rows.splice(0, 0, ['給与以外の所得の見積額', yen(d.otherIncome)])
+  return rows
 }
 
 export default async function YearEndMemberPage({
@@ -51,7 +83,13 @@ export default async function YearEndMemberPage({
 
   const selectedYear = /^\d{4}$/.test(year ?? '') ? Number(year) : defaultYearEndYear(yearMonthOfDate(todayInJst()))
   const thisYear = yearMonthOfDate(todayInJst())?.year ?? selectedYear
-  const loaded = await loadMemberYearEnd(context.organizationId, memberId, selectedYear)
+  const [loaded, submission, deliveries] = await Promise.all([
+    loadMemberYearEnd(context.organizationId, memberId, selectedYear),
+    getSubmission(context.organizationId, memberId, selectedYear),
+    listDeliveries(context.organizationId, { memberId, year: selectedYear }),
+  ])
+  const delivery = deliveries[0] ?? null
+  const selfService = context.settings.payroll_year_end_self_service
   const { profile, record, payroll, outcome, stale } = loaded
   const name = member.displayName ?? member.invitedEmail
   const finalized = record?.status === 'finalized'
@@ -119,8 +157,59 @@ export default async function YearEndMemberPage({
         <p className="notice error">保存してある申告内容が読めませんでした。入れ直して保存してください。</p>
       )}
 
+      {(selfService || (submission !== null && submission.status !== 'draft')) && (
+        <section className="panel">
+          <h2>本人からの申告</h2>
+          {submission === null || submission.status === 'draft' ? (
+            <p className="muted">
+              {submission === null
+                ? 'まだ出ていません。本人の「給与明細 → 年末調整の申告」から出せます。紙の申告書で受け取ったときは、下の申告内容に写してください。'
+                : '本人が入力中です（まだ会社に出していません）。'}
+            </p>
+          ) : (
+            <>
+              <p>
+                <span className={`badge ${submission.status === 'accepted' ? 'tone-green' : 'tone-orange'}`}>
+                  {submission.status === 'accepted' ? '取り込み済み' : '取り込み待ち'}
+                </span>{' '}
+                {dateTime(submission.submittedAt)} に本人が出しました
+                {submission.status === 'accepted' && `。${dateTime(submission.acceptedAt)} に取り込みました`}。
+              </p>
+              {submission.broken ? (
+                <p className="notice error">本人の申告を読めませんでした。差し戻して、入れ直してもらってください。</p>
+              ) : (
+                <dl className="kv">
+                  {submissionSummary(submission).map(([label, value]) => (
+                    <Fragment key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              )}
+              <p className="hint">
+                控除証明書・前の勤務先の源泉徴収票などの書類は、本人から受け取って見比べてください（画面の申告だけでは証明になりません）。
+              </p>
+              <div className="stack">
+                {submission.status === 'submitted' && !submission.broken && !finalized && (
+                  <ImportSubmissionButton memberId={memberId} year={selectedYear} replaces={record !== null} />
+                )}
+                {submission.status === 'submitted' && finalized && (
+                  <p className="hint">確定済みのため取り込めません。取り込むときは、下の「確定を取り消す」を押してからにしてください。</p>
+                )}
+                {memberId !== context.memberId && <ReturnSubmissionButton memberId={memberId} year={selectedYear} />}
+              </div>
+            </>
+          )}
+          <p className="hint">
+            源泉徴収票の電子交付への同意:{' '}
+            {submission?.electronicConsentAt != null ? `あり（${dateTime(submission.electronicConsentAt)}）` : 'なし（紙で渡します）'}
+          </p>
+        </section>
+      )}
+
       <section className="panel">
-        <h2>申告内容</h2>
+        <h2>申告内容{selfService ? '（会社で使う内容）' : ''}</h2>
         <DeclarationForm
           memberId={memberId}
           year={selectedYear}
@@ -191,10 +280,22 @@ export default async function YearEndMemberPage({
           本人に渡す「受給者交付用」です。マイナンバーの欄はありません。
         </p>
         <p>
-          <a className="button" href={`/payslips/year-end/${memberId}/withholding-slip?year=${selectedYear}`}>
+          <a className="button secondary" href={`/payslips/year-end/${memberId}/withholding-slip?year=${selectedYear}`}>
             {selectedYear}年分の源泉徴収票（PDF）
           </a>
         </p>
+        {submission?.electronicConsentAt != null ? (
+          <div className="stack">
+            <p className="muted">
+              {delivery === null
+                ? '本人は電子で受け取ることに同意しています。本人の画面に交付すると、紙で渡す必要はありません。'
+                : `${dateTime(delivery.publishedAt)} に本人の画面に交付しました${delivery.adjusted ? '' : '（年末調整をしていない形）'}。`}
+            </p>
+            <DeliverSlipButton memberId={memberId} year={selectedYear} redeliver={delivery !== null} />
+          </div>
+        ) : (
+          delivery !== null && <p className="muted">{dateTime(delivery.publishedAt)} に本人の画面に交付しました（その後、本人が同意をやめています。紙でも渡してください）。</p>
+        )}
         <p className="hint">
           市区町村へ出す給与支払報告書（個人別明細書）は、同じ数字を eLTAX か市区町村の様式に写し、マイナンバーを足して出します。
           令和8年分からは、給与支払報告書を出せば税務署へ源泉徴収票を出したことになります。

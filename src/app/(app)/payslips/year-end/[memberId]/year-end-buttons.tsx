@@ -3,7 +3,14 @@
 import { useActionState } from 'react'
 
 import { ConfirmSubmit } from '@/components/confirm-submit'
-import { applyYearEndAction, finalizeYearEndAction, reopenYearEndAction } from '@/modules/payroll/year-end-actions'
+import {
+  applyYearEndAction,
+  deliverWithholdingSlipAction,
+  finalizeYearEndAction,
+  importSubmissionAction,
+  reopenYearEndAction,
+  returnSubmissionAction,
+} from '@/modules/payroll/year-end-actions'
 import { IDLE, type ActionResult } from '@/modules/shared/action-result'
 
 function Message({ state }: { state: ActionResult }) {
@@ -84,6 +91,56 @@ export function ApplyButton({ memberId, year, month, line }: { memberId: string;
       confirmLabel="入れる"
       pendingLabel="入れています…"
       confirmation={`${year}年${month}月に支払日がある給与明細書（まだ送っていないもの）に、${line}を入れます。すでに入っている年末調整の行は置き換えます。`}
+    />
+  )
+}
+
+export function ImportSubmissionButton({ memberId, year, replaces }: { memberId: string; year: number; replaces: boolean }) {
+  return (
+    <ActionForm
+      action={importSubmissionAction}
+      memberId={memberId}
+      year={year}
+      label="本人の申告を取り込む"
+      confirmLabel="取り込む"
+      pendingLabel="取り込んでいます…"
+      confirmation={
+        replaces
+          ? '下の申告内容を、本人が出した内容で置き換えます（過不足を入れる月と摘要は、いまの内容を残します）。\n取り込むと、本人は直せなくなります。'
+          : '本人が出した内容を、下の申告内容に入れます。\n取り込むと、本人は直せなくなります。'
+      }
+    />
+  )
+}
+
+export function ReturnSubmissionButton({ memberId, year }: { memberId: string; year: number }) {
+  return (
+    <ActionForm
+      action={returnSubmissionAction}
+      memberId={memberId}
+      year={year}
+      label="本人に差し戻す"
+      confirmLabel="差し戻す"
+      pendingLabel="差し戻しています…"
+      confirmation={'本人がもう一度直して出せるようにします。直してほしいところは、本人に直接伝えてください。\n取り込んだ申告内容は消えません。'}
+    />
+  )
+}
+
+export function DeliverSlipButton({ memberId, year, redeliver }: { memberId: string; year: number; redeliver: boolean }) {
+  return (
+    <ActionForm
+      action={deliverWithholdingSlipAction}
+      memberId={memberId}
+      year={year}
+      label={redeliver ? '作り直して本人の画面に出し直す' : '本人の画面に交付する'}
+      confirmLabel="交付する"
+      pendingLabel="交付しています…"
+      confirmation={
+        redeliver
+          ? 'いまの内容で源泉徴収票を作り直し、本人の画面の源泉徴収票を新しい方に差し替えます（前の分は記録として残ります）。'
+          : 'いまの内容で源泉徴収票を作り、本人の「給与明細」の画面で開けるようにします。本人には紙で渡す必要はありません（電子交付に同意済み）。'
+      }
     />
   )
 }

@@ -11,12 +11,9 @@ import { NextResponse } from 'next/server'
 import { recordAudit } from '@/modules/audit/record'
 import { AuthorizationError, requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
-import { listMembers } from '@/modules/members/repository'
-import { buildWithholdingSlipModel } from '@/modules/payroll/domain/withholding-slip'
+import { prepareWithholdingSlip } from '@/modules/payroll/withholding-delivery'
 import { renderWithholdingSlipPdf } from '@/modules/payroll/withholding-slip-pdf'
-import { loadMemberYearEnd } from '@/modules/payroll/year-end'
 import { safeFileName } from '@/modules/payslips/archive'
-import { loadOrganizationProfile } from '@/modules/payslips/profile'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,45 +39,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ memb
   const year = new URL(request.url).searchParams.get('year') ?? ''
   if (!/^\d{4}$/.test(year)) return message('年を指定してください。', 400)
 
-  const members = await listMembers(context.organizationId)
-  const member = members.find((item) => item.id === memberId)
-  if (member === undefined) return message('メンバーが見つかりません。', 404)
-
-  const [loaded, organization] = await Promise.all([
-    loadMemberYearEnd(context.organizationId, memberId, Number(year)),
-    loadOrganizationProfile(context.organizationId),
-  ])
-  if (loaded.payroll.count === 0) return message(`${year}年に支払日がある給与・賞与の明細がありません。`, 404)
-
-  const { profile, record, payroll, slips } = loaded
-  const finalized = record?.status === 'finalized' && record.result !== null ? record : null
-  const name = member.displayName ?? member.invitedEmail
-  const settings = organization.settings
-  const model = buildWithholdingSlipModel({
-    year: Number(year),
-    recipient: { name, kana: profile.nameKana, address: profile.address, birthDate: profile.birthDate, employeeCode: member.employeeCode },
-    payer: {
-      name: organization.legalName ?? organization.name,
-      address: [settings.postal_code !== null ? `〒${settings.postal_code}` : null, settings.address].filter((value) => value !== null).join(' ') || null,
-      tel: settings.tel,
-    },
-    payroll: {
-      paid: payroll.paid,
-      withheld: payroll.withheld,
-      socialPayroll: payroll.socialPayroll,
-      hasBonus: slips.some((slip) => slip.kind === 'bonus'),
-    },
-    adjusted: finalized === null ? null : { result: finalized.result!, declaration: finalized.declaration },
-    column: profile.withholdingColumn,
-    hiredOn: profile.hiredOn,
-    retiredOn: profile.retiredOn,
-  })
+  const prepared = await prepareWithholdingSlip(context.organizationId, memberId, Number(year))
+  if (!prepared.ok) return message(prepared.message, prepared.status)
+  const { model, name, adjusted } = prepared
 
   await recordAudit(context, {
     action: 'payroll.ledger_downloaded',
     targetType: 'organization_member',
     targetId: memberId,
-    after: { kind: 'withholding_slip', year: Number(year), adjusted: finalized !== null },
+    after: { kind: 'withholding_slip', year: Number(year), adjusted },
   })
 
   const pdf = await renderWithholdingSlipPdf(model)

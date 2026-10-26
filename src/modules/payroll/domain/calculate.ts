@@ -22,6 +22,7 @@
  *   源泉徴収の区分（報酬・料金／外交員報酬／しない）に従って計算する。
  */
 
+import { inferDeductionCategory, type DeductionCategory } from '@/modules/payslips/domain/item-category'
 import {
   CHILD_SUPPORT_RATES,
   CHILD_SUPPORT_START,
@@ -202,6 +203,8 @@ export interface PayrollInput {
 export interface PayrollLine {
   name: string
   amount: number
+  /** 行の種類（041） */
+  category: DeductionCategory
 }
 
 export type PayrollResult =
@@ -531,7 +534,7 @@ export function calculatePayroll(
   const basis: string[] = []
   const warnings: string[] = []
   const push = (name: string, amount: number): void => {
-    if (amount > 0) deductions.push({ name, amount })
+    if (amount > 0) deductions.push({ name, amount, category: inferDeductionCategory(name) })
   }
 
   // ---- 業務委託 ----

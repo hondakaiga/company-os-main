@@ -22,7 +22,13 @@ import { useActionState, useMemo, useRef, useState, useTransition } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { calculatePayrollAction } from '@/modules/payroll/actions'
-import { YEAR_END_REFUND_NAME } from '@/modules/payroll/domain/ledger'
+import {
+  categoriesFor,
+  categoryLabel,
+  categoryOf,
+  type DeductionCategory,
+  type ItemCategory,
+} from '@/modules/payslips/domain/item-category'
 import { AUTO_DEDUCTION_NAMES, type PayrollResult } from '@/modules/payroll/domain/calculate'
 import { savePayslipAction } from '@/modules/payslips/actions'
 import {
@@ -32,14 +38,12 @@ import {
   EARNING_LABELS,
   EMPLOYMENT_TYPE_LABELS,
   NET_LABELS,
-  NON_TAXABLE_LABELS,
   PAYSLIP_KIND_LABELS,
   PAYSLIP_TITLES,
   SUGGESTED_ITEMS,
   kindsFor,
   memberKindKey as previousKey,
   previewTotals,
-  suggestTaxable,
   type Attendance,
   type AttendanceKey,
   type ConsumptionTaxRate,
@@ -52,20 +56,75 @@ import type { RoundMode } from '@/modules/shared/domain/integer-math'
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
+/**
+ * 行の種類（041）。支給は「給与・手当」と「非課税の手当」を分けて選べるようにする
+ * （種類と「税の対象か」を 1 つの選択にまとめ、欄を増やさない）。
+ */
+type RowKind = 'pay' | 'pay_nontax' | 'commute' | 'reimburse' | 'year_end' | DeductionCategory
+
 interface Row {
   key: number
   name: string
   amount: string
-  /** 支給の行だけ使う。税の対象か */
-  taxable: boolean
-  /** 「税の対象か」を人が触ったか（触っていなければ、項目名から目安を入れる） */
-  taxableTouched: boolean
+  kind: RowKind
+  /** 種類を人が選んだか（選んでいなければ、項目名から目安を入れる） */
+  kindTouched: boolean
 }
 
 export interface PayslipLine {
   name: string
   amount: number
   taxable?: boolean
+  category?: ItemCategory | null
+}
+
+/** 行の種類の選択肢（明細の種類ごと） */
+function rowKindOptions(kind: PayslipKind, section: PayslipSection): Array<{ value: RowKind; label: string }> {
+  if (section === 'earning') {
+    if (kind === 'contract') return [{ value: 'pay', label: '報酬' }, { value: 'reimburse', label: '立替経費' }]
+    if (kind === 'bonus') return [{ value: 'pay', label: '賞与' }, { value: 'pay_nontax', label: '非課税' }]
+    return [
+      { value: 'pay', label: '給与・手当' },
+      { value: 'pay_nontax', label: '非課税の手当' },
+      { value: 'commute', label: '通勤手当' },
+      { value: 'reimburse', label: '立替経費' },
+      { value: 'year_end', label: '年末調整の還付' },
+    ]
+  }
+  return categoriesFor(kind, 'deduction').map((value) => ({
+    value: value as DeductionCategory,
+    label: categoryLabel(kind, 'deduction', value),
+  }))
+}
+
+function rowKindOf(kind: PayslipKind, section: PayslipSection, line: { name: string; taxable?: boolean; category?: ItemCategory | null }): RowKind {
+  const category = categoryOf(kind, { section, name: line.name, taxable: line.taxable !== false, category: line.category ?? null })
+  if (section === 'earning' && category === 'pay' && line.taxable === false) return 'pay_nontax'
+  return category as RowKind
+}
+
+/**
+ * 明細の種類を変えて、選べない種類が残った行の扱い（例: 給与 → 業務委託で「通勤手当」が残った）。
+ * 税の対象かどうかは変えずに、近い種類に寄せる。
+ */
+function fitKind(options: ReadonlyArray<{ value: RowKind }>, kind: RowKind): RowKind {
+  if (options.some((option) => option.value === kind)) return kind
+  const has = (value: RowKind): boolean => options.some((option) => option.value === value)
+  if (kind === 'pay') return has('pay') ? 'pay' : options[0]!.value
+  if (['pay_nontax', 'commute', 'reimburse', 'year_end'].includes(kind)) {
+    if (has('reimburse')) return 'reimburse'
+    if (has('pay_nontax')) return 'pay_nontax'
+    return options[0]!.value
+  }
+  return has('other') ? 'other' : options[0]!.value
+}
+
+/** 行の種類から、保存する種類と「税の対象か」 */
+function rowCategory(kind: RowKind): ItemCategory {
+  return kind === 'pay_nontax' ? 'pay' : kind
+}
+function rowTaxable(kind: RowKind): boolean {
+  return kind === 'pay'
 }
 
 export interface PayslipFormValues {
@@ -138,20 +197,20 @@ function Messages({ state }: { state: ActionResult }) {
 }
 
 let nextKey = 1
-function emptyRow(name = ''): Row {
-  return { key: nextKey++, name, amount: '', taxable: true, taxableTouched: false }
+function emptyRow(name = '', kind: RowKind = 'pay'): Row {
+  return { key: nextKey++, name, amount: '', kind, kindTouched: false }
 }
 
-function toRows(items: ReadonlyArray<PayslipLine>): Row[] {
+function toRows(items: ReadonlyArray<PayslipLine>, payslipKind: PayslipKind, section: PayslipSection): Row[] {
   const rows: Row[] = items.map((item) => ({
     key: nextKey++,
     name: item.name,
     amount: String(item.amount),
-    taxable: item.taxable !== false,
-    taxableTouched: true,
+    kind: rowKindOf(payslipKind, section, item),
+    kindTouched: true,
   }))
   // 必ず 1 行は空けておく。足すボタンを押さなくても打ち始められる
-  rows.push(emptyRow())
+  rows.push(emptyRow('', section === 'earning' ? 'pay' : 'other'))
   return rows
 }
 
@@ -173,17 +232,18 @@ function Section({
   const update = (key: number, patch: Partial<Row>): void =>
     setRows(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
 
+  const blankKind: RowKind = section === 'earning' ? 'pay' : 'other'
   const rename = (row: Row, name: string): void =>
-    update(row.key, row.taxableTouched ? { name } : { name, taxable: suggestTaxable(kind, name) })
+    update(row.key, row.kindTouched ? { name } : { name, kind: name.trim() === '' ? blankKind : rowKindOf(kind, section, { name }) })
 
   const add = (name = ''): void =>
-    setRows([...rows, { ...emptyRow(name), taxable: name === '' ? true : suggestTaxable(kind, name) }])
+    setRows([...rows, emptyRow(name, name === '' ? blankKind : rowKindOf(kind, section, { name }))])
+  const options = rowKindOptions(kind, section)
 
   const remove = (key: number): void =>
     setRows(rows.length <= 1 ? rows : rows.filter((row) => row.key !== key))
 
   const earning = section === 'earning'
-  const taxLabel = kind === 'contract' ? '立替経費' : '非課税'
 
   return (
     <section className="panel">
@@ -198,7 +258,7 @@ function Section({
               <th className="amount">
                 金額（円{kind === 'contract' && earning ? '・税抜' : ''}）
               </th>
-              {earning && <th>{taxLabel}</th>}
+              <th>種類</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -229,20 +289,21 @@ function Section({
                     placeholder="0"
                   />
                 </td>
-                {earning && (
-                  <td className="slip-flag">
-                    <input type="hidden" name={`${section}_taxable`} value={row.taxable ? '1' : '0'} />
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={!row.taxable}
-                        onChange={(event) => update(row.key, { taxable: !event.target.checked, taxableTouched: true })}
-                        aria-label={`${row.name || title}を${taxLabel}にする`}
-                      />
-                      <span className="slip-flag-text">{taxLabel}</span>
-                    </label>
-                  </td>
-                )}
+                <td className="slip-kind">
+                  {earning && <input type="hidden" name={`${section}_taxable`} value={rowTaxable(fitKind(options, row.kind)) ? '1' : '0'} />}
+                  <input type="hidden" name={`${section}_category`} value={rowCategory(fitKind(options, row.kind))} />
+                  <select
+                    value={fitKind(options, row.kind)}
+                    onChange={(event) => update(row.key, { kind: event.target.value as RowKind, kindTouched: true })}
+                    aria-label={`${row.name || title}の種類`}
+                  >
+                    {options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </td>
                 <td className="slip-remove">
                   <button
                     type="button"
@@ -258,7 +319,11 @@ function Section({
           </tbody>
         </table>
       </div>
-      {earning && <p className="hint">{taxLabel}の欄: {NON_TAXABLE_LABELS[kind]}。項目名から目安で付きます。</p>}
+      <p className="hint">
+        種類は項目名から目安で入ります。帳簿・年末調整・給与仕訳・納付の集計は、項目名ではなくこの種類で数えます
+        {earning && kind !== 'contract' ? '（「非課税の手当」「通勤手当」「立替経費」「年末調整の還付」は所得税の対象外）' : ''}
+        {earning && kind === 'contract' ? '（立替経費は消費税・源泉徴収の対象外）' : ''}。
+      </p>
 
       <div className="button-row filter-row">
         <button type="button" className="button secondary" onClick={() => add()}>
@@ -329,10 +394,11 @@ function PayrollCalculator({
 
   // 業務委託は、源泉徴収の対象（税抜の報酬。立替経費を除く）で計算する
   // 年末調整の還付の行は、給与ではない（所得税の精算）ので、総額にも通勤手当にも入れない（040）
-  const notYearEnd = (row: Row): boolean => row.name.trim() !== YEAR_END_REFUND_NAME
+  // 立替経費の精算も賃金ではないので、社会保険料・雇用保険料・所得税のどれの対象にもしない（041）
+  const isWage = (row: Row): boolean => row.kind !== 'year_end' && row.kind !== 'reimburse'
   const earningsTotal =
-    kind === 'contract' ? rowsTotal(earnings, (row) => row.taxable) : rowsTotal(earnings, notYearEnd)
-  const nonTaxableInRows = rowsTotal(earnings, (row) => !row.taxable && notYearEnd(row))
+    kind === 'contract' ? rowsTotal(earnings, (row) => rowTaxable(row.kind)) : rowsTotal(earnings, isWage)
+  const nonTaxableInRows = rowsTotal(earnings, (row) => !rowTaxable(row.kind) && isWage(row))
   const hasEarnings = rowsTotal(earnings) > 0
 
   const run = (): void => {
@@ -388,7 +454,7 @@ function PayrollCalculator({
         const made: Row[] = []
         if (kind === 'salary') {
           made.push({ ...emptyRow('基本給'), amount: String(gross - commute) })
-          if (commute > 0) made.push({ ...emptyRow('通勤手当'), amount: String(commute), taxable: false })
+          if (commute > 0) made.push({ ...emptyRow('通勤手当', 'commute'), amount: String(commute) })
         } else if (kind === 'bonus') {
           made.push({ ...emptyRow('賞与'), amount: String(gross) })
         } else {
@@ -401,9 +467,9 @@ function PayrollCalculator({
       // 自動の行だけ置き換え、手で足した行は残す
       const kept = deductions.filter((row) => row.name.trim() !== '' && !AUTO_NAMES.includes(row.name.trim()))
       setDeductions([
-        ...next.deductions.map((line) => ({ ...emptyRow(line.name), amount: String(line.amount) })),
+        ...next.deductions.map((line) => ({ ...emptyRow(line.name, line.category), amount: String(line.amount), kindTouched: true })),
         ...kept,
-        emptyRow(),
+        emptyRow('', 'other'),
       ])
     })
   }
@@ -446,7 +512,7 @@ function PayrollCalculator({
               inputMode="numeric"
               value={commuteInput}
               onChange={(event) => setCommuteInput(digits(event.target.value))}
-              placeholder={hasEarnings ? `「非課税」の行 ${YEN.format(nonTaxableInRows)}` : '0'}
+              placeholder={hasEarnings ? `非課税の行 ${YEN.format(nonTaxableInRows)}` : '0'}
               style={{ textAlign: 'right' }}
             />
           </div>
@@ -585,8 +651,8 @@ export function PayslipForm({
   const [taxRate, setTaxRate] = useState<ConsumptionTaxRate | null>(values.consumptionTaxRate)
   const [attendance, setAttendance] = useState<Attendance>(values.attendance)
   const [formKey, setFormKey] = useState(0)
-  const [earnings, setEarnings] = useState<Row[]>(() => toRows(values.earnings))
-  const [deductions, setDeductions] = useState<Row[]>(() => toRows(values.deductions))
+  const [earnings, setEarnings] = useState<Row[]>(() => toRows(values.earnings, values.kind, 'earning'))
+  const [deductions, setDeductions] = useState<Row[]>(() => toRows(values.deductions, values.kind, 'deduction'))
   const [appliedFrom, setAppliedFrom] = useState<string | null>(appliedLabel)
 
   const member = members.find((item) => item.id === memberId)
@@ -598,8 +664,8 @@ export function PayslipForm({
     setTaxRate(item.consumptionTaxRate)
     setAttendance(item.attendance)
     setFormKey((value) => value + 1)
-    setEarnings(toRows(item.earnings))
-    setDeductions(toRows(item.deductions))
+    setEarnings(toRows(item.earnings, item.kind, 'earning'))
+    setDeductions(toRows(item.deductions, item.kind, 'deduction'))
     setAppliedFrom(item.label)
   }
 
@@ -627,7 +693,7 @@ export function PayslipForm({
         section,
         name: row.name,
         amount: row.amount === '' ? 0 : Number(row.amount),
-        taxable: row.taxable,
+        taxable: section === 'earning' ? rowTaxable(row.kind) : true,
       }))
     return previewTotals([...toItems(earnings, 'earning'), ...toItems(deductions, 'deduction')], {
       rate: kind === 'contract' ? taxRate : null,
@@ -635,7 +701,7 @@ export function PayslipForm({
     })
   }, [earnings, deductions, kind, taxRate, taxRound])
 
-  const nonTaxable = rowsTotal(earnings, (row) => !row.taxable)
+  const nonTaxable = rowsTotal(earnings, (row) => !rowTaxable(row.kind))
 
   return (
     <form ref={formRef} action={formAction} className="stack">

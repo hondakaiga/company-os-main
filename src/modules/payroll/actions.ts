@@ -42,7 +42,8 @@ import {
 import { calculateBonus } from './domain/bonus'
 import { COMMUTE_METHODS, type CommuteMethod } from './domain/commute'
 import { parseLeavesInput, parseResidentTaxInput, parseStandardHistoryInput } from './domain/profile-json'
-import { getPayrollProfile, payrollCompanyOf, upsertPayrollProfile } from './repository'
+import { normalizePayee, type PayeeAccount } from './domain/zengin'
+import { getPayrollProfile, payrollCompanyOf, savePayeeAccount, upsertPayrollProfile } from './repository'
 import { loadStandardReview } from './standard-review'
 import type { StandardHistoryEntry } from './domain/eligibility'
 
@@ -386,4 +387,44 @@ export async function addStandardHistoryAction(_previous: ActionResult, formData
   return success(
     `${from.year}年${from.month}月分の保険料から、標準報酬月額 ${new Intl.NumberFormat('ja-JP').format(amount)} 円を使うように登録しました。`,
   )
+}
+
+/**
+ * 給与の振込先（041）。全銀形式の振込データに使う。すべて空にすると消す。
+ * 口座は個人の情報なので、監査ログには変えたことだけを残す（番号は残さない）。
+ */
+export async function updatePayeeAccountAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'payslip.manage')
+  const memberId = text(formData, 'member_id')
+  const members = await listMembers(context.organizationId)
+  if (memberId === null || !members.some((member) => member.id === memberId)) return failure('メンバーが見つかりません。')
+
+  const fields = ['bankCode', 'bankName', 'branchCode', 'branchName', 'accountType', 'accountNumber', 'holderKana'] as const
+  const raw = Object.fromEntries(fields.map((field) => [field, text(formData, `payee_${field}`) ?? ''])) as Record<
+    (typeof fields)[number],
+    string
+  >
+  const filled = fields.some((field) => field !== 'accountType' && raw[field] !== '')
+  let payee: PayeeAccount | null = null
+  if (filled) {
+    const normalized = normalizePayee({ ...raw, accountType: raw.accountType as PayeeAccount['accountType'] })
+    if (!normalized.ok) {
+      return failure(
+        '振込先の入力を確かめてください。',
+        Object.fromEntries(normalized.issues.map((issue) => [`payee_${issue.field}`, issue.message])),
+      )
+    }
+    payee = normalized.value
+  }
+  await savePayeeAccount(context.organizationId, context.userId, memberId, payee)
+  await recordAudit(context, {
+    action: 'payroll_profile.updated',
+    targetType: 'organization_member',
+    targetId: memberId,
+    after: { changed: ['payeeAccount'] },
+  })
+  revalidatePath(`/payslips/people/${memberId}`)
+  revalidatePath('/payslips')
+  return success(payee === null ? '振込先を消しました。' : '振込先を保存しました。')
 }
