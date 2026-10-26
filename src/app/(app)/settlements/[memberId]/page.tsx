@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 
 import { Form } from '@/components/form'
 import { requireMember } from '@/modules/auth/context'
+import { formatJstDateTime } from '@/modules/invoices/domain/invoice'
 import { can } from '@/modules/auth/domain/roles'
 import { isUnsettled } from '@/modules/expenses/domain/expense'
 import { listExpenses } from '@/modules/expenses/repository'
@@ -83,7 +84,7 @@ export default async function MemberSettlementPage({
                   <span className="badge">取消（逆仕訳）</span>
                 )}
                 <div className="muted">
-                  {settlement.settledAt}
+                  {formatJstDateTime(settlement.settledAt)}
                   {settlement.method !== null && ` / ${settlement.method}`}
                   {settlement.note !== null && ` / ${settlement.note}`}
                 </div>

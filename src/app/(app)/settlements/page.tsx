@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 
 import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
+import { formatJstDateTime } from '@/modules/invoices/domain/invoice'
 import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import { listSettlements, listUnsettledByMember } from '@/modules/settlements/repository'
@@ -129,7 +130,7 @@ export default async function SettlementsPage({
               <tbody>
                 {history.map((settlement) => (
                   <tr key={settlement.id}>
-                    <td>{settlement.settledAt}</td>
+                    <td>{formatJstDateTime(settlement.settledAt)}</td>
                     <td className="person">{memberName.get(settlement.memberId) ?? '—'}</td>
                     <td className="amount">
                       {YEN.format(settlement.amount)}

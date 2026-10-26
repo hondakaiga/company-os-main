@@ -1204,6 +1204,9 @@ main > .page-head { margin: 28px 0 14px; }
 
 .filter-row .button:not(.secondary) { font-weight: 700; }
 
+/* 絞り込みの段が続くとき（カレンダーの「月」と「まとめて選ぶ」など）、段の間をあける */
+.filter-row + .filter-row { margin-top: 10px; }
+
 .filter-row .button.secondary { border-color: var(--border); background: var(--surface); color: var(--text-muted); box-shadow: none; }
 .filter-row .button.secondary:hover { background: var(--surface); border-color: var(--border-strong); color: var(--text); }
 

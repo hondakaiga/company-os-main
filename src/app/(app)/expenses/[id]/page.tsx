@@ -20,6 +20,7 @@ import {
 } from '@/modules/expenses/domain/expense'
 import { getExpense, listReceipts } from '@/modules/expenses/repository'
 import { getViewUrl } from '@/modules/files/upload'
+import { formatJstDateTime } from '@/modules/invoices/domain/invoice'
 import { listMembers } from '@/modules/members/repository'
 import { listPartners } from '@/modules/partners/repository'
 
@@ -161,7 +162,7 @@ export default async function ExpenseDetailPage({
           <dd style={{ whiteSpace: 'pre-wrap' }}>{expense.note ?? '—'}</dd>
 
           <dt>申請日時</dt>
-          <dd>{expense.submittedAt ?? '未申請'}</dd>
+          <dd>{expense.submittedAt === null ? '未申請' : formatJstDateTime(expense.submittedAt)}</dd>
         </dl>
       </section>
 
@@ -209,7 +210,7 @@ export default async function ExpenseDetailPage({
               <tbody>
                 {approvals.map((approval) => (
                   <tr key={approval.id}>
-                    <td>{approval.actedAt}</td>
+                    <td>{formatJstDateTime(approval.actedAt)}</td>
                     <td>
                       <span className="badge">{APPROVAL_ACTION_LABELS[approval.action]}</span>
                     </td>
