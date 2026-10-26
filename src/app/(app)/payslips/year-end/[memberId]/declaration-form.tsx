@@ -181,10 +181,12 @@ export function DeclarationForm({
             </select>
           </div>
         </div>
-        <label className="choice">
-          <input type="checkbox" name="working_student" defaultChecked={initial.workingStudent} />
-          <span>勤労学生</span>
-        </label>
+        <div className="choice-group">
+          <label className="choice">
+            <input type="checkbox" name="working_student" defaultChecked={initial.workingStudent} />
+            <span>勤労学生</span>
+          </label>
+        </div>
         <MoneyField
           name="other_income"
           label="給与以外の所得の見積額（円）"
@@ -192,10 +194,12 @@ export function DeclarationForm({
           hint="基礎控除申告書の「給与所得以外の所得の合計額」。無ければ空のまま。基礎控除・配偶者控除の判定に使います。"
         />
         {retiredInYear && (
-          <label className="choice">
-            <input type="checkbox" name="retiree_adjust" defaultChecked={initial.retireeAdjust} />
-            <span>退職したが年末調整をする（死亡退職・12 月の給与の後の退職・本年の給与が 136 万円以下で再就職しない見込み）</span>
-          </label>
+          <div className="choice-group">
+            <label className="choice">
+              <input type="checkbox" name="retiree_adjust" defaultChecked={initial.retireeAdjust} />
+              <span>退職したが年末調整をする（死亡退職・12 月の給与の後の退職・本年の給与が 136 万円以下で再就職しない見込み）</span>
+            </label>
+          </div>
         )}
         <div className="field">
           <label htmlFor="apply_month">過不足を入れる給与の支払月</label>
@@ -256,10 +260,12 @@ export function DeclarationForm({
 
       <fieldset className="field" disabled={finalized}>
         <legend>配偶者</legend>
-        <label className="choice">
-          <input type="checkbox" checked={hasSpouse} onChange={(event) => setHasSpouse(event.target.checked)} />
-          <span>配偶者控除等申告書に配偶者が書かれている（または、同一生計配偶者がいる）</span>
-        </label>
+        <div className="choice-group">
+          <label className="choice">
+            <input type="checkbox" checked={hasSpouse} onChange={(event) => setHasSpouse(event.target.checked)} />
+            <span>配偶者控除等申告書に配偶者が書かれている（または、同一生計配偶者がいる）</span>
+          </label>
+        </div>
         {hasSpouse && (
           <div className="stack">
             <div className="field-row">
@@ -289,10 +295,12 @@ export function DeclarationForm({
                 <label htmlFor="spouse_disability">障害者</label>
                 <DisabilitySelect name="spouse_disability" defaultValue={initial.spouse?.disability ?? 'none'} />
               </div>
-              <label className="choice">
-                <input type="checkbox" name="spouse_abroad" defaultChecked={initial.spouse?.nonResident ?? false} />
-                <span>国外に住んでいる</span>
-              </label>
+              <div className="choice-group" style={{ alignSelf: 'end' }}>
+                <label className="choice">
+                  <input type="checkbox" name="spouse_abroad" defaultChecked={initial.spouse?.nonResident ?? false} />
+                  <span>国外に住んでいる</span>
+                </label>
+              </div>
             </div>
           </div>
         )}

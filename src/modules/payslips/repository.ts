@@ -23,6 +23,7 @@ import {
   isPayslipStatus,
   memberKindKey,
   readAttendance,
+  suggestTaxable,
   type Attendance,
   type ConsumptionTaxRate,
   type PayslipItemInput,
@@ -675,7 +676,26 @@ export async function listSentSlips(
     )
   }
 
-  return slips.map((slip) => ({
+  return slips.map((slip) => {
+    const own = items
+      .filter((item) => item.payslip_id === slip.id)
+      .map((item) => ({ section: item.section, name: item.name, amount: item.amount, taxable: item.taxable, lineNo: item.line_no }))
+    return toPaidSlip(slip, own)
+  })
+}
+
+/**
+ * 036 より前に作った明細は taxable_total を持たない（0 のまま。送信済みは書き換えられない）。
+ * そのときは行から出す（行の「税の対象か」も 036 より前は全部「対象」なので、名前で通勤・立替を除く）。
+ */
+function toPaidSlip(slip: Payslip, own: PaidSlip['items']): PaidSlip {
+  const legacy = slip.taxableTotal === 0 && slip.grossTotal > 0
+  const taxableTotal = legacy
+    ? own
+        .filter((item) => item.section === 'earning' && item.taxable && suggestTaxable(slip.kind, item.name))
+        .reduce((acc, item) => acc + item.amount, 0)
+    : slip.taxableTotal
+  return {
     id: slip.id,
     memberId: slip.memberId,
     recipientName: slip.recipient.name,
@@ -687,14 +707,12 @@ export async function listSentSlips(
     grossTotal: slip.grossTotal,
     deductionTotal: slip.deductionTotal,
     netTotal: slip.netTotal,
-    taxableTotal: slip.taxableTotal,
+    taxableTotal,
     consumptionTax: slip.consumptionTax,
     sent: slip.status === 'sent',
     corrected: slip.correctsPayslipId !== null,
-    items: items
-      .filter((item) => item.payslip_id === slip.id)
-      .map((item) => ({ section: item.section, name: item.name, amount: item.amount, taxable: item.taxable, lineNo: item.line_no })),
-  }))
+    items: own,
+  }
 }
 
 /**

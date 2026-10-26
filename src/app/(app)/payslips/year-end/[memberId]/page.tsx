@@ -122,7 +122,6 @@ export default async function YearEndMemberPage({
       <section className="panel">
         <h2>申告内容</h2>
         <DeclarationForm
-          key={record?.updatedAt ?? 'new'}
           memberId={memberId}
           year={selectedYear}
           initial={record?.declaration ?? EMPTY_DECLARATION}
