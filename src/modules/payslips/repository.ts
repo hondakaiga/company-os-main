@@ -548,3 +548,53 @@ export async function findPreviousSalary(
     label: `${first.year}年${first.month}月分の給与明細（支払日 ${String(first.pay_date).replaceAll('-', '/')}）`,
   }
 }
+
+/**
+ * 標準報酬月額の見直し（定時決定・随時改定）に使う、給与明細書（賞与を除く）の支給の行と勤怠。
+ * 支払日が from 以降のもの。破棄した明細・訂正前の元の明細は数えない（訂正版と二重に数えない。038）。
+ */
+export async function listSalaryRemuneration(
+  organizationId: string,
+  memberId: string,
+  from: string,
+): Promise<
+  Array<{ payDate: string; earnings: Array<{ name: string; amount: number }>; workDays?: number; paidLeaveDays?: number }>
+> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('payslips')
+    .select('id, pay_date, attendance')
+    .eq('organization_id', organizationId)
+    .eq('member_id', memberId)
+    .eq('kind', 'salary')
+    .neq('status', 'discarded')
+    .is('superseded_by', null)
+    .gte('pay_date', from)
+    .order('pay_date', { ascending: true })
+  if (error) throw new Error(`給与明細を読めませんでした: ${error.message}`)
+  const slips = data ?? []
+  if (slips.length === 0) return []
+
+  const { data: items, error: itemError } = await supabase
+    .from('payslip_items')
+    .select('payslip_id, name, amount')
+    .eq('organization_id', organizationId)
+    .eq('section', 'earning')
+    .in(
+      'payslip_id',
+      slips.map((slip) => slip.id),
+    )
+  if (itemError) throw new Error(`給与明細の行を読めませんでした: ${itemError.message}`)
+
+  return slips.map((slip) => {
+    const attendance = readAttendance(slip.attendance)
+    return {
+      payDate: slip.pay_date as string,
+      earnings: (items ?? [])
+        .filter((item) => item.payslip_id === slip.id)
+        .map((item) => ({ name: item.name, amount: item.amount })),
+      ...(attendance.work_days !== undefined ? { workDays: attendance.work_days } : {}),
+      ...(attendance.paid_leave_days !== undefined ? { paidLeaveDays: attendance.paid_leave_days } : {}),
+    }
+  })
+}

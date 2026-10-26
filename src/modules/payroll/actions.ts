@@ -41,6 +41,8 @@ import { calculateBonus } from './domain/bonus'
 import { COMMUTE_METHODS, type CommuteMethod } from './domain/commute'
 import { parseLeavesInput, parseResidentTaxInput, parseStandardHistoryInput } from './domain/profile-json'
 import { getPayrollProfile, payrollCompanyOf, upsertPayrollProfile } from './repository'
+import { loadStandardReview } from './standard-review'
+import type { StandardHistoryEntry } from './domain/eligibility'
 
 function isDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
@@ -300,4 +302,60 @@ export async function calculatePayrollAction(input: {
     )
   }
   return result
+}
+
+/**
+ * 標準報酬月額の見直し（定時決定・随時改定）の候補を、履歴に入れる（2026-10-26）。
+ *
+ * 画面から送られた額は使わず、サーバーでもう一度判定して、同じ月から始まる候補の額を入れる
+ * （画面を開いたあとに明細が直されていても、いまの明細で決まる額になる）。
+ * 同じ月から始まる履歴が既にあれば、置き換える。
+ */
+export async function addStandardHistoryAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'payslip.manage')
+  if (!context.settings.payroll_auto_calc_enabled) {
+    return failure('給与の自動計算は、この会社では使っていません。')
+  }
+
+  const memberId = text(formData, 'member_id')
+  const members = await listMembers(context.organizationId)
+  if (memberId === null || !members.some((member) => member.id === memberId)) {
+    return failure('対象の人が見つかりません。画面を開き直してください。')
+  }
+  const reason = text(formData, 'reason')
+  const fromMatch = /^(\d{4})-(\d{2})$/.exec(text(formData, 'from') ?? '')
+  if ((reason !== 'regular' && reason !== 'change') || fromMatch === null) {
+    return failure('登録する内容が読み取れません。画面を開き直してください。')
+  }
+  const from = { year: Number(fromMatch[1]), month: Number(fromMatch[2]) }
+
+  const profile = await getPayrollProfile(context.organizationId, memberId)
+  const review = await loadStandardReview(context.organizationId, memberId, profile)
+  const amount =
+    reason === 'regular'
+      ? review.regular.kind === 'decided' && review.regular.from.year === from.year && review.regular.from.month === from.month
+        ? review.regular.next
+        : null
+      : (review.changes.find((item) => item.from.year === from.year && item.from.month === from.month)?.next ?? null)
+  if (amount === null) {
+    return failure('いまの明細では、この見直しの候補が出なくなりました。画面を開き直して確かめてください。')
+  }
+
+  const history: StandardHistoryEntry[] = [
+    ...profile.standardHistory.filter((entry) => !(entry.from.year === from.year && entry.from.month === from.month)),
+    { from, amount, reason },
+  ]
+  await upsertPayrollProfile(context.organizationId, context.userId, memberId, { ...profile, standardHistory: history })
+  await recordAudit(context, {
+    action: 'payroll_profile.updated',
+    targetType: 'organization_member',
+    targetId: memberId,
+    after: { changed: ['standardHistory'], reason, from: `${from.year}-${String(from.month).padStart(2, '0')}` },
+  })
+
+  revalidatePath(`/payslips/people/${memberId}`)
+  return success(
+    `${from.year}年${from.month}月分の保険料から、標準報酬月額 ${new Intl.NumberFormat('ja-JP').format(amount)} 円を使うように登録しました。`,
+  )
 }

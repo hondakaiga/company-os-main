@@ -2,6 +2,7 @@
  * 1 人ぶんの給与のページ（管理者だけ）。031・ADR 0018。
  *
  *   上: 送った明細の PDF（年ごと）と、まとめてダウンロード（ZIP）
+ *   中: 標準報酬月額の見直し（定時決定・随時改定の候補。給与の自動計算をオンにした会社で、社会保険に入っている人だけ）
  *   下: 給与計算の設定（社会保険・扶養・住民税など）
  */
 
@@ -15,6 +16,7 @@ import { listMembers } from '@/modules/members/repository'
 import type { OrganizationSettings } from '@/modules/organizations/settings'
 import { PREFECTURE_LABELS } from '@/modules/payroll/domain/rates'
 import { getPayrollProfile, payrollCompanyOf } from '@/modules/payroll/repository'
+import { loadStandardReview } from '@/modules/payroll/standard-review'
 import { isArchivable } from '@/modules/payslips/archive'
 import { PAYSLIP_TITLES, formatPayDate } from '@/modules/payslips/domain/payslip'
 import { listPayslips } from '@/modules/payslips/repository'
@@ -23,6 +25,7 @@ import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
 import { PayslipTabs } from '../../payslip-tabs'
 
 import { PayrollProfileForm } from './profile-form'
+import { StandardReviewSection } from './standard-review'
 
 export const metadata = { title: '給与明細（個人）' }
 
@@ -54,6 +57,9 @@ export default async function PayslipPersonPage({
   ])
   const sent = payslips.filter(isArchivable).sort((a, b) => a.month - b.month)
   const name = member.displayName ?? member.invitedEmail
+  const showReview =
+    context.settings.payroll_auto_calc_enabled && profile.socialInsurance && profile.employmentType !== 'contractor'
+  const review = showReview ? await loadStandardReview(context.organizationId, memberId, profile) : null
 
   return (
     <main>
@@ -143,6 +149,8 @@ export default async function PayslipPersonPage({
           </p>
         )}
       </section>
+
+      {review !== null && <StandardReviewSection memberId={memberId} review={review} />}
 
       <section className="panel">
         <h2>{context.settings.payroll_auto_calc_enabled ? '給与計算の設定' : '雇用か業務委託か'}</h2>

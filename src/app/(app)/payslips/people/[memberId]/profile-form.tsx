@@ -268,7 +268,8 @@ export function PayrollProfileForm({
             <CommuteFields initial={profile.commute} />
           </details>
 
-          <StandardHistoryEditor initial={profile.standardHistory} />
+          {/* 見直しの候補を登録したら、編集欄も新しい履歴で作り直す */}
+          <StandardHistoryEditor key={JSON.stringify(profile.standardHistory)} initial={profile.standardHistory} />
           <LeaveEditor initial={profile.leaves} />
           <ResidentTaxEditor
             initial={profile.residentTaxTable}

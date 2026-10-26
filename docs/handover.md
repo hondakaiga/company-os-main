@@ -56,7 +56,7 @@
 | 交通費（出勤日ごとに 1 行） | 完成 | — | `/expenses/transport` |
 | 未入金の可視化 | 完成 | — | `/invoices/unpaid` |
 | 給与明細・支払明細書 | 完成 | **無効** | `modules/payslips` |
-| 給与計算（総額から控除）・個人の PDF 一覧と ZIP | 完成（ADR 0018）。**料率は毎年更新が要る**（operations.md 3-10） | 給与明細と同じ | `modules/payroll`, `/payslips/people` |
+| 給与計算（総額から控除）・個人の PDF 一覧と ZIP | 完成（ADR 0018）。**料率は毎年更新が要る**（operations.md 3-10）。契約機能（ADR 0025）。定時決定・随時改定の候補は `payroll/domain/standard-review.ts`（行の名前で報酬・固定的賃金を分ける） | 給与明細と同じ | `modules/payroll`, `/payslips/people` |
 | 銀行口座（振込先） | 完成 | — | `modules/bank-accounts` |
 | Google Drive / Sheets 連携 | 完成 | 無効 | `modules/integrations` |
 | 監査ログ | 完成 | — | `modules/audit` |
