@@ -428,8 +428,7 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
         </Form>
       </section>
 
-      {/* 給与の自動計算は契約機能（会社設定には出さない）。使う会社だけ前提の欄を出す */}
-      {settings.payslip_enabled && settings.payroll_auto_calc_enabled && (
+      {settings.payslip_enabled && (
         <section className="panel">
           <h2>給与計算の前提</h2>
           <Form

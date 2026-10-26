@@ -220,10 +220,6 @@ export async function calculatePayrollAction(input: {
 }): Promise<PayrollResult> {
   const context = await requireMember()
   requireCapability(context, 'payslip.manage')
-  // 給与の自動計算は契約機能（2026-10-26）。使わない会社では計算しない
-  if (!context.settings.payroll_auto_calc_enabled) {
-    return { ok: false, message: '給与の自動計算は、この会社では使っていません。明細の行に金額を入れてください。' }
-  }
 
   const members = await listMembers(context.organizationId)
   if (!members.some((member) => member.id === input.memberId)) {
@@ -314,9 +310,6 @@ export async function calculatePayrollAction(input: {
 export async function addStandardHistoryAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
   const context = await requireMember()
   requireCapability(context, 'payslip.manage')
-  if (!context.settings.payroll_auto_calc_enabled) {
-    return failure('給与の自動計算は、この会社では使っていません。')
-  }
 
   const memberId = text(formData, 'member_id')
   const members = await listMembers(context.organizationId)

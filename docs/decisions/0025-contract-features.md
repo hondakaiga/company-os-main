@@ -1,6 +1,6 @@
 # 0025. 契約機能（給与の自動計算をオプションにする）
 
-- 状態: 採用
+- 状態: **取り下げ**（2026-10-26 同日、利用者の指示「給与自動計算は標準機能に戻します」。`payroll_auto_calc_enabled`・`contract-features.ts`・`npm run setup:features` を削除した。以前の版で DB に入った `payroll_auto_calc_enabled` の行は読み込み時に無視される）
 - 日付: 2026-10-26
 - 関連: `src/modules/organizations/contract-features.ts`、`settings.ts`（`payroll_auto_calc_enabled`）、
   `scripts/setup/features.ts`（`npm run setup:features`）、ADR 0018（給与計算）・0021（賞与）

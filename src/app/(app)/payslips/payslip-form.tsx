@@ -548,7 +548,6 @@ export function PayslipForm({
   bonusEnabled,
   taxRound,
   lockTarget = false,
-  autoCalcEnabled = false,
 }: {
   values: PayslipFormValues
   members: ReadonlyArray<PayslipMemberOption>
@@ -567,8 +566,6 @@ export function PayslipForm({
   taxRound: RoundMode
   /** 訂正版のとき、種類と対象の年月を動かさない（元の明細と同じにする。038） */
   lockTarget?: boolean
-  /** 給与の自動計算（契約機能）を使う会社か。使わない会社には計算の欄を出さない */
-  autoCalcEnabled?: boolean
 }) {
   const [state, formAction] = useActionState(savePayslipAction, IDLE)
   const formRef = useRef<HTMLFormElement>(null)
@@ -767,17 +764,15 @@ export function PayslipForm({
         suggestions={SUGGESTED_ITEMS[kind].earnings}
       />
 
-      {autoCalcEnabled && (
-        <PayrollCalculator
-          kind={kind}
-          payslipId={values.payslipId}
-          formRef={formRef}
-          earnings={earnings}
-          setEarnings={setEarnings}
-          deductions={deductions}
-          setDeductions={setDeductions}
-        />
-      )}
+      <PayrollCalculator
+        kind={kind}
+        payslipId={values.payslipId}
+        formRef={formRef}
+        earnings={earnings}
+        setEarnings={setEarnings}
+        deductions={deductions}
+        setDeductions={setDeductions}
+      />
 
       <Section
         section="deduction"

@@ -94,7 +94,6 @@ export default async function NewPayslipPage({
         appliedLabel={initial?.label ?? null}
         bonusEnabled={bonusEnabled}
         taxRound={context.settings.tax_round}
-        autoCalcEnabled={context.settings.payroll_auto_calc_enabled}
         values={{
           payslipId: null,
           memberId: chosen,

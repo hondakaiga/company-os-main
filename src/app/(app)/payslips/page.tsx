@@ -101,7 +101,7 @@ export default async function PayslipsPage({
         )}
       </div>
 
-      {canManage && context.settings.payroll_auto_calc_enabled && <PayrollRulesStatus compact />}
+      {canManage && <PayrollRulesStatus compact />}
 
       {deleted === '1' && (
         <p className="notice success" role="status">

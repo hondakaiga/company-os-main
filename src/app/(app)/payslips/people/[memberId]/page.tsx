@@ -2,7 +2,7 @@
  * 1 人ぶんの給与のページ（管理者だけ）。031・ADR 0018。
  *
  *   上: 送った明細の PDF（年ごと）と、まとめてダウンロード（ZIP）
- *   中: 標準報酬月額の見直し（定時決定・随時改定の候補。給与の自動計算をオンにした会社で、社会保険に入っている人だけ）
+ *   中: 標準報酬月額の見直し（定時決定・随時改定の候補。社会保険に入っている人だけ）
  *   下: 給与計算の設定（社会保険・扶養・住民税など）
  */
 
@@ -57,8 +57,7 @@ export default async function PayslipPersonPage({
   ])
   const sent = payslips.filter(isArchivable).sort((a, b) => a.month - b.month)
   const name = member.displayName ?? member.invitedEmail
-  const showReview =
-    context.settings.payroll_auto_calc_enabled && profile.socialInsurance && profile.employmentType !== 'contractor'
+  const showReview = profile.socialInsurance && profile.employmentType !== 'contractor'
   const review = showReview ? await loadStandardReview(context.organizationId, memberId, profile) : null
 
   return (
@@ -153,21 +152,16 @@ export default async function PayslipPersonPage({
       {review !== null && <StandardReviewSection memberId={memberId} review={review} />}
 
       <section className="panel">
-        <h2>{context.settings.payroll_auto_calc_enabled ? '給与計算の設定' : '雇用か業務委託か'}</h2>
-        {context.settings.payroll_auto_calc_enabled ? (
-          <p className="muted">
-            明細を作る画面の「総額から計算」で「控除を計算して入れる」を押すと、ここの設定で健康保険・厚生年金・雇用保険・
-            所得税・住民税を計算して控除の欄に入れます。
-          </p>
-        ) : (
-          <p className="muted">明細の種類（給与明細書・支払明細書）を決めるために使います。</p>
-        )}
+        <h2>給与計算の設定</h2>
+        <p className="muted">
+          明細を作る画面の「総額から計算」で「控除を計算して入れる」を押すと、ここの設定で健康保険・厚生年金・雇用保険・
+          所得税・住民税を計算して控除の欄に入れます。
+        </p>
         <PayrollProfileForm
           memberId={memberId}
           profile={profile}
           companyHealth={companyHealthOf(context.settings)}
           currentFiscalYear={currentResidentFiscalYear()}
-          autoCalcEnabled={context.settings.payroll_auto_calc_enabled}
         />
       </section>
     </main>

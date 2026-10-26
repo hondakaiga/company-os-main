@@ -101,18 +101,10 @@ describe('実績の全体で事業をまとめて見るタブの名前', () => {
   })
 })
 
-describe('契約機能（2026-10-26）', () => {
-  it('契約機能はすべて既定でオフ（会社が契約したものだけ、開発側がオンにする）', async () => {
-    const { CONTRACT_FEATURES } = await import('@/modules/organizations/contract-features')
-    const defaults = defaultOrganizationSettings() as unknown as Record<string, unknown>
-    expect(CONTRACT_FEATURES.length).toBeGreaterThan(0)
-    for (const feature of CONTRACT_FEATURES) {
-      expect(defaults[feature.key], feature.key).toBe(false)
-    }
-  })
-
-  it('給与の自動計算は DB の値でオンにできる', () => {
-    const { settings } = parseOrganizationSettings([{ key: 'payroll_auto_calc_enabled', value: true }])
-    expect(settings.payroll_auto_calc_enabled).toBe(true)
+describe('給与の自動計算は標準機能（2026-10-26 契約機能から戻した）', () => {
+  it('以前の版で入れた payroll_auto_calc_enabled が DB に残っていても、読み込みは失敗しない', () => {
+    const { settings, warnings } = parseOrganizationSettings([{ key: 'payroll_auto_calc_enabled', value: true }])
+    expect(warnings).toEqual([])
+    expect('payroll_auto_calc_enabled' in settings).toBe(false)
   })
 })

@@ -25,8 +25,7 @@
     "setup:rehearse-db": "tsx scripts/setup/rehearse-db.ts",
     "setup:company": "tsx scripts/setup/new-company.ts",
     "setup:mail-live": "tsx scripts/setup/mail-live.ts",
-    "setup:line-menu": "tsx scripts/setup/line-menu.ts",
-    "setup:features": "tsx scripts/setup/features.ts"
+    "setup:line-menu": "tsx scripts/setup/line-menu.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",

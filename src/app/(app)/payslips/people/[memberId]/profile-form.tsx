@@ -47,7 +47,6 @@ export function PayrollProfileForm({
   profile,
   companyHealth,
   currentFiscalYear,
-  autoCalcEnabled,
 }: {
   memberId: string
   profile: PayrollProfile
@@ -55,8 +54,6 @@ export function PayrollProfileForm({
   companyHealth: { label: string; union: boolean }
   /** いまの住民税の年度（6 月始まり） */
   currentFiscalYear: number
-  /** 給与の自動計算（契約機能）を使う会社か。使わない会社には、計算のための欄を出さない（値は消さない） */
-  autoCalcEnabled: boolean
 }) {
   const [state, action] = useActionState(updatePayrollProfileAction, IDLE)
   const [employment, setEmployment] = useState<EmploymentType | ''>(profile.employmentType ?? '')
@@ -105,7 +102,7 @@ export function PayrollProfileForm({
       </fieldset>
 
       {/* 隠すだけで消さない（雇用と業務委託を切り替えても、保存で値が消えないように） */}
-      <div className="stack" hidden={!employee || !autoCalcEnabled}>
+      <div className="stack" hidden={!employee}>
           <h3>全員に入れる欄</h3>
 
           <div className="field">
@@ -302,7 +299,7 @@ export function PayrollProfileForm({
                 <p className="hint">支払明細書の宛名に、名前と一緒に載ります。</p>
               </div>
           </div>
-          <fieldset className="field" hidden={!autoCalcEnabled}>
+          <fieldset className="field">
             <legend>源泉徴収</legend>
             <div className="choice-group">
               {CONTRACT_WITHHOLDINGS.map((kind) => (

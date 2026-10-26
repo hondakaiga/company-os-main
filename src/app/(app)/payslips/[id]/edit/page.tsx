@@ -79,7 +79,6 @@ export default async function EditPayslipPage({ params }: { params: Promise<{ id
         }))}
         bonusEnabled={context.settings.payroll_bonus_enabled}
         taxRound={context.settings.tax_round}
-        autoCalcEnabled={context.settings.payroll_auto_calc_enabled}
         lockTarget={isCorrection}
         values={{
           payslipId: payslip.id,
