@@ -57,8 +57,15 @@ if kind == 'member':
     md = re.sub(r'^### ', '## ', md, flags=re.M)
 # 画面の画像: 枠の始まりと終わりを目印の段落にする（後で左右 2 列の表にする）
 md = md.replace('<!-- shot -->', '\n\nSHOTSTART\n\n').replace('<!-- /shot -->', '\n\nSHOTEND\n\n')
-# 画像の幅（スマホの画面 1 枚が A4 の 3 分の 1 強に収まる幅）
-md = re.sub(r'(!\[[^\]]*\]\([^)]+\))(?!\{)', r'\1{width=63mm}', md)
+# 画像の幅（スマホの画面 1 枚が A4 の 3 分の 1 強に収まる幅）。
+# 縦に長い画面は、Markdown で 1 行に画像を並べて書く（例: 3 枚）。その行は横に並べ、合わせて本文の幅（170mm）に収める
+def _widths(line: str) -> str:
+    images = re.findall(r'!\[[^\]]*\]\([^)]+\)(?!\{)', line)
+    if not images:
+        return line
+    width = 63 if len(images) == 1 else min(63, int(165 / len(images)))
+    return re.sub(r'(!\[[^\]]*\]\([^)]+\))(?!\{)', rf'\1{{width={width}mm}}', line)
+md = '\n'.join(_widths(line) for line in md.split('\n'))
 # 箇条書きの中の表も、前に空行が無いと表にならない
 md = re.sub(r'(\n(?! *\|)[^\n]+)\n( +\|)', r'\1\n\n\2', md)
 # 箇条書きの中の引用は、前に空行が無いと地の文として扱われる
