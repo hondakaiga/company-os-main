@@ -11874,8 +11874,8 @@ create index if not exists year_end_adjustments_year_idx
 --   本人がスマホで申告書の内容を入れて「会社に出す」。管理者は内容を見て年末調整に取り込む。
 --   管理者が紙から写す方法（year_end_adjustments.declaration に直接）はそのまま使える。
 --   本人と admin 以上が読める。本人は、会社が取り込むまで直せる（draft / submitted）。
---   源泉徴収票を電子で受け取る同意（electronic_consent_at）もここに持つ（所得税法 231 条 2 項・
---   施行令 356 条の 2: 電磁的方法で交付するには本人の承諾が要る）。
+--   源泉徴収票を電子で受け取る同意（electronic_consent_at）もここに持つ（所得税法 226 条 4 項・
+--   施行令 353 条: 電磁的方法で交付するには、方法の種類と内容を示して本人の承諾を得る）。
 --
 -- 【3. withholding_slip_deliveries（源泉徴収票の交付）】
 --   管理者が「本人の画面に出す」と、その時点の PDF を保存し、本人の画面からダウンロードできる。

@@ -2429,3 +2429,4 @@ td.gap-cell .badge { margin: 2px 4px 2px 0; }
   table.is-stacked tbody td:not([data-label]):not(:first-child) { padding-top: 8px; }
 }
 .self-year-end .panel > .hint { margin-bottom: 18px; }
+.consent-terms { margin: 8px 0 10px; font-size: 0.88rem; }
