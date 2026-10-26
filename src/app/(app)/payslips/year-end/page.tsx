@@ -108,7 +108,7 @@ export default async function YearEndListPage({ searchParams }: { searchParams: 
               <thead>
                 <tr>
                   <th>氏名</th>
-                  <th className="amount">給与・賞与の総額</th>
+                  <th className="amount">総額</th>
                   <th>状態</th>
                   <th className="amount">過不足</th>
                 </tr>

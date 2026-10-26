@@ -35,7 +35,7 @@ export function YearEndResultTable({ result }: { result: YearEndResult }) {
   ]
   return (
     <div className="table-scroll">
-      <table>
+      <table className="year-end-result">
         <tbody>
           {rows.map(([no, label, value, strong]) => (
             <tr key={no}>
@@ -45,9 +45,13 @@ export function YearEndResultTable({ result }: { result: YearEndResult }) {
             </tr>
           ))}
           <tr>
-            <th>㉗</th>
-            <th>{result.difference < 0 ? '超過額（本人に還付）' : result.difference > 0 ? '不足額（給与から徴収）' : '過不足'}</th>
-            <th className="amount">{yen(Math.abs(result.difference))}</th>
+            <td>㉗</td>
+            <td>
+              <strong>{result.difference < 0 ? '超過額（本人に還付）' : result.difference > 0 ? '不足額（給与から徴収）' : '過不足'}</strong>
+            </td>
+            <td className="amount">
+              <strong>{yen(Math.abs(result.difference))}</strong>
+            </td>
           </tr>
         </tbody>
       </table>
