@@ -204,6 +204,9 @@ a.button.secondary, a.button.secondary:hover { color: var(--text); }
 
 .button:disabled { opacity: 0.5; cursor: progress; }
 
+/* 表の中のボタンは折り返さない（「代わりに登録」が「代わ／りに／登録」と 3 行になると押す場所が分かりにくい） */
+td .button { white-space: nowrap; }
+
 .button.secondary {
   background: var(--surface);
   border-color: var(--border-strong);
@@ -248,6 +251,8 @@ a.button.secondary, a.button.secondary:hover { color: var(--text); }
 */
 .app-bar {
   position: relative;
+  /* スマホでは下に固定する 1 段目（.nav）もこの中にある。本文の重なり（.stat.emphasise など）より上に出す */
+  z-index: 20;
   isolation: isolate;
   display: flex;
   align-items: center;
