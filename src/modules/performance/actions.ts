@@ -773,9 +773,10 @@ export async function createSiteAction(
     return failure('現場名を入力してください。', { name: '現場名を入力してください。' })
   }
 
-  const [carriers, sites] = await Promise.all([
+  const [carriers, sites, businesses] = await Promise.all([
     listCarriers(context.organizationId),
     listSites(context.organizationId),
+    listBusinesses(context.organizationId),
   ])
 
   const carrier = carriers.find((item) => item.id === carrierId)
@@ -783,9 +784,12 @@ export async function createSiteAction(
     return failure('キャリアが見つかりません。', { carrier_id: '選び直してください。' })
   }
 
+  // 事業ごとの 3 段目の呼び名（携帯販売なら「現場」、保険なら「商品」など）で知らせる
+  const siteLabel = businesses.find((item) => item.id === carrier.businessId)?.levels.level3 ?? '現場'
+
   // 同名でもキャリアが違えば別の現場。同名 + 同キャリアだけを拒否する。
   if (sites.some((site) => site.name === name && site.carrierId === carrierId)) {
-    return failure('この現場は既に登録されています。', {
+    return failure(`この${siteLabel}は既に登録されています。`, {
       name: `「${name}（${carrier.label}）」は既に登録されています。`,
     })
   }
@@ -806,7 +810,7 @@ export async function createSiteAction(
   revalidatePath(MASTER_PATH)
   revalidatePath(`${PERFORMANCE_PATH}/new`)
 
-  return success(`現場「${name}（${carrier.label}）」を追加しました。`)
+  return success(`${siteLabel}「${name}（${carrier.label}）」を追加しました。`)
 }
 
 export async function editSiteAction(
