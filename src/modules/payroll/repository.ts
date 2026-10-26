@@ -54,10 +54,16 @@ interface ProfileRow {
   standard_history: unknown
   leaves: unknown
   resident_tax_table: unknown
+  name_kana: string | null
+  gender: string | null
+  address: string | null
+  hired_on: string | null
+  retired_on: string | null
+  resident_city: string | null
 }
 
 const COLUMNS =
-  'member_id, employment_type, registration_number, trade_name, birth_date, social_insurance, health_prefecture, employment_insurance, standard_monthly, withholding_column, dependents, resident_tax_june, resident_tax_monthly, contract_withholding, is_officer, non_resident, commute_method, commute_distance_km, commute_transit_monthly, commute_parking_monthly, social_acquired_on, social_lost_on, standard_history, leaves, resident_tax_table'
+  'member_id, employment_type, registration_number, trade_name, birth_date, social_insurance, health_prefecture, employment_insurance, standard_monthly, withholding_column, dependents, resident_tax_june, resident_tax_monthly, contract_withholding, is_officer, non_resident, commute_method, commute_distance_km, commute_transit_monthly, commute_parking_monthly, social_acquired_on, social_lost_on, standard_history, leaves, resident_tax_table, name_kana, gender, address, hired_on, retired_on, resident_city'
 
 function toProfile(row: ProfileRow): PayrollProfile {
   return {
@@ -96,6 +102,12 @@ function toProfile(row: ProfileRow): PayrollProfile {
     standardHistory: readStandardHistory(row.standard_history),
     leaves: readLeaves(row.leaves),
     residentTaxTable: readResidentTaxTable(row.resident_tax_table),
+    nameKana: row.name_kana,
+    gender: row.gender === 'male' || row.gender === 'female' ? row.gender : null,
+    address: row.address,
+    hiredOn: row.hired_on,
+    retiredOn: row.retired_on,
+    residentCity: row.resident_city,
   }
 }
 
@@ -159,6 +171,12 @@ export async function upsertPayrollProfile(
     standard_history: writeStandardHistory(profile.standardHistory),
     leaves: writeLeaves(profile.leaves),
     resident_tax_table: writeResidentTaxTable(profile.residentTaxTable),
+    name_kana: profile.nameKana,
+    gender: profile.gender,
+    address: profile.address,
+    hired_on: profile.hiredOn,
+    retired_on: profile.retiredOn,
+    resident_city: profile.residentCity,
     updated_by: userId,
   }
 

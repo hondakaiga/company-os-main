@@ -16,6 +16,7 @@ import 'server-only'
 import { z } from 'zod'
 
 import { createClient } from '@/lib/supabase/server'
+import { SOCIAL_DEDUCTION_NAMES, type LedgerSlip, type PaidSlip } from '@/modules/payroll/domain/ledger'
 
 import {
   isPayslipKind,
@@ -469,8 +470,6 @@ export async function discardPayslip(
 // 賞与の計算に使う（036）
 // ---------------------------------------------------------------------------
 
-/** 社会保険料等として「前月の社会保険料等控除後の給与」から引く行の名前 */
-const SOCIAL_DEDUCTION_NAMES = ['健康保険料', '介護保険料', '子ども・子育て支援金', '厚生年金保険料', '雇用保険料']
 
 /** この人の賞与（破棄したもの・訂正前のもの・いま計算している明細を除く）。年度の累計と、同じ月の合計に使う */
 export async function listBonusesForMember(
@@ -597,4 +596,117 @@ export async function listSalaryRemuneration(
       ...(attendance.paid_leave_days !== undefined ? { paidLeaveDays: attendance.paid_leave_days } : {}),
     }
   })
+}
+
+/**
+ * 送信済みの明細（行つき）。支払日が from 以上 to 未満のもの（支払日が無い明細は対象月の 1 日で数える）。
+ * 訂正版を送った元の明細は入れない（isArchivable と同じ。本人に届いた最新の内容だけ）。
+ * 賃金台帳・源泉徴収簿・給与仕訳・納付一覧に使う。
+ */
+export async function listSentSlips(
+  organizationId: string,
+  filter: {
+    from: string
+    to: string
+    memberId?: string
+    kinds: readonly PayslipKind[]
+    /**
+     * 'sent'（既定）: 送信済みで、訂正版を送っていないもの（帳簿・納付）
+     * 'current': 破棄していない、いまの内容（作りかけ・送信待ちを含む。訂正中は訂正版。年末調整）
+     */
+    scope?: 'sent' | 'current'
+  },
+): Promise<PaidSlip[]> {
+  const supabase = await createClient()
+  const [fromYear, fromMonth] = filter.from.split('-').map(Number) as [number, number]
+  const [toYear, toMonth] = filter.to.split('-').map(Number) as [number, number]
+  const fromIndex = fromYear * 12 + fromMonth - 1
+  const toIndex = toYear * 12 + toMonth - 1
+  let query = supabase
+    .from('payslips')
+    .select(SELECT)
+    .eq('organization_id', organizationId)
+    .in('kind', [...filter.kinds])
+    // 支払日が無い明細は、対象月で大まかに絞ってから下で正しく選ぶ
+    .or(`and(pay_date.gte.${filter.from},pay_date.lt.${filter.to}),and(pay_date.is.null,year.gte.${fromYear},year.lte.${toYear})`)
+    .order('pay_date', { ascending: true })
+    .limit(5000)
+  if (filter.memberId !== undefined) query = query.eq('member_id', filter.memberId)
+  query =
+    (filter.scope ?? 'sent') === 'sent'
+      ? query.eq('status', 'sent').is('superseded_at', null)
+      : query.neq('status', 'discarded').is('superseded_by', null)
+  const { data, error } = await query
+  if (error) throw new Error(`明細の取得に失敗しました: ${error.message}`)
+  const slips = z
+    .array(payslipRowSchema)
+    .parse(data ?? [])
+    .map(toPayslip)
+    .filter((slip) => {
+      if (slip.payDate !== null) return true
+      const index = slip.year * 12 + slip.month - 1
+      return index >= fromIndex && index < toIndex
+    })
+  if (slips.length === 0) return []
+
+  const items: Array<{ payslip_id: string; line_no: number; section: 'earning' | 'deduction'; name: string; amount: number; taxable: boolean }> = []
+  // .in に渡す ID が多すぎると URL が長くなりすぎるため、200 件ずつ読む
+  for (let index = 0; index < slips.length; index += 200) {
+    const ids = slips.slice(index, index + 200).map((slip) => slip.id)
+    const { data: rows, error: itemError } = await supabase
+      .from('payslip_items')
+      .select('payslip_id, line_no, section, name, amount, taxable')
+      .eq('organization_id', organizationId)
+      .in('payslip_id', ids)
+    if (itemError) throw new Error(`明細の行の取得に失敗しました: ${itemError.message}`)
+    items.push(
+      ...z
+        .array(
+          z.object({
+            payslip_id: z.string(),
+            line_no: z.number(),
+            section: z.enum(['earning', 'deduction']),
+            name: z.string(),
+            amount: z.number(),
+            taxable: z.boolean(),
+          }),
+        )
+        .parse(rows ?? []),
+    )
+  }
+
+  return slips.map((slip) => ({
+    id: slip.id,
+    memberId: slip.memberId,
+    recipientName: slip.recipient.name,
+    kind: slip.kind,
+    year: slip.year,
+    month: slip.month,
+    payDate: slip.payDate,
+    attendance: slip.attendance,
+    grossTotal: slip.grossTotal,
+    deductionTotal: slip.deductionTotal,
+    netTotal: slip.netTotal,
+    taxableTotal: slip.taxableTotal,
+    consumptionTax: slip.consumptionTax,
+    sent: slip.status === 'sent',
+    corrected: slip.correctsPayslipId !== null,
+    items: items
+      .filter((item) => item.payslip_id === slip.id)
+      .map((item) => ({ section: item.section, name: item.name, amount: item.amount, taxable: item.taxable, lineNo: item.line_no })),
+  }))
+}
+
+/**
+ * 賃金台帳・源泉徴収簿に載せる明細（給与明細書・賞与明細書）。支払日がその年のもの。
+ * memberId を省くと会社の全員分。
+ */
+export async function listLedgerSlips(organizationId: string, year: number, memberId?: string): Promise<Array<LedgerSlip & PaidSlip>> {
+  const slips = await listSentSlips(organizationId, {
+    from: `${year}-01-01`,
+    to: `${year + 1}-01-01`,
+    kinds: ['salary', 'bonus'],
+    ...(memberId !== undefined ? { memberId } : {}),
+  })
+  return slips.filter((slip): slip is LedgerSlip & PaidSlip => slip.kind !== 'contract')
 }

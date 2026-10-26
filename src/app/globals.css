@@ -2072,3 +2072,7 @@ table.slip-lines .slip-remove .button { width: auto; min-width: 0; padding: 6px 
   table.slip-lines .slip-flag-text { display: inline; font-size: 0.85rem; color: var(--text-muted); }
   table.slip-lines tbody tr:hover > td { background: none; }
 }
+
+/* 給与の集計・納付（2026-10-26）: 仕訳の表を続けて並べる */
+table caption { caption-side: top; text-align: left; font-weight: 600; padding: 0 0 6px; }
+.table-scroll + .table-scroll { margin-top: 18px; }

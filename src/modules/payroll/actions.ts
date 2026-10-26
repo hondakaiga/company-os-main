@@ -22,8 +22,10 @@ import { failure, success, type ActionResult } from '@/modules/shared/action-res
 import { checkbox, integer, text } from '@/modules/shared/form-data'
 
 import {
+  GENDERS,
   WITHHOLDING_COLUMNS,
   calculatePayroll,
+  type Gender,
   isStandardMonthly,
   type PayrollProfile,
   type PayrollResult,
@@ -81,7 +83,7 @@ export async function updatePayrollProfileAction(
 
   const column = text(formData, 'withholding_column') ?? 'kou'
   if (!(WITHHOLDING_COLUMNS as readonly string[]).includes(column)) {
-    return failure('所得税の欄（甲欄・乙欄）を選んでください。')
+    return failure('所得税の欄（甲欄・乙欄・丙欄）を選んでください。')
   }
 
   const contract = text(formData, 'contract_withholding') ?? 'none'
@@ -148,6 +150,24 @@ export async function updatePayrollProfileAction(
   if (tradeName !== null && tradeName.length > 100) return failure('屋号は 100 文字までです。')
   const employmentType = employmentRaw as EmploymentType | null
 
+  // 040: 源泉徴収票・賃金台帳・納付一覧に載せる欄
+  const nameKana = text(formData, 'name_kana')
+  if (nameKana !== null && nameKana.length > 100) return failure('フリガナは 100 文字までです。')
+  const genderRaw = text(formData, 'gender')
+  if (genderRaw !== null && !(GENDERS as readonly string[]).includes(genderRaw)) return failure('性別を選んでください。')
+  const address = text(formData, 'address')
+  if (address !== null && address.length > 200) return failure('住所は 200 文字までです。')
+  const hiredOn = text(formData, 'hired_on')
+  const retiredOn = text(formData, 'retired_on')
+  if ((hiredOn !== null && !isDate(hiredOn)) || (retiredOn !== null && !isDate(retiredOn))) {
+    return failure('入社日・退職日を正しく入れてください。')
+  }
+  if (hiredOn !== null && retiredOn !== null && retiredOn < hiredOn) {
+    return failure('退職日は、入社日より後の日にしてください。')
+  }
+  const residentCity = text(formData, 'resident_city')
+  if (residentCity !== null && residentCity.length > 50) return failure('住民税の納付先は 50 文字までです。')
+
   const profile: PayrollProfile = {
     employmentType,
     registrationNumber: employmentType === 'contractor' ? registration.value : null,
@@ -175,6 +195,12 @@ export async function updatePayrollProfileAction(
     standardHistory: history.value,
     leaves: leaves.value,
     residentTaxTable: residentTable.value,
+    nameKana,
+    gender: genderRaw as Gender | null,
+    address,
+    hiredOn,
+    retiredOn,
+    residentCity,
   }
 
   const before = await getPayrollProfile(context.organizationId, memberId)
@@ -217,6 +243,8 @@ export async function calculatePayrollAction(input: {
   longPeriod?: boolean
   /** 直している明細（賞与の累計から除く） */
   payslipId?: string | null
+  /** 給与: 勤怠の出勤日数（丙欄に使う） */
+  workDays?: number | null
 }): Promise<PayrollResult> {
   const context = await requireMember()
   requireCapability(context, 'payslip.manage')
@@ -247,6 +275,13 @@ export async function calculatePayrollAction(input: {
   }
   if (input.payDate !== null && !isDate(input.payDate)) {
     return { ok: false, message: '支払日を正しく入れてください。' }
+  }
+  if (
+    input.workDays !== undefined &&
+    input.workDays !== null &&
+    (!Number.isFinite(input.workDays) || input.workDays < 0 || input.workDays > 31)
+  ) {
+    return { ok: false, message: '勤怠の出勤日数は 0〜31 で入れてください。' }
   }
   if (
     input.previousSalary !== undefined &&

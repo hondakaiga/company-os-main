@@ -38,6 +38,7 @@ import {
 } from '@/modules/shared/form-data'
 
 import { isPrefecture } from '@/modules/payroll/domain/rates'
+import { DEFAULT_JOURNAL_ACCOUNTS, JOURNAL_ACCOUNT_KEYS } from '@/modules/payroll/domain/totals'
 
 import { getSettings, updateOrganization, upsertSettings } from './repository'
 import { organizationSettingsSchema, pickProvidedSettings } from './settings'
@@ -320,6 +321,30 @@ export async function updatePayrollSettings(
     },
     null,
     '給与計算の設定を保存しました。',
+  )
+}
+
+/** 納期の特例と給与仕訳の勘定科目（2026-10-26） */
+export async function updatePayrollFilingSettings(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const accounts: Record<string, string> = {}
+  for (const key of JOURNAL_ACCOUNT_KEYS) {
+    const value = text(formData, `journal_${key}`)
+    if (value === null) continue
+    if (value.length > 40) return failure('勘定科目の名前は 40 文字までです。')
+    // 既定と同じ名前は入れない（既定の名前を後で直したとき、そちらに合わせて変わるように）
+    if (value !== DEFAULT_JOURNAL_ACCOUNTS[key]) accounts[key] = value
+  }
+  return saveSettings(
+    {
+      payroll_withholding_special_due: checkbox(formData, 'payroll_withholding_special_due'),
+      payroll_resident_special_due: checkbox(formData, 'payroll_resident_special_due'),
+      payroll_journal_accounts: accounts,
+    },
+    null,
+    '納付と仕訳の設定を保存しました。',
   )
 }
 

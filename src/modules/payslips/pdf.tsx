@@ -31,11 +31,11 @@ import { Document, Font, Page, StyleSheet, Text, View, renderToBuffer } from '@r
 import type { ContractPdfModel, EmploymentPdfModel, PayslipPdfModel, PayslipPdfRow } from './domain/pdf-model'
 
 const FONT_DIR = path.join(process.cwd(), 'assets', 'fonts')
-const FAMILY = 'BIZUDPGothic'
+export const FAMILY = 'BIZUDPGothic'
 
 let fontsRegistered = false
 
-function registerFonts(): void {
+export function registerFonts(): void {
   if (fontsRegistered) return
 
   Font.register({

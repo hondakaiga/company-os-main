@@ -121,7 +121,7 @@ export type PayslipPdfModel = EmploymentPdfModel | ContractPdfModel
 
 /** 控除の行の組。名前で分ける（自動で入れる名前と同じ） */
 const SOCIAL_NAMES = ['健康保険料', '介護保険料', '子ども・子育て支援金', '厚生年金保険料', '雇用保険料']
-const TAX_NAMES = ['所得税', '住民税', '源泉徴収税']
+const TAX_NAMES = ['所得税', '年末調整徴収', '住民税', '源泉徴収税']
 
 function rows(items: ReadonlyArray<{ name: string; amount: number }>): PayslipPdfRow[] {
   return items.map((item) => ({ name: item.name, amount: formatYen(item.amount) }))

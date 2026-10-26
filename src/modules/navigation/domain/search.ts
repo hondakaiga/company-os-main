@@ -58,6 +58,8 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/payslips', label: '給与明細', place: '請求書', featureFlag: 'payslip', keywords: ['きゅうよめいさい', 'きゅうよ', 'きゅうりょう', 'めいさい', '給与', '給料', '明細', '支払明細書', '源泉', '月ごと'] },
   { href: '/payslips/new', label: '給与明細を作る', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよめいさいをつくる', 'きゅうよけいさん', 'こうじょ', 'しゃかいほけん', 'じゅうみんぜい', '給与計算', '給料', '控除', '社会保険', '所得税', '住民税'] },
   { href: '/payslips/people', label: '給与（個人）', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよこじん', 'こじん', 'ひとごと', '人ごと', 'ひょうじゅんほうしゅう', 'ふよう', 'じゅうみんぜい', 'ぜいりし', '個人', '標準報酬', '扶養', '住民税', '税理士', 'ZIP', 'まとめてダウンロード'] },
+  { href: '/payslips/totals', label: '給与の集計・納付', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['しゅうけい', 'のうふ', 'きゅうよしわけ', 'しわけ', 'げんせんしょとくぜい', 'じゅうみんぜいのうふ', 'のうきのとくれい', '集計', '納付', '給与仕訳', '仕訳', '源泉所得税', '住民税', '納期の特例', '会計ソフト'] },
+  { href: '/payslips/year-end', label: '年末調整', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['ねんまつちょうせい', 'ねんちょう', 'げんせんちょうしゅうひょう', 'しはらいちょうしょ', 'きゅうよしはらいほうこくしょ', 'ふよう', '年末調整', '年調', '源泉徴収票', '支払調書', '給与支払報告書', '扶養', '保険料控除', '住宅ローン'] },
 
   // 精算
   { href: '/settlements', label: '精算', place: '精算', capability: 'settlement.execute', keywords: ['せいさん', 'へんきん', 'ふりこみ', '返金', '振込', '立替の精算', '支払い'] },

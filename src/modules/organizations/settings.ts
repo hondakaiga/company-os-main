@@ -138,6 +138,21 @@ export const organizationSettingsSchema = z.object({
    * オンにすると、雇用の方に毎月の給与とは別の「賞与明細書」を作れる（同じ月に 1 枚まで）。
    */
   payroll_bonus_enabled: z.boolean().default(false),
+  /**
+   * 源泉所得税の納期の特例（2026-10-26）。税務署の承認を受けた会社（常時 10 人未満）は、
+   * 1〜6 月分を 7 月 10 日、7〜12 月分を翌年 1 月 20 日にまとめて納める。既定は受けていない（毎月 10 日）。
+   */
+  payroll_withholding_special_due: z.boolean().default(false),
+  /**
+   * 住民税（特別徴収）の納期の特例（2026-10-26）。市区町村の承認を受けた会社は、
+   * 6〜11 月分を 12 月 10 日、12〜翌 5 月分を 6 月 10 日にまとめて納める。既定は受けていない。
+   */
+  payroll_resident_special_due: z.boolean().default(false),
+  /**
+   * 給与仕訳の勘定科目（2026-10-26）。キーは modules/payroll/domain/totals.ts の JOURNAL_ACCOUNT_KEYS。
+   * 入っていないキーは一般的な名前（DEFAULT_JOURNAL_ACCOUNTS）を使う。
+   */
+  payroll_journal_accounts: z.record(z.string(), z.string().max(40)).default({}),
 
   // ── LINE 通知 ─────────────────────────────────────────────
   /**

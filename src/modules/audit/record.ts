@@ -60,6 +60,12 @@ export const AUDIT_ACTIONS = [
   'payslip.correction_started',
   // 送った明細の PDF をまとめて ZIP で持ち出した（031・税理士に渡す用）
   'payslip.archive_downloaded',
+  // 賃金台帳・源泉徴収簿・給与仕訳・納付一覧を持ち出した（2026-10-26）
+  'payroll.ledger_downloaded',
+  // 年末調整の申告内容を保存した・確定した・確定を取り消した（040）
+  'year_end.saved',
+  'year_end.finalized',
+  'year_end.reopened',
   // 個人の給与計算の設定（標準報酬月額・扶養・住民税など）を変えた（031）
   'payroll_profile.updated',
   'received_invoice.received',

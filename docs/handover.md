@@ -57,13 +57,14 @@
 | 未入金の可視化 | 完成 | — | `/invoices/unpaid` |
 | 給与明細・支払明細書 | 完成 | **無効** | `modules/payslips` |
 | 給与計算（総額から控除）・個人の PDF 一覧と ZIP | 完成（ADR 0018）。**料率は毎年更新が要る**（operations.md 3-10）。定時決定・随時改定の候補は `payroll/domain/standard-review.ts`（行の名前で報酬・固定的賃金を分ける） | 給与明細と同じ | `modules/payroll`, `/payslips/people` |
+| 年末調整・源泉徴収票・支払調書・賃金台帳・源泉徴収簿・給与仕訳・納付一覧・丙欄 | 完成（ADR 0026・migration 040）。**年末調整の表（`YEAR_END_TABLES`）と丙欄の表（`HEI_DAILY_TABLES`）は毎年足す**（operations.md 3-10）。社会保険料等・所得税・住民税は**行の名前**で数える。マイナンバーは持たない | 給与明細と同じ | `payroll/domain/year-end.ts`・`ledger.ts`・`totals.ts`、`/payslips/year-end`・`/payslips/totals` |
 | 銀行口座（振込先） | 完成 | — | `modules/bank-accounts` |
 | Google Drive / Sheets 連携 | 完成 | 無効 | `modules/integrations` |
 | 監査ログ | 完成 | — | `modules/audit` |
 | **LINE 通知（段 1）** | 完成 | **無効** | `modules/line` |
 | **LINE ログイン・LIFF（段 2・段 3）** | 実装済み・**LINE 側の設定と実機確認が未了** | **無効** | `modules/line/login*.ts`, `/liff`, `/auth/line` |
 
-マイグレーションは `001` 〜 `039` まで。`027`（給与明細の閲覧ルール）・`028`（実績のクライアントを任意に）は**本番への適用は利用者が行う**（HANDOVER-LOCAL.md に適用状況を書く）。
+マイグレーションは `001` 〜 `040` まで。`027`（給与明細の閲覧ルール）・`028`（実績のクライアントを任意に）は**本番への適用は利用者が行う**（HANDOVER-LOCAL.md に適用状況を書く）。
 
 ### 1-3. LINE 通知の到達点（最後に作った機能）
 

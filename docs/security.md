@@ -173,6 +173,9 @@ grant select, insert, update on public.xxx to authenticated;
 - メンバーの追加・削除・ロール変更
 - 給与明細の PDF の一括ダウンロード（`payslip.archive_downloaded`）と、人ごとの給与計算の設定の変更
   （`payroll_profile.updated`。生年月日・住民税額などの値は残さず、変えた項目の名前だけを残す。ADR 0018）
+- 賃金台帳・源泉徴収簿・給与仕訳・納付一覧・源泉徴収票・支払調書のダウンロード（`payroll.ledger_downloaded`）と、
+  年末調整の保存・確定・確定の取り消し（`year_end.saved`・`year_end.finalized`・`year_end.reopened`。申告内容の値は残さない。ADR 0026）
+- 個人番号（マイナンバー）はアプリに持たない。番号法の安全管理措置をこの仕組みでは満たせないため（ADR 0026）
 
 ### 6-2. 記録内容
 

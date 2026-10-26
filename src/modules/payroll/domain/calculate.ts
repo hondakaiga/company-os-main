@@ -15,6 +15,7 @@
  *   2. 雇用保険料 … 賃金の総額（通勤手当を含む）× 労働者負担率。端数は同じ。
  *   3. 所得税 … 月額表の甲欄を「電子計算機等を使用して計算する方法」（財務省告示）で。
  *      月額表と数十円ずれることがあるが、告示に基づく正式な計算方法である。
+ *      丙欄（日雇い・2 か月以内の短期の雇用）は日額表の丙欄を、出勤日数で 1 日あたりにして引く（040）。
  *   4. 住民税 … 市区町村の通知の月額（6 月分と 7 月〜翌 5 月分）をそのまま。
  *
  * 【業務委託（支払明細書）】
@@ -29,6 +30,7 @@ import {
   FEE_RATE,
   FEE_THRESHOLD,
   HEALTH_GRADES,
+  HEI_DAILY_TABLES,
   KYOKAI_CARE_RATES,
   KYOKAI_HEALTH_RATES,
   OTSU_SIMPLE_LIMIT,
@@ -81,13 +83,18 @@ export interface PayrollCompany {
   collection: 'next_month' | 'same_month'
 }
 
-export const WITHHOLDING_COLUMNS = ['kou', 'otsu'] as const
+export const WITHHOLDING_COLUMNS = ['kou', 'otsu', 'hei'] as const
 export type WithholdingColumn = (typeof WITHHOLDING_COLUMNS)[number]
 
 export const WITHHOLDING_COLUMN_LABELS: Record<WithholdingColumn, string> = {
   kou: '甲欄（扶養控除等申告書を出している）',
   otsu: '乙欄（出していない・2 か所目の勤務先）',
+  hei: '丙欄（日雇い・2 か月以内の短期の雇用）',
 }
+
+export const GENDERS = ['male', 'female'] as const
+export type Gender = (typeof GENDERS)[number]
+export const GENDER_LABELS: Record<Gender, string> = { male: '男', female: '女' }
 
 /** 個人の給与の設定（member_payroll_profiles） */
 export interface PayrollProfile {
@@ -134,6 +141,17 @@ export interface PayrollProfile {
   leaves: readonly LeavePeriod[]
   /** 住民税の 12 か月分（年度ごと。035）。無い年度は residentTaxJune / residentTaxMonthly を使う */
   residentTaxTable: ResidentTaxTable
+  /** フリガナ（源泉徴収票・給与支払報告書。040） */
+  nameKana: string | null
+  /** 性別（賃金台帳。040） */
+  gender: Gender | null
+  /** 住所（源泉徴収票・支払調書。040） */
+  address: string | null
+  /** 入社日・退職日（源泉徴収票の中途就職・中途退職。040） */
+  hiredOn: string | null
+  retiredOn: string | null
+  /** 住民税の納付先の市区町村（納付一覧。040） */
+  residentCity: string | null
 }
 
 export const EMPTY_PAYROLL_PROFILE: PayrollProfile = {
@@ -158,6 +176,12 @@ export const EMPTY_PAYROLL_PROFILE: PayrollProfile = {
   standardHistory: [],
   leaves: [],
   residentTaxTable: {},
+  nameKana: null,
+  gender: null,
+  address: null,
+  hiredOn: null,
+  retiredOn: null,
+  residentCity: null,
 }
 
 export interface PayrollInput {
@@ -171,6 +195,8 @@ export interface PayrollInput {
   /** 明細の対象月（賃金の締めの月）。雇用保険の年度に使う */
   year: number
   month: number
+  /** 勤怠の出勤日数（丙欄の 1 日あたりの額を出すのに使う。040） */
+  workDays?: number | null
 }
 
 export interface PayrollLine {
@@ -429,6 +455,25 @@ export function withholdingKou(amount: number, dependents: number, payYear: numb
   return Math.floor((numerator + 5 * RATE_UNIT) / (10 * RATE_UNIT)) * 10
 }
 
+/**
+ * 日額表の丙欄。daily = その日の社会保険料等控除後の給与等の金額。
+ * 24,000 円以上は「基準額ちょうどの税額 ＋ 超える部分 × 率」（1 円未満切り捨て）。
+ * その年の表が無ければ null。
+ */
+export function withholdingHei(daily: number, payYear: number): number | null {
+  const table = HEI_DAILY_TABLES.find((item) => item.year === payYear)
+  if (table === undefined) return null
+  const amount = Math.max(0, Math.trunc(daily))
+  if (amount < 3500) return 0
+  if (amount < 24000) return table.steps[Math.floor((amount - 3500) / 100)]!
+  let row = table.over[0]!
+  for (const item of table.over) {
+    if (amount >= item[0]) row = item
+  }
+  const [base, baseTax, rate] = row
+  return baseTax + Math.floor(((amount - base) * rate) / RATE_UNIT)
+}
+
 /** 業務委託の源泉徴収税（1 円未満切り捨て）。 */
 export function contractWithholding(gross: number, kind: ContractWithholding): number {
   if (gross <= 0) return 0
@@ -643,6 +688,40 @@ export function calculatePayroll(
     basis.push(
       `所得税 ${pay.year}年分 甲欄・扶養親族等 ${profile.dependents} 人（社会保険料等控除後 ${YEN.format(Math.max(0, taxable))} 円）`,
     )
+  } else if (profile.withholdingColumn === 'hei') {
+    // 丙欄: 社会保険料等控除後の金額を出勤日数で割って 1 日あたりの額にし（1 円未満切り捨て）、
+    // 日額表の丙欄で 1 日分の税額を出して日数を掛ける
+    const days = input.workDays ?? null
+    if (days === null || !Number.isInteger(days) || days <= 0) {
+      warnings.push(
+        '丙欄の所得税は、勤怠の「出勤日数」（1 以上の整数）を入れると計算できます。出勤日数を入れて計算し直すか、日額表の丙欄を見て「所得税」の行を足してください。',
+      )
+    } else {
+      const daily = Math.floor(Math.max(0, taxable) / days)
+      const perDay = withholdingHei(daily, pay.year)
+      if (perDay === null) {
+        return {
+          ok: false,
+          message: `${pay.year}年分の日額表（丙欄）がまだ登録されていません。今月は所得税を手で入れてください。`,
+        }
+      }
+      push('所得税', perDay * days)
+      basis.push(
+        `所得税 ${pay.year}年分 日額表の丙欄（社会保険料等控除後 ${YEN.format(Math.max(0, taxable))} 円 ÷ 出勤日数 ${days} 日 ＝ 1 日 ${YEN.format(daily)} 円 → 1 日 ${YEN.format(perDay)} 円 × ${days} 日）`,
+      )
+      warnings.push(
+        '丙欄は、日によって給与の額が違うと、日ごとに日額表を引いた合計と少し違うことがあります。日ごとの額が違うときは「所得税」の行を確かめてください。',
+      )
+    }
+    const hired = profile.hiredOn === null ? null : parseDate(profile.hiredOn)
+    if (hired !== null) {
+      const limit = new Date(Date.UTC(hired.year, hired.month - 1 + 2, hired.day))
+      if (new Date(Date.UTC(pay.year, pay.month - 1, pay.day)) > limit) {
+        warnings.push(
+          `入社日（${profile.hiredOn}）から 2 か月を超えて払う給与です。続けて 2 か月を超えて雇った部分は丙欄を使えず、甲欄（扶養控除等申告書を出している）か乙欄になります。個人の給与設定を確かめてください。`,
+        )
+      }
+    }
   } else if (taxable < OTSU_SIMPLE_LIMIT) {
     push('所得税', Math.floor((Math.max(0, taxable) * OTSU_SIMPLE_RATE) / RATE_UNIT))
     basis.push(`所得税 乙欄 3.063%（社会保険料等控除後 ${YEN.format(Math.max(0, taxable))} 円）`)

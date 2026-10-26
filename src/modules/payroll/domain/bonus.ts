@@ -242,6 +242,14 @@ export function calculateBonus(input: BonusInput, profile: PayrollProfile, compa
     return { ok: true, deductions, basis, warnings }
   }
 
+  if (profile.withholdingColumn === 'hei') {
+    // 丙欄（日雇い）の人の賞与は、ふつうの賞与の算出率の表を使わない別の計算になる
+    warnings.push(
+      '丙欄（日雇い・短期の雇用）の方の賞与の所得税は、自動では出せません。国税庁の「源泉徴収税額表」の丙欄の賞与の説明に沿って出し、「所得税」の行を足してください（迷ったら税理士に確認してください）。',
+    )
+    return { ok: true, deductions, basis, warnings }
+  }
+
   const previous = input.previousSalary === null ? 0 : Math.max(0, Math.trunc(input.previousSalary))
   const divisor = input.longPeriod ? 12 : 6
   const useMonthly = previous <= 0 || afterSocial > previous * 10

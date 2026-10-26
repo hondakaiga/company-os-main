@@ -920,6 +920,12 @@ export interface Database {
           employment_type: string | null
           registration_number: string | null
           trade_name: string | null
+          name_kana: string | null
+          gender: string | null
+          address: string | null
+          hired_on: string | null
+          retired_on: string | null
+          resident_city: string | null
         }
         Insert: {
           organization_id: string
@@ -953,6 +959,12 @@ export interface Database {
           employment_type?: string | null
           registration_number?: string | null
           trade_name?: string | null
+          name_kana?: string | null
+          gender?: string | null
+          address?: string | null
+          hired_on?: string | null
+          retired_on?: string | null
+          resident_city?: string | null
         }
         Update: {
           organization_id?: string
@@ -986,6 +998,12 @@ export interface Database {
           employment_type?: string | null
           registration_number?: string | null
           trade_name?: string | null
+          name_kana?: string | null
+          gender?: string | null
+          address?: string | null
+          hired_on?: string | null
+          retired_on?: string | null
+          resident_city?: string | null
         }
         Relationships: []
       }
@@ -2036,6 +2054,54 @@ export interface Database {
           is_active?: boolean
           created_at?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      year_end_adjustments: {
+        Row: {
+          organization_id: string
+          id: string
+          member_id: string
+          year: number
+          declaration: Json
+          result: Json | null
+          status: string
+          finalized_at: string | null
+          finalized_by: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          member_id: string
+          year: number
+          declaration?: Json
+          result?: Json | null
+          status?: string
+          finalized_at?: string | null
+          finalized_by?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          member_id?: string
+          year?: number
+          declaration?: Json
+          result?: Json | null
+          status?: string
+          finalized_at?: string | null
+          finalized_by?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
         }
         Relationships: []
       }

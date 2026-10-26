@@ -2,7 +2,8 @@
  * 1 人ぶんの給与のページ（管理者だけ）。031・ADR 0018。
  *
  *   上: 送った明細の PDF（年ごと）と、まとめてダウンロード（ZIP）
- *   中: 標準報酬月額の見直し（定時決定・随時改定の候補。社会保険に入っている人だけ）
+ *   中: 賃金台帳・源泉徴収簿（年ごと。雇用の人だけ）、
+ *       標準報酬月額の見直し（定時決定・随時改定の候補。社会保険に入っている人だけ）
  *   下: 給与計算の設定（社会保険・扶養・住民税など）
  */
 
@@ -14,12 +15,13 @@ import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import type { OrganizationSettings } from '@/modules/organizations/settings'
+import { buildWithholdingLedger, ledgerWarnings } from '@/modules/payroll/domain/ledger'
 import { PREFECTURE_LABELS } from '@/modules/payroll/domain/rates'
 import { getPayrollProfile, payrollCompanyOf } from '@/modules/payroll/repository'
 import { loadStandardReview } from '@/modules/payroll/standard-review'
 import { isArchivable } from '@/modules/payslips/archive'
 import { PAYSLIP_TITLES, formatPayDate } from '@/modules/payslips/domain/payslip'
-import { listPayslips } from '@/modules/payslips/repository'
+import { listLedgerSlips, listPayslips } from '@/modules/payslips/repository'
 import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
 
 import { PayslipTabs } from '../../payslip-tabs'
@@ -51,10 +53,12 @@ export default async function PayslipPersonPage({
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
   const selectedYear = /^\d{4}$/.test(year ?? '') ? Number(year) : thisMonth.year
 
-  const [payslips, profile] = await Promise.all([
+  const [payslips, profile, ledgerSlips] = await Promise.all([
     listPayslips(context.organizationId, { memberId, year: selectedYear, limit: 100 }),
     getPayrollProfile(context.organizationId, memberId),
+    listLedgerSlips(context.organizationId, selectedYear, memberId),
   ])
+  const withholding = ledgerSlips.length > 0 ? buildWithholdingLedger(ledgerSlips) : null
   const sent = payslips.filter(isArchivable).sort((a, b) => a.month - b.month)
   const name = member.displayName ?? member.invitedEmail
   const showReview = profile.socialInsurance && profile.employmentType !== 'contractor'
@@ -148,6 +152,48 @@ export default async function PayslipPersonPage({
           </p>
         )}
       </section>
+
+      {profile.employmentType !== 'contractor' && (
+        <section className="panel">
+          <h2>{selectedYear}年の賃金台帳・源泉徴収簿</h2>
+          {withholding === null ? (
+            <p className="muted">{selectedYear}年に支払った、送信済みの給与明細書・賞与明細書はありません。</p>
+          ) : (
+            <>
+              <p className="muted">
+                {selectedYear}年に支払った給与明細書・賞与明細書（送信済み {ledgerSlips.length} 枚）から作ります。
+                賃金台帳は法律で 5 年（当分の間は 3 年）残す書類です。源泉徴収簿は、年末調整の申告書と同じく 7 年残すのが一般的です。
+              </p>
+              <dl className="kv">
+                <dt>総支給金額（所得税の対象）</dt>
+                <dd>{YEN.format(withholding.total.taxable)} 円</dd>
+                <dt>社会保険料等</dt>
+                <dd>{YEN.format(withholding.total.social)} 円</dd>
+                <dt>源泉徴収した所得税</dt>
+                <dd>{YEN.format(withholding.total.withheld)} 円</dd>
+              </dl>
+              {ledgerWarnings(ledgerSlips).map((warning) => (
+                <p key={warning} className="notice">
+                  {warning}
+                </p>
+              ))}
+              <div className="button-row">
+                {(['wage', 'withholding'] as const).map((type) =>
+                  (['pdf', 'csv'] as const).map((format) => (
+                    <a
+                      key={`${type}-${format}`}
+                      className={format === 'pdf' ? 'button' : 'button secondary'}
+                      href={`/payslips/people/${memberId}/ledger?year=${selectedYear}&type=${type}&format=${format}`}
+                    >
+                      {type === 'wage' ? '賃金台帳' : '源泉徴収簿'}（{format === 'pdf' ? 'PDF' : 'CSV'}）
+                    </a>
+                  )),
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       {review !== null && <StandardReviewSection memberId={memberId} review={review} />}
 

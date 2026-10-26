@@ -39,10 +39,10 @@ import { HEALTH_GRADES, monthIndex } from './rates'
 /** 支払基礎日数の基準（一般の被保険者） */
 export const BASE_DAYS_MIN = 17
 
-/** 報酬に入れない支給（立替経費の精算） */
-const NOT_REMUNERATION = /立替|精算/
+/** 報酬に入れない支給（立替経費の精算・年末調整の還付） */
+const NOT_REMUNERATION = /立替|精算|年末調整/
 /** 固定的賃金に入れない支給（固定でない手当・歩合など） */
-const NOT_FIXED = /時間外|残業|深夜|休日|歩合|インセンティブ|賞与|立替|精算/
+const NOT_FIXED = /時間外|残業|深夜|休日|歩合|インセンティブ|賞与|立替|精算|年末調整/
 
 /** 1 枚の給与明細書（賞与を除く）の、見直しに使う部分 */
 export interface RemunerationSlip {

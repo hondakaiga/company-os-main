@@ -38,6 +38,9 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/026_assert_perf
 echo "== 給与計算の設定 =="
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/027_assert_payroll_profiles.sql
 
+echo "== 年末調整・丙欄・書類に載せる欄（040） =="
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/031_assert_year_end.sql
+
 echo "== 実績の事業 =="
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/028_assert_performance_business.sql
 

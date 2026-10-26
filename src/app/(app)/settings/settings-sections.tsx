@@ -14,6 +14,7 @@ import {
   updateInvoiceSettings,
   updateMailSettings,
   updateLineSettings,
+  updatePayrollFilingSettings,
   updatePayrollSettings,
   updatePayslipSettings,
   updatePerformanceSettings,
@@ -26,6 +27,7 @@ import {
 import type { OrganizationSettings } from '@/modules/organizations/settings'
 import { listToText } from '@/modules/shared/form-data'
 import { PayrollRulesStatus } from '@/components/payroll-rules-status'
+import { DEFAULT_JOURNAL_ACCOUNTS, JOURNAL_ACCOUNT_KEYS, JOURNAL_ACCOUNT_LABELS } from '@/modules/payroll/domain/totals'
 
 /**
  * 会社設定の各タブの中身。page.tsx がタブに合わせて 1 つだけ出す。
@@ -524,7 +526,57 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
       )}
 
       {settings.payslip_enabled && (
-        <Related links={[{ href: '/payslips/people', label: '給与明細 → 個人' }]} />
+        <section className="panel">
+          <h2>納付と仕訳</h2>
+          <Form
+            action={updatePayrollFilingSettings}
+            description="給与明細 →「集計・納付」の納める期限と、給与仕訳の CSV の勘定科目に使います。"
+          >
+            <div className="stack">
+              <Checkbox
+                name="payroll_withholding_special_due"
+                label="源泉所得税の納期の特例を受けている"
+                defaultChecked={settings.payroll_withholding_special_due}
+              />
+              <p className="hint">
+                税務署の承認を受けた会社（給与を払う人が常に 10 人未満）だけです。1〜6 月分を 7 月 10 日、7〜12 月分を翌年 1 月 20 日にまとめて納めます。
+              </p>
+              <Checkbox
+                name="payroll_resident_special_due"
+                label="住民税の納期の特例を受けている"
+                defaultChecked={settings.payroll_resident_special_due}
+              />
+              <p className="hint">
+                市区町村の承認を受けた会社だけです。6〜11 月分を 12 月 10 日、12〜翌 5 月分を 6 月 10 日にまとめて納めます。
+              </p>
+            </div>
+
+            <h3>給与仕訳の勘定科目</h3>
+            <p className="hint">
+              会計ソフトで使っている名前に合わせてください。空にすると、一般的な名前（給料手当・預り金など）に戻ります。
+            </p>
+            <div className="field-row">
+              {JOURNAL_ACCOUNT_KEYS.map((key) => (
+                <Field key={key} label={JOURNAL_ACCOUNT_LABELS[key]} name={`journal_${key}`}>
+                  <TextInput
+                    name={`journal_${key}`}
+                    defaultValue={settings.payroll_journal_accounts[key] ?? DEFAULT_JOURNAL_ACCOUNTS[key]}
+                    placeholder={DEFAULT_JOURNAL_ACCOUNTS[key]}
+                  />
+                </Field>
+              ))}
+            </div>
+          </Form>
+        </section>
+      )}
+
+      {settings.payslip_enabled && (
+        <Related
+          links={[
+            { href: '/payslips/people', label: '給与明細 → 個人' },
+            { href: '/payslips/totals', label: '給与明細 → 集計・納付' },
+          ]}
+        />
       )}
     </>
   )

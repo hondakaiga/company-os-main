@@ -14,6 +14,8 @@ import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import {
+  GENDERS,
+  GENDER_LABELS,
   WITHHOLDING_COLUMNS,
   WITHHOLDING_COLUMN_LABELS,
   type PayrollProfile,
@@ -65,6 +67,8 @@ export function PayrollProfileForm({
     profile.nonResident ||
     profile.socialAcquiredOn !== null ||
     profile.socialLostOn !== null ||
+    profile.hiredOn !== null ||
+    profile.retiredOn !== null ||
     profile.healthPrefecture !== null ||
     profile.commute.method !== 'unset'
 
@@ -100,6 +104,44 @@ export function PayrollProfileForm({
           <p className="notice error">まだ選ばれていません。選ぶと、明細を作るときの種類が自動で決まります。</p>
         )}
       </fieldset>
+
+      {/* 源泉徴収票・支払調書・賃金台帳に載せる欄（雇用・業務委託の両方。040） */}
+      <div className="stack" hidden={employment === ''}>
+        <h3>書類に載せる欄</h3>
+        <p className="hint">
+          {contractor
+            ? '支払調書（年に 1 回、税務署に出す書類）に載せます。'
+            : '源泉徴収票・給与支払報告書（年末調整のあとに本人・税務署・市区町村へ出す書類）と、賃金台帳に載せます。'}
+          マイナンバーはこのアプリには入れません。書類の番号の欄は空けて出すので、提出するときに書き足してください。
+        </p>
+        <div className="field-row">
+          <div className="field">
+            <label htmlFor="name_kana">フリガナ</label>
+            <input id="name_kana" name="name_kana" type="text" defaultValue={profile.nameKana ?? ''} maxLength={100} autoComplete="off" />
+          </div>
+          <div className="field" hidden={contractor}>
+            <label htmlFor="gender">性別</label>
+            <select id="gender" name="gender" defaultValue={profile.gender ?? ''}>
+              <option value="">（未登録）</option>
+              {GENDERS.map((value) => (
+                <option key={value} value={value}>
+                  {GENDER_LABELS[value]}
+                </option>
+              ))}
+            </select>
+            <p className="hint">賃金台帳に載せる決まりの項目です。</p>
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="address">住所</label>
+          <input id="address" name="address" type="text" defaultValue={profile.address ?? ''} maxLength={200} autoComplete="off" />
+          <p className="hint">
+            {contractor
+              ? '個人の方は住所（事業所の所在地でも構いません）、法人の方は本店の所在地です。'
+              : '1 月 1 日に住んでいた住所の市区町村へ、給与支払報告書を出します。引っ越したら直してください。'}
+          </p>
+        </div>
+      </div>
 
       {/* 隠すだけで消さない（雇用と業務委託を切り替えても、保存で値が消えないように） */}
       <div className="stack" hidden={!employee}>
@@ -163,6 +205,10 @@ export function PayrollProfileForm({
                 </label>
               ))}
             </div>
+            <p className="hint">
+              丙欄は、日々雇い入れる人と、2 か月以内の期間を決めて雇う人だけです（期間が 2 か月を超えたら、超えた日から甲欄か乙欄）。
+              丙欄の所得税は、明細の勤怠の「出勤日数」で 1 日あたりの額を出して計算します。
+            </p>
           </fieldset>
 
           <div className="field">
@@ -206,6 +252,21 @@ export function PayrollProfileForm({
           <p className="hint">
             毎年 5 月ごろ市区町村から届く「特別徴収税額の決定通知書」の額です。本人が自分で納める（普通徴収）なら 0 のままにします。
           </p>
+          <div className="field">
+            <label htmlFor="resident_city">住民税の納付先（市区町村）</label>
+            <input
+              id="resident_city"
+              name="resident_city"
+              type="text"
+              defaultValue={profile.residentCity ?? ''}
+              maxLength={50}
+              placeholder="例: 東京都品川区"
+              autoComplete="off"
+            />
+            <p className="hint">
+              決定通知書を出した市区町村です。「住民税の納付一覧」で、市区町村ごとに毎月の納める額をまとめるのに使います。
+            </p>
+          </div>
 
           <details className="optional-section" open={specialInUse}>
             <summary>当てはまる人だけ（役員・非居住者・入社や退職・健康保険の都道府県・通勤）</summary>
@@ -242,6 +303,21 @@ export function PayrollProfileForm({
                 <label htmlFor="social_lost_on">社会保険の資格喪失日</label>
                 <input id="social_lost_on" name="social_lost_on" type="date" defaultValue={profile.socialLostOn ?? ''} />
                 <p className="hint">退職日の翌日。この日の月の分からは保険料がかかりません（月末退職なら、その月の分までかかります）。</p>
+              </div>
+            </div>
+
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="hired_on">入社日</label>
+                <input id="hired_on" name="hired_on" type="date" defaultValue={profile.hiredOn ?? ''} />
+                <p className="hint">その年に入社した人は、源泉徴収票の「中途就職」の欄に載ります。</p>
+              </div>
+              <div className="field">
+                <label htmlFor="retired_on">退職日</label>
+                <input id="retired_on" name="retired_on" type="date" defaultValue={profile.retiredOn ?? ''} />
+                <p className="hint">
+                  年の途中で辞めた人は年末調整をせず、退職者の源泉徴収票を出します（社会保険の資格喪失日は、この翌日です）。
+                </p>
               </div>
             </div>
 

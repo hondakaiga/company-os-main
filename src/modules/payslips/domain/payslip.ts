@@ -96,7 +96,8 @@ export const SUGGESTED_ITEMS: Record<PayslipKind, { earnings: string[]; deductio
 export function suggestTaxable(kind: PayslipKind, name: string): boolean {
   const trimmed = name.trim()
   if (kind === 'contract') return !/立替/.test(trimmed)
-  return !/通勤|立替/.test(trimmed)
+  // 年末調整の還付は所得税を返すもので、給与ではない（040）
+  return !/通勤|立替|年末調整/.test(trimmed)
 }
 
 /** 行の「税の対象外」の印の呼び方 */

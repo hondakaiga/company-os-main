@@ -22,6 +22,7 @@ import { useActionState, useMemo, useRef, useState, useTransition } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { calculatePayrollAction } from '@/modules/payroll/actions'
+import { YEAR_END_REFUND_NAME } from '@/modules/payroll/domain/ledger'
 import { AUTO_DEDUCTION_NAMES, type PayrollResult } from '@/modules/payroll/domain/calculate'
 import { savePayslipAction } from '@/modules/payslips/actions'
 import {
@@ -327,8 +328,11 @@ function PayrollCalculator({
   const [pending, startTransition] = useTransition()
 
   // 業務委託は、源泉徴収の対象（税抜の報酬。立替経費を除く）で計算する
-  const earningsTotal = kind === 'contract' ? rowsTotal(earnings, (row) => row.taxable) : rowsTotal(earnings)
-  const nonTaxableInRows = rowsTotal(earnings, (row) => !row.taxable)
+  // 年末調整の還付の行は、給与ではない（所得税の精算）ので、総額にも通勤手当にも入れない（040）
+  const notYearEnd = (row: Row): boolean => row.name.trim() !== YEAR_END_REFUND_NAME
+  const earningsTotal =
+    kind === 'contract' ? rowsTotal(earnings, (row) => row.taxable) : rowsTotal(earnings, notYearEnd)
+  const nonTaxableInRows = rowsTotal(earnings, (row) => !row.taxable && notYearEnd(row))
   const hasEarnings = rowsTotal(earnings) > 0
 
   const run = (): void => {
@@ -340,6 +344,11 @@ function PayrollCalculator({
     const month = Number(digits(String(data.get('month') ?? '')))
     const payDateRaw = String(data.get('pay_date') ?? '')
     const payDate = payDateRaw === '' ? null : payDateRaw
+    // 丙欄の 1 日あたりの額に使う（全角の数字も読む）
+    const workDaysRaw = String(data.get('attendance_work_days') ?? '')
+      .trim()
+      .replace(/[０-９．]/g, (c) => (c === '．' ? '.' : String.fromCharCode(c.charCodeAt(0) - 0xfee0)))
+    const workDays = workDaysRaw === '' || Number.isNaN(Number(workDaysRaw)) ? null : Number(workDaysRaw)
 
     const gross = hasEarnings ? earningsTotal : Number(grossInput === '' ? '0' : grossInput)
     const commute =
@@ -363,6 +372,7 @@ function PayrollCalculator({
         year,
         month,
         payslipId,
+        ...(kind === 'salary' ? { workDays } : {}),
         ...(kind === 'bonus'
           ? {
               previousSalary: noPrevious ? null : previousInput === '' ? undefined : Number(previousInput),
