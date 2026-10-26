@@ -1,20 +1,15 @@
 /**
- * 請求書・明細の番号の見せ方（034）。
+ * 請求書の呼び名（039・ADR 0024）。
  *
- * 番号は承認者が送信・予約するとき（明細は送るとき）に付く。作りかけには番号が無いので、
- * 画面・PDF の下見ではその旨を出す。送るものには必ず番号がある（DB の CHECK で保証）。
+ * 請求書には番号を付けない（2026-10-26 利用者の指示「請求書番号は削除」）。
+ * 画面・メッセージ・ファイル名では「何の件か（請求概要）」と「どこ宛てか（取引先）」で呼ぶ。
+ * 034〜038 の間に送った請求書だけは番号を持っているので、詳細画面には「以前の番号」として出す
+ * （取引先から番号で問い合わせが来たときに照らし合わせられるように）。
  */
 
-/** 一覧などで番号の代わりに出す短い言葉 */
-export const UNNUMBERED_SHORT = '番号なし（作りかけ）'
-
-/** 番号、無ければ「番号なし（作りかけ）」 */
-export function numberOrDraft(value: string | null): string {
-  return value ?? UNNUMBERED_SHORT
-}
-
-/** PDF の下見に出す番号（作りかけは、いつ付くかを書く） */
-export function previewNumber(value: string | null, kind: 'invoice' | 'payslip'): string {
-  if (value !== null) return value
-  return kind === 'invoice' ? '（承認して送るときに付きます）' : '（送るときに付きます）'
+/** 例: 「8月分 業務委託」（株式会社サンプル 宛） */
+export function invoiceLabel(invoice: { subject: string; partnerName?: string | null }): string {
+  const subject = invoice.subject.trim() === '' ? '（請求概要なし）' : invoice.subject.trim()
+  const to = invoice.partnerName === undefined || invoice.partnerName === null || invoice.partnerName === '' ? '' : `（${invoice.partnerName} 宛）`
+  return `「${subject}」${to}`
 }

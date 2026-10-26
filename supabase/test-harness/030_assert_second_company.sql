@@ -119,14 +119,7 @@ begin
       where organization_id = beta and key = 'tax_round') = '"floor"'::jsonb,
     '2 社目の端数処理は切り捨て（1 社目に影響しない）'
   );
-
-  perform pg_temp.assert(
-    (select value from public.organization_settings
-      where organization_id = alpha and key = 'invoice_number_prefix')
-      <> (select value from public.organization_settings
-            where organization_id = beta and key = 'invoice_number_prefix'),
-    '請求書番号の接頭辞が会社ごとに異なる'
-  );
+  -- 請求書番号の接頭辞は 039 で使わなくなった（請求書に番号を付けない。ADR 0024）
 end;
 $$;
 

@@ -95,7 +95,7 @@ function baseInvoice(overrides: Partial<Invoice> = {}): Invoice {
   return {
     id: 'inv-1',
     organizationId: 'org-1',
-    invoiceNumber: 'INV-2026-0001',
+    invoiceNumber: null,
     partnerId: 'p-1',
     billTo: { name: '株式会社取引先', lines: [] } as unknown as Invoice['billTo'],
     bankAccountId: null,
@@ -157,7 +157,8 @@ describe('請求書の送信', () => {
 
     const attachments = sendCalls[0]?.['attachments'] as Array<{ filename: string; content: Uint8Array }>
     expect(attachments).toHaveLength(1)
-    expect(attachments[0]?.filename).toBe('INV-2026-0001.pdf')
+    // 番号は付けない（039）。「請求日_請求概要.pdf」
+    expect(attachments[0]?.filename).toMatch(/^\d{8}_.+\.pdf$/)
     expect(Array.from(attachments[0]?.content ?? [])).toEqual([1, 2, 3])
   })
 

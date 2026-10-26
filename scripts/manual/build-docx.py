@@ -14,6 +14,7 @@
 
 Word では「左に画像・右に説明」の枠なしの表になる。
 """
+from pathlib import Path
 import os
 import re
 import tempfile
@@ -30,9 +31,10 @@ from docx.shared import Mm, Pt, RGBColor
 
 src, out, kind, title, audience = sys.argv[1:6]
 
-ACCENT = RGBColor(0x2D, 0x4F, 0xB3)
-TEXT = RGBColor(0x27, 0x2B, 0x29)
-MUTED = RGBColor(0x64, 0x6B, 0x67)
+# 色は Rakumy のロゴから（2026-10-26。アプリの globals.css と同じ）
+ACCENT = RGBColor(0x15, 0x46, 0xF0)
+TEXT = RGBColor(0x0B, 0x15, 0x33)
+MUTED = RGBColor(0x56, 0x62, 0x7E)
 JP = '游ゴシック'
 LATIN = 'Yu Gothic'
 
@@ -153,7 +155,7 @@ if kind == 'admin':
     styles['Heading 1'].paragraph_format.page_break_before = True
 if True:
     # 章の見出しは下線で区切る
-    para_border(styles['Heading 1'].element.get_or_add_pPr(), 'bottom', '3A62D6', 8, 4)
+    para_border(styles['Heading 1'].element.get_or_add_pPr(), 'bottom', '1546F0', 8, 4)
 
 # 引用（> …）は薄い青の囲みに
 bt = styles['Block Text']
@@ -166,8 +168,8 @@ bt.paragraph_format.line_spacing = 1.4
 bppr = bt.element.get_or_add_pPr()
 for old in bppr.findall(qn('w:pBdr')):
     bppr.remove(old)
-para_border(bppr, 'left', '3A62D6', 18, 8)
-shade(bppr, 'EEF2FC')
+para_border(bppr, 'left', '1546F0', 18, 8)
+shade(bppr, 'EDF2FF')
 ind = OxmlElement('w:ind')
 ind.set(qn('w:left'), str(int(Mm(4).twips if hasattr(Mm(4), 'twips') else 227)))
 ind.set(qn('w:right'), '113')
@@ -176,11 +178,11 @@ bppr.append(ind)
 # 本文の中の `コード` とコードの段落
 for st in d.styles:
     if st.name in ('Verbatim Char',):
-        set_font(st, 9.5, color=RGBColor(0x1F, 0x3E, 0x8F))
+        set_font(st, 9.5, color=RGBColor(0x0E, 0x1A, 0x4D))
     if st.name in ('Source Code',):
         set_font(st, 9.5, color=TEXT)
         ppr = st.element.get_or_add_pPr()
-        shade(ppr, 'F2F4F1')
+        shade(ppr, 'F4F6FA')
 
 # ---------------------------------------------------------------- 表
 TABLE_W = Mm(170)
@@ -196,7 +198,7 @@ for t in d.tables:
         b.set(qn('w:val'), 'single')
         b.set(qn('w:sz'), '4')
         b.set(qn('w:space'), '0')
-        b.set(qn('w:color'), 'CCD1C9')
+        b.set(qn('w:color'), 'CDD5E2')
         borders.append(b)
     tblpr.append(borders)
     # 幅を本文いっぱいに
@@ -244,7 +246,7 @@ for t in d.tables:
             trpr.append(th)
         for cell in row.cells:
             if ri == 0:
-                shade(cell._tc.get_or_add_tcPr(), 'EEF0EC')
+                shade(cell._tc.get_or_add_tcPr(), 'F1F4F9')
             for p in cell.paragraphs:
                 p.paragraph_format.space_after = Pt(0)
                 p.paragraph_format.line_spacing = 1.3
@@ -365,8 +367,11 @@ def new_para(text='', style=None, before=None):
 
 p = new_para()
 p.paragraph_format.space_before = Pt(170)
-r = p.add_run('Company OS')
-set_font(r, 14, True, ACCENT)
+# 表紙のロゴ（紺の文字の版）
+LOGO = Path(__file__).resolve().parents[2] / 'public/brand/rakumy-logo.png'
+r = p.add_run()
+r.add_picture(str(LOGO), width=Mm(52))
+p.paragraph_format.space_after = Pt(18)
 p = new_para()
 r = p.add_run(title)
 set_font(r, 28, True, TEXT)
@@ -399,11 +404,11 @@ for r in footer.runs:
     set_font(r, 9, color=MUTED)
 header = sec.header.paragraphs[0]
 header.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-r = header.add_run(f'Company OS　{title}')
+r = header.add_run(f'Rakumy　{title}')
 set_font(r, 8.5, color=MUTED)
 sec.different_first_page_header_footer = True
 
-d.core_properties.title = f'Company OS {title}'
-d.core_properties.author = 'Company OS'
+d.core_properties.title = f'Rakumy {title}'
+d.core_properties.author = 'Rakumy'
 d.save(out)
 print('saved', out)

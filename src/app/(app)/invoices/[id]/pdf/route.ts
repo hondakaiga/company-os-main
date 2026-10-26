@@ -14,6 +14,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 import { AuthorizationError, requireMember } from '@/modules/auth/context'
 import { readDocument } from '@/modules/files/documents'
+import { invoiceFileName } from '@/modules/files/domain/file-naming'
 import { loadOrganizationProfile, renderPdfFor } from '@/modules/invoices/profile'
 import { getInvoice } from '@/modules/invoices/repository'
 
@@ -50,7 +51,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     bytes = (await renderPdfFor(invoice, items, profile)).bytes
   }
 
-  const fileName = encodeURIComponent(`${invoice.invoiceNumber ?? '下書き'}.pdf`)
+  const fileName = encodeURIComponent(invoiceFileName(invoice.issueDate, invoice.subject))
 
   return new NextResponse(Buffer.from(bytes), {
     headers: {

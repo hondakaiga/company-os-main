@@ -10,7 +10,7 @@ for el in list(body):
     if 'このシートについて' in txt and el.tag==qn('w:p'): break
     if el.tag==qn('w:sectPr'): continue
     body.remove(el)
-t=d.add_paragraph(); r=t.add_run('Company OS ご記入シート'); r.bold=True; r.font.size=Pt(20)
+t=d.add_paragraph(); r=t.add_run('Rakumy ご記入シート'); r.bold=True; r.font.size=Pt(20)
 body.remove(t._p); body[0].addprevious(t._p)
 for para in d.paragraphs:
     para.paragraph_format.page_break_before=False

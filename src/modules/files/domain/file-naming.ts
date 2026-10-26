@@ -59,7 +59,7 @@ export interface InvoiceFilePathInput {
   /** 区分 → フォルダ名のマッピング（会社設定）。 */
   categoryMap: FileCategoryMap
   /**
-   * 同名衝突を回避するために付与する請求書番号。
+   * 同名衝突を回避するために付ける文字（時刻など。039 から請求書番号は使わない）。
    * 既存ファイルと衝突した場合にのみ渡す。
    */
   disambiguator?: string | null
@@ -72,6 +72,14 @@ export interface InvoiceFilePath {
   fileName: string
   /** フォルダとファイル名を '/' で連結したもの。 */
   fullPath: string
+}
+
+/**
+ * メールに添付する・ダウンロードするときの請求書のファイル名（039。番号の代わり）。
+ * 例: 20260827_8月分業務委託.pdf（保存するときと同じ形）
+ */
+export function invoiceFileName(issueDate: string, subject: string): string {
+  return buildInvoiceFilePath({ partnerCategory: null, partnerName: '-', issueDate, subject, categoryMap: {} }).fileName
 }
 
 export function buildInvoiceFilePath(input: InvoiceFilePathInput): InvoiceFilePath {

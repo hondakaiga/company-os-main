@@ -188,8 +188,9 @@ function Section({
     <section className="panel">
       <h2>{title}</h2>
 
+      {/* スマホでは 1 行を「項目名」と「金額・印・消す」の 2 段に組み直す（globals.css の .slip-lines） */}
       <div className="table-scroll">
-        <table>
+        <table className="slip-lines">
           <thead>
             <tr>
               <th>項目</th>
@@ -203,7 +204,7 @@ function Section({
           <tbody>
             {rows.map((row) => (
               <tr key={row.key}>
-                <td>
+                <td className="slip-name">
                   <input
                     name={`${section}_name`}
                     value={row.name}
@@ -212,7 +213,7 @@ function Section({
                     aria-label={`${title}の項目名`}
                   />
                 </td>
-                <td className="amount">
+                <td className="amount slip-amount">
                   <input
                     name={`${section}_amount`}
                     type="text"
@@ -224,24 +225,24 @@ function Section({
                       })
                     }
                     aria-label={`${title}の金額`}
-                    style={{ width: '8em', textAlign: 'right' }}
+                    placeholder="0"
                   />
                 </td>
                 {earning && (
-                  <td>
+                  <td className="slip-flag">
                     <input type="hidden" name={`${section}_taxable`} value={row.taxable ? '1' : '0'} />
-                    <label className="choice">
+                    <label>
                       <input
                         type="checkbox"
                         checked={!row.taxable}
                         onChange={(event) => update(row.key, { taxable: !event.target.checked, taxableTouched: true })}
                         aria-label={`${row.name || title}を${taxLabel}にする`}
                       />
-                      <span className="sr-only">{taxLabel}</span>
+                      <span className="slip-flag-text">{taxLabel}</span>
                     </label>
                   </td>
                 )}
-                <td className="row-actions">
+                <td className="slip-remove">
                   <button
                     type="button"
                     className="button secondary"
@@ -547,6 +548,7 @@ export function PayslipForm({
   bonusEnabled,
   taxRound,
   lockTarget = false,
+  autoCalcEnabled = false,
 }: {
   values: PayslipFormValues
   members: ReadonlyArray<PayslipMemberOption>
@@ -565,6 +567,8 @@ export function PayslipForm({
   taxRound: RoundMode
   /** 訂正版のとき、種類と対象の年月を動かさない（元の明細と同じにする。038） */
   lockTarget?: boolean
+  /** 給与の自動計算（契約機能）を使う会社か。使わない会社には計算の欄を出さない */
+  autoCalcEnabled?: boolean
 }) {
   const [state, formAction] = useActionState(savePayslipAction, IDLE)
   const formRef = useRef<HTMLFormElement>(null)
@@ -763,15 +767,17 @@ export function PayslipForm({
         suggestions={SUGGESTED_ITEMS[kind].earnings}
       />
 
-      <PayrollCalculator
-        kind={kind}
-        payslipId={values.payslipId}
-        formRef={formRef}
-        earnings={earnings}
-        setEarnings={setEarnings}
-        deductions={deductions}
-        setDeductions={setDeductions}
-      />
+      {autoCalcEnabled && (
+        <PayrollCalculator
+          kind={kind}
+          payslipId={values.payslipId}
+          formRef={formRef}
+          earnings={earnings}
+          setEarnings={setEarnings}
+          deductions={deductions}
+          setDeductions={setDeductions}
+        />
+      )}
 
       <Section
         section="deduction"

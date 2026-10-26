@@ -166,13 +166,8 @@ async function main(): Promise<void> {
       }
 
       // ── 会社設定 ────────────────────────────────────────────
-      //   ここでは会社名だけを入れる。登録番号・振込先・端数処理・接頭辞などは
-      //   管理画面から設定する。スクリプトに書くとハードコードになる。
-      await tx`
-        insert into public.organization_settings (organization_id, key, value)
-        values (${organizationId}, 'invoice_number_prefix', ${tx.json(options.slug.toUpperCase())})
-        on conflict (organization_id, key) do nothing
-      `
+      //   ここでは何も入れない。登録番号・振込先・端数処理などは管理画面から設定する。
+      //   スクリプトに書くとハードコードになる（請求書番号の接頭辞は 039 で使わなくなった）。
 
       console.log(`組織を作成しました: ${options.name} (${options.slug})`)
       console.log(`  organization_id : ${organizationId}`)

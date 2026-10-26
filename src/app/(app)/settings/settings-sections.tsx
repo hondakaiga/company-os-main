@@ -163,33 +163,17 @@ export function InvoiceTab({ settings }: { settings: OrganizationSettings }) {
       <section className="panel">
         <h2>請求書</h2>
         <Form action={updateInvoiceSettings}>
-          <div className="field-row">
-            <Field
-              label="請求書番号の接頭辞"
-              name="invoice_number_prefix"
-              required
-              hint={`「${settings.invoice_number_prefix}-2026-0001」の形。年の途中で変えないでください。`}
-            >
-              <TextInput
-                name="invoice_number_prefix"
-                defaultValue={settings.invoice_number_prefix}
-                required
-                hint
-              />
-            </Field>
-
-            <Field label="消費税の端数処理" name="tax_round" required>
-              <Select
-                name="tax_round"
-                defaultValue={settings.tax_round}
-                options={[
-                  { value: 'round', label: '四捨五入' },
-                  { value: 'ceil', label: '切り上げ' },
-                  { value: 'floor', label: '切り捨て' },
-                ]}
-              />
-            </Field>
-          </div>
+          <Field label="消費税の端数処理" name="tax_round" required>
+            <Select
+              name="tax_round"
+              defaultValue={settings.tax_round}
+              options={[
+                { value: 'round', label: '四捨五入' },
+                { value: 'ceil', label: '切り上げ' },
+                { value: 'floor', label: '切り捨て' },
+              ]}
+            />
+          </Field>
 
           <Field
             label="メール件名"
@@ -444,7 +428,8 @@ export function PayrollTab({ settings }: { settings: OrganizationSettings }) {
         </Form>
       </section>
 
-      {settings.payslip_enabled && (
+      {/* 給与の自動計算は契約機能（会社設定には出さない）。使う会社だけ前提の欄を出す */}
+      {settings.payslip_enabled && settings.payroll_auto_calc_enabled && (
         <section className="panel">
           <h2>給与計算の前提</h2>
           <Form

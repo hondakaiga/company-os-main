@@ -79,6 +79,9 @@ const config = [
       // 本人確認に成功した直後に、そのアドレスで招待されたメンバーへ紐付ける。
       // まだ誰にも紐付いていないメンバーしか書き換えない。
       'src/modules/auth/link-membership.ts',
+      // ログイン画面の会社名（2026-10-26 利用者が承認）。ログイン前は何も読めない。
+      // 利用中の会社がちょうど 1 社のときに、その名前の列だけを読む。
+      'src/modules/organizations/login-name.ts',
       'src/app/api/webhooks/**/*.ts',
       'src/app/api/cron/**/*.ts',
     ],

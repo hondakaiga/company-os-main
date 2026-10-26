@@ -144,9 +144,6 @@ export async function updateCompanyInfo(
 // ---------------------------------------------------------------------------
 
 const invoiceSettingsSchema = z.object({
-  invoice_number_prefix: z
-    .string()
-    .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/, '接頭辞は英数字・ハイフン・アンダースコアのみです。'),
   tax_round: z.enum(['ceil', 'floor', 'round']),
 })
 
@@ -155,7 +152,6 @@ export async function updateInvoiceSettings(
   formData: FormData,
 ): Promise<ActionResult> {
   const parsed = invoiceSettingsSchema.safeParse({
-    invoice_number_prefix: requiredText(formData, 'invoice_number_prefix'),
     tax_round: requiredText(formData, 'tax_round'),
   })
 
@@ -170,7 +166,7 @@ export async function updateInvoiceSettings(
       invoice_mail_body_template: formData.get('invoice_mail_body_template') ?? undefined,
     },
     null,
-    '請求書の設定を保存しました。年の途中で接頭辞を変えると、同じ年に別々の接頭辞が混在します。',
+    '請求書の設定を保存しました。',
   )
 }
 

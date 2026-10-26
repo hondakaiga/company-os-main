@@ -13,12 +13,12 @@ const YEN = new Intl.NumberFormat('ja-JP')
  * 送信する / 予約を承認（docs/ui-rules.md 2-5：最も事故が起きやすい画面）。
  *
  * - 送信先を大きく表示し、ここで修正できる
- * - 押す前に「誰に・どの番号を・いくら」送るかを画面内の確認パネルで具体的に示す
+ * - 押す前に「誰に・どの請求書を・いくら」送るかを画面内の確認パネルで具体的に示す
  * - 押した瞬間にボタンを無効化する（ただし二重送信を防ぐ本体は DB）
  */
 export function ApproveForm({
   invoiceId,
-  invoiceNumber,
+  subject,
   partnerName,
   total,
   defaultRecipients,
@@ -30,8 +30,8 @@ export function ApproveForm({
   requestedLabel,
 }: {
   invoiceId: string
-  /** 作りかけは null（承認して送るときに番号が付く。034） */
-  invoiceNumber: string | null
+  /** 請求概要（番号は付けない。039） */
+  subject: string
   partnerName: string
   total: number
   defaultRecipients: string[]
@@ -62,7 +62,7 @@ export function ApproveForm({
     .filter((item) => item !== '')
   const ccNote = ccAddresses.length > 0 ? `\nCC: ${ccAddresses.join(', ')}` : ''
 
-  const label = invoiceNumber ?? '（番号はこのとき付きます）'
+  const label = `「${subject}」`
   const confirmation =
     (mode === 'now'
       ? `「${partnerName}（${addresses.join(', ')}）」に請求書 ${label}（${YEN.format(total)} 円）を今すぐ送信します。\n送信後は内容を変更できません。`
@@ -135,9 +135,9 @@ export function ApproveForm({
   )
 }
 
-export function DiscardForm({ invoiceId, invoiceNumber }: { invoiceId: string; invoiceNumber: string | null }) {
-  // 番号の無い作りかけは、番号を使っていないので「削除」（一覧からも消える。034）
-  const unnumbered = invoiceNumber === null
+export function DiscardForm({ invoiceId, subject, sent }: { invoiceId: string; subject: string; sent: boolean }) {
+  // 一度も取引先に送っていない作りかけは「削除」（一覧からも消える。039）
+  const unnumbered = !sent
   const [state, formAction] = useActionState(discardInvoiceAction, IDLE)
 
   return (
@@ -161,8 +161,8 @@ export function DiscardForm({ invoiceId, invoiceNumber }: { invoiceId: string; i
         pendingLabel="処理しています…"
         confirmation={
           unnumbered
-            ? 'この作りかけの請求書を削除します。\nまだ番号を付けていないので、欠番にはなりません。元に戻せません。'
-            : `請求書 ${invoiceNumber} を破棄します。\n番号は欠番にならないよう「破棄済み」として残り、元に戻せません。`
+            ? 'この作りかけの請求書を削除します（まだ取引先に送っていません）。元に戻せません。'
+            : `請求書「${subject}」を破棄します。\n取引先に送ったものなので「破棄済み」として残り、元に戻せません。`
         }
         danger
       />

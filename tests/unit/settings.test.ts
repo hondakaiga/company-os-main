@@ -12,7 +12,7 @@ describe('parseOrganizationSettings', () => {
 
     expect(warnings).toEqual([])
     expect(settings.tax_round).toBe('round')
-    expect(settings.invoice_number_prefix).toBe('INV')
+    expect(settings.mail_from_name).toBeNull()
     expect(settings.timezone).toBe('Asia/Tokyo')
     expect(settings.allow_self_approval).toBe(false)
   })
@@ -21,18 +21,18 @@ describe('parseOrganizationSettings', () => {
     // Vertex の tax_round = 'ceil' は seed で投入する値であって既定値ではない。
     // ここが 'ceil' になっていたら、実質的なハードコードになっている。
     expect(defaultOrganizationSettings().tax_round).toBe('round')
-    expect(defaultOrganizationSettings().invoice_number_prefix).not.toBe('Vertex')
+    expect(defaultOrganizationSettings().mail_from_name).toBeNull()
   })
 
   it('DB の値で既定値を上書きする', () => {
     const { settings } = parseOrganizationSettings([
       { key: 'tax_round', value: 'ceil' },
-      { key: 'invoice_number_prefix', value: 'Vertex' },
+      { key: 'mail_from_name', value: 'Vertex 経理' },
       { key: 'invoice_registration_number', value: 'T1270001009095' },
     ])
 
     expect(settings.tax_round).toBe('ceil')
-    expect(settings.invoice_number_prefix).toBe('Vertex')
+    expect(settings.mail_from_name).toBe('Vertex 経理')
     expect(settings.invoice_registration_number).toBe('T1270001009095')
   })
 
@@ -49,11 +49,11 @@ describe('parseOrganizationSettings', () => {
   it('不正な値は既定値へフォールバックし、警告を返す', () => {
     const { settings, warnings } = parseOrganizationSettings([
       { key: 'tax_round', value: 'invalid_mode' },
-      { key: 'invoice_number_prefix', value: 'Vertex' },
+      { key: 'mail_from_name', value: 'Vertex 経理' },
     ])
 
     expect(settings.tax_round).toBe('round')
-    expect(settings.invoice_number_prefix).toBe('Vertex') // 壊れた 1 件で全体が落ちない
+    expect(settings.mail_from_name).toBe('Vertex 経理') // 壊れた 1 件で全体が落ちない
     expect(warnings.join('\n')).toContain('tax_round')
   })
 
@@ -86,9 +86,9 @@ describe('parseOrganizationSettings', () => {
 
 describe('toSettingRows', () => {
   it('保存用の行に変換できる', () => {
-    expect(toSettingRows({ tax_round: 'ceil', invoice_number_prefix: 'Vertex' })).toEqual([
+    expect(toSettingRows({ tax_round: 'ceil', mail_from_name: 'Vertex 経理' })).toEqual([
       { key: 'tax_round', value: 'ceil' },
-      { key: 'invoice_number_prefix', value: 'Vertex' },
+      { key: 'mail_from_name', value: 'Vertex 経理' },
     ])
   })
 })
@@ -98,5 +98,21 @@ describe('実績の全体で事業をまとめて見るタブの名前', () => {
     expect(defaultOrganizationSettings().performance_overview_label).toBe('全事業')
     const { settings } = parseOrganizationSettings([{ key: 'performance_overview_label', value: 'グループ全体' }])
     expect(settings.performance_overview_label).toBe('グループ全体')
+  })
+})
+
+describe('契約機能（2026-10-26）', () => {
+  it('契約機能はすべて既定でオフ（会社が契約したものだけ、開発側がオンにする）', async () => {
+    const { CONTRACT_FEATURES } = await import('@/modules/organizations/contract-features')
+    const defaults = defaultOrganizationSettings() as unknown as Record<string, unknown>
+    expect(CONTRACT_FEATURES.length).toBeGreaterThan(0)
+    for (const feature of CONTRACT_FEATURES) {
+      expect(defaults[feature.key], feature.key).toBe(false)
+    }
+  })
+
+  it('給与の自動計算は DB の値でオンにできる', () => {
+    const { settings } = parseOrganizationSettings([{ key: 'payroll_auto_calc_enabled', value: true }])
+    expect(settings.payroll_auto_calc_enabled).toBe(true)
   })
 })

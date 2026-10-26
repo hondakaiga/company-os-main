@@ -33,7 +33,6 @@ import { resolveMailConfig } from '@/modules/mail/resend'
 
 import { ApproveForm, DiscardForm, RecoverForm } from './approve-form'
 import { RecordPaymentForm, VoidPaymentForm } from './payment-forms'
-import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
 export const metadata = { title: '請求書' }
 
@@ -95,7 +94,7 @@ export default async function InvoiceDetailPage({
     <main>
       <div className="page-head">
         <h1>
-          {numberOrDraft(invoice.invoiceNumber)}{' '}
+          {invoice.subject}{' '}
           <span className={`badge tone-${invoiceStatusTone(invoice.status)}`}>{INVOICE_STATUS_LABELS[invoice.status]}</span>
         </h1>
         <a href={`/invoices/${invoice.id}/pdf`} target="_blank" rel="noreferrer" className="button secondary">
@@ -150,7 +149,7 @@ export default async function InvoiceDetailPage({
       {invoice.status === 'discarded' && (
         <p className="notice">
           破棄済みです（{formatJstDateTime(invoice.discardedAt)}
-          {invoice.discardReason !== null ? `／理由: ${invoice.discardReason}` : ''}）。番号は欠番にせず記録として残しています。
+          {invoice.discardReason !== null ? `／理由: ${invoice.discardReason}` : ''}）。取引先に送ったものなので、記録として残しています。
         </p>
       )}
 
@@ -174,6 +173,13 @@ export default async function InvoiceDetailPage({
           <dd>{model.billToLines.join(' ／ ')}</dd>
           <dt>件名</dt>
           <dd>{invoice.subject}</dd>
+          {invoice.invoiceNumber !== null && (
+            <>
+              {/* 034〜038 の間に送った請求書だけ。取引先から番号で問い合わせが来たときの照合用（039 から付けない） */}
+              <dt>以前の請求書番号</dt>
+              <dd>{invoice.invoiceNumber}</dd>
+            </>
+          )}
           <dt>請求日</dt>
           <dd>{formatDate(invoice.issueDate)}</dd>
           <dt>支払期日</dt>
@@ -370,10 +376,9 @@ export default async function InvoiceDetailPage({
       {(sendable || (!isApprover && invoice.status === 'pending_approval')) && (
         <section className="panel">
           <h2>PDF の確認</h2>
-          <iframe className="pdf-frame" src={`/invoices/${invoice.id}/pdf`} title={`${numberOrDraft(invoice.invoiceNumber)} の PDF`} />
+          <iframe className="pdf-frame" src={`/invoices/${invoice.id}/pdf`} title={`${invoice.subject} の PDF`} />
           <p className="muted">
             取引先に届くのはこの PDF です（承認した時点の内容で確定します）。
-            {invoice.invoiceNumber === null && '請求書番号は、承認して送信・予約するときに付きます。'}
           </p>
         </section>
       )}
@@ -395,7 +400,7 @@ export default async function InvoiceDetailPage({
               )}
               <ApproveForm
                 invoiceId={invoice.id}
-                invoiceNumber={invoice.invoiceNumber}
+                subject={invoice.subject}
                 partnerName={invoice.billTo.name}
                 total={invoice.total}
                 defaultRecipients={invoice.recipients}
@@ -422,7 +427,7 @@ export default async function InvoiceDetailPage({
             )}
             {invoice.status === 'sent' && can(context.role, 'invoice.create') && (
               <Link href={`/invoices/new?from=${invoice.id}`} className="button secondary">
-                訂正して再発行（新しい番号）
+                訂正して再発行
               </Link>
             )}
             {can(context.role, 'invoice.create') && invoice.status !== 'discarded' && (
@@ -432,11 +437,11 @@ export default async function InvoiceDetailPage({
             )}
           </div>
           {invoice.status === 'sent' && (
-            <p className="muted">送信済みの請求書は変更できません。誤りがあった場合は、新しい番号で再発行してください。</p>
+            <p className="muted">送信済みの請求書は変更できません。誤りがあった場合は「訂正して再発行」から作り直して送ってください。</p>
           )}
           {discardable && (
             <div style={{ marginTop: 16 }}>
-              <DiscardForm invoiceId={invoice.id} invoiceNumber={invoice.invoiceNumber} />
+              <DiscardForm invoiceId={invoice.id} subject={invoice.subject} sent={invoice.sentAt !== null || invoice.invoiceNumber !== null} />
             </div>
           )}
         </section>

@@ -49,8 +49,7 @@ export const organizationSettingsSchema = z.object({
   bank_account_holder: z.string().nullable().default(null),
 
   // ── 請求書 ────────────────────────────────────────────────
-  /** 請求書番号の接頭辞。例: 'Vertex' → Vertex-2026-0001 */
-  invoice_number_prefix: z.string().min(1).max(32).default('INV'),
+  // 請求書番号の接頭辞（invoice_number_prefix）は 039 で使わなくなった（請求書に番号を付けない。ADR 0024）
   /** 消費税の端数処理。会社ごとに異なる。 */
   tax_round: z.enum(['ceil', 'floor', 'round']).default('round'),
   /** 請求書メールの件名テンプレート。 */
@@ -139,6 +138,12 @@ export const organizationSettingsSchema = z.object({
    * オンにすると、雇用の方に毎月の給与とは別の「賞与明細書」を作れる（同じ月に 1 枚まで）。
    */
   payroll_bonus_enabled: z.boolean().default(false),
+  /**
+   * 給与の自動計算を使うか（契約機能。2026-10-26。src/modules/organizations/contract-features.ts）。
+   * 会社設定の画面には出さず、開発側が `npm run setup:features` で切り替える。既定は使わない。
+   * オフのときは、明細の行を手で入れる（計算の欄・個人の給与計算の設定・給与計算の前提を出さない）。
+   */
+  payroll_auto_calc_enabled: z.boolean().default(false),
 
   // ── LINE 通知 ─────────────────────────────────────────────
   /**

@@ -21,6 +21,7 @@ import { resolveMailConfig } from '@/modules/mail/resend'
 import { listPartners } from '@/modules/partners/repository'
 import { parseEmailList } from '@/modules/shared/domain/email-list'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
+import { invoiceLabel } from '@/modules/shared/domain/document-number'
 import { integer, list, requiredText, text } from '@/modules/shared/form-data'
 
 import { calcDueDate, formatPlainDate, parsePlainDate } from './domain/due-date'
@@ -41,7 +42,6 @@ import {
 import { loadOrganizationProfile, renderPdfFor, storeInvoicePdf } from './profile'
 import { deliverInvoice } from './send/delivery'
 import {
-  assignInvoiceNumber,
   beginInvoiceSend,
   discardInvoice,
   getInvoice,
@@ -242,7 +242,6 @@ export async function saveInvoiceAction(
     targetType: 'invoice',
     targetId: savedId,
     after: {
-      invoiceNumber: result['invoice_number'],
       partnerId: partner.id,
       subject,
       total: result['total'],
@@ -290,7 +289,7 @@ export async function approveInvoiceAction(
   const loaded = await getInvoice(context.organizationId, invoiceId)
   if (loaded === null) return failure('請求書が見つかりません。')
   const { items } = loaded
-  let { invoice } = loaded
+  const { invoice } = loaded
 
   if (!canSendInvoice(invoice.status, context.role)) {
     return failure(describeInvoiceReason('not_sendable'))
@@ -308,11 +307,8 @@ export async function approveInvoiceAction(
     )
   }
 
-  // 番号は承認者が送信・予約するときに付ける（034）。PDF に載るので、PDF を作る前に付ける。
-  // 一度付いた番号は、このあと送信に失敗しても変わらない（作り直しても同じ番号）。
-  const numbered = await assignInvoiceNumber(invoiceId)
-  if (!numbered.ok) return failure(reasonMessage(numbered))
-  invoice = { ...invoice, invoiceNumber: String(numbered['invoice_number']) }
+  // 請求書には番号を付けない（039・ADR 0024）。取引先・請求日・請求概要で見分ける
+  const label = invoiceLabel({ subject: invoice.subject, partnerName: invoice.billTo.name })
 
   // 承認者が見る PDF を、この時点の内容で作って保存する（ADR 0007 決定 3）
   const partners = await listPartners(context.organizationId)
@@ -343,7 +339,7 @@ export async function approveInvoiceAction(
       targetType: 'invoice',
       targetId: invoiceId,
       after: {
-        invoiceNumber: invoice.invoiceNumber,
+        subject: invoice.subject,
         scheduledAt,
         recipients: cleanedRecipients,
         cc: cleanedCc,
@@ -353,7 +349,7 @@ export async function approveInvoiceAction(
     })
 
     return success(
-      `${invoice.invoiceNumber} の予約を承認しました。${formatJstDateTime(scheduledAt)} に ` +
+      `${label} の予約を承認しました。${formatJstDateTime(scheduledAt)} に ` +
         `${cleanedRecipients.join(', ')}${ccText} へ送信されます。予約を取り消す場合は「修正」または「破棄」してください。`,
     )
   }
@@ -362,7 +358,7 @@ export async function approveInvoiceAction(
     action: 'invoice.approved',
     targetType: 'invoice',
     targetId: invoiceId,
-    after: { invoiceNumber: invoice.invoiceNumber, recipients: cleanedRecipients, cc: cleanedCc, total: invoice.total, pdfFileId },
+    after: { subject: invoice.subject, recipients: cleanedRecipients, cc: cleanedCc, total: invoice.total, pdfFileId },
   })
 
   const delivered = await deliverInvoice(context.organizationId, invoiceId)
@@ -375,7 +371,7 @@ export async function approveInvoiceAction(
       action: 'invoice.send_failed',
       targetType: 'invoice',
       targetId: invoiceId,
-      after: { invoiceNumber: invoice.invoiceNumber, error: delivered.message },
+      after: { subject: invoice.subject, error: delivered.message },
     })
     return failure(
       `送信に失敗しました。承認は残っているので、原因を直してから「再送する」を押してください。\n${delivered.message}`,
@@ -386,7 +382,7 @@ export async function approveInvoiceAction(
     action: 'invoice.sent',
     targetType: 'invoice',
     targetId: invoiceId,
-    after: { invoiceNumber: invoice.invoiceNumber, recipients: delivered.recipients, total: invoice.total },
+    after: { subject: invoice.subject, recipients: delivered.recipients, total: invoice.total },
   })
 
   // LINE へ知らせる（管理者へ）
@@ -394,7 +390,7 @@ export async function approveInvoiceAction(
     organizationId: context.organizationId,
     event: 'invoice_sent',
     context: {
-      title: invoice.invoiceNumber ?? invoice.subject,
+      title: invoice.subject,
       amount: invoice.total,
       path: `${INVOICES_PATH}/${invoiceId}`,
     },
@@ -405,7 +401,7 @@ export async function approveInvoiceAction(
     : ''
 
   return success(
-    `${invoice.invoiceNumber}（${YEN.format(invoice.total)} 円）を ${delivered.recipients.join(', ')}${ccText} に送信しました。${safe}`,
+    `${label}（${YEN.format(invoice.total)} 円）を ${delivered.recipients.join(', ')}${ccText} に送信しました。${safe}`,
   )
 }
 
@@ -439,16 +435,18 @@ export async function discardInvoiceAction(
     targetType: 'invoice',
     targetId: invoiceId,
     before: { status: invoice.status },
-    after: { invoiceNumber: invoice.invoiceNumber, reason },
+    after: { subject: invoice.subject, reason },
   })
 
   revalidatePath(INVOICES_PATH)
   revalidatePath(`${INVOICES_PATH}/${invoiceId}`)
 
-  // 番号の無い作りかけは、番号を使っていないので「削除」になり、一覧からも消える（034）
-  if (invoice.invoiceNumber === null) redirect(`${INVOICES_PATH}?deleted=1`)
+  // 一度も取引先に送っていない作りかけは「削除」になり、一覧からも消える（039。番号の有無ではなく送ったかで見分ける）
+  if (invoice.sentAt === null && invoice.invoiceNumber === null) redirect(`${INVOICES_PATH}?deleted=1`)
 
-  return success(`${invoice.invoiceNumber} を破棄しました。番号は欠番にならないよう、破棄済みとして残ります。`)
+  return success(
+    `${invoiceLabel({ subject: invoice.subject, partnerName: invoice.billTo.name })} を破棄しました。取引先に送ったものなので、破棄済みとして残ります。`,
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -476,7 +474,7 @@ export async function recoverStuckInvoiceAction(
     targetType: 'invoice',
     targetId: invoiceId,
     after: {
-      invoiceNumber: loaded.invoice.invoiceNumber,
+      subject: loaded.invoice.subject,
       recoveredFromStuckSending: true,
       status,
     },
@@ -550,7 +548,7 @@ export async function recordInvoicePaymentAction(
     targetType: 'invoice',
     targetId: invoiceId,
     after: {
-      invoiceNumber: loaded.invoice.invoiceNumber,
+      subject: loaded.invoice.subject,
       paymentId: result['payment_id'],
       paidOn,
       amount,
@@ -605,7 +603,7 @@ export async function voidInvoicePaymentAction(
     targetType: 'invoice',
     targetId: invoiceId,
     after: {
-      invoiceNumber: loaded.invoice.invoiceNumber,
+      subject: loaded.invoice.subject,
       paymentId,
       reason,
     },

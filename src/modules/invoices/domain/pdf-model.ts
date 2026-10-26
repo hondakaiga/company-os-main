@@ -19,7 +19,6 @@ import { buildBillTo } from './bill-to'
 import { formatDate } from './invoice'
 
 export interface PdfInvoiceInput {
-  invoiceNumber: string
   issueDate: string
   dueDate: string
   subject: string
@@ -73,7 +72,6 @@ export interface PdfRow {
 
 export interface PdfModel {
   title: string
-  invoiceNumber: string
   issueDate: string
   billToLines: string[]
   issuerLines: string[]
@@ -180,7 +178,6 @@ export function buildPdfModel(invoice: PdfInvoiceInput, issuer: PdfIssuerInput):
 
   return {
     title: '請求書',
-    invoiceNumber: invoice.invoiceNumber,
     issueDate: formatDate(invoice.issueDate),
     billToLines: billTo.lines,
     issuerLines,

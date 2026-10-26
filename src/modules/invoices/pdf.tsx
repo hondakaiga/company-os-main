@@ -117,10 +117,10 @@ function InvoiceDocument({ model }: { model: PdfModel }) {
   const lastBillTo = model.billToLines.length - 1
 
   return (
-    <Document title={`${model.title} ${model.invoiceNumber}`} language="ja">
+    <Document title={`${model.title} ${model.subject}`} language="ja">
       <Page size="A4" style={styles.page} wrap>
         <View style={styles.meta} fixed>
-          <Text>請求書番号 {model.invoiceNumber}</Text>
+          {/* 請求書番号は載せない（039・ADR 0024） */}
           <Text>発行日 {model.issueDate}</Text>
         </View>
 

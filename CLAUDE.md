@@ -44,10 +44,10 @@ const bankName = 'みずほ銀行'
 ```ts
 const settings = await getOrganizationSettings(organizationId)
 const taxRound = settings.tax_round
-const prefix = settings.invoice_number_prefix
+const fromName = settings.mail_from_name
 ```
 
-会社名・登録番号・振込先・勘定科目・立替者・税率端数処理・請求書番号接頭辞・締め日・
+会社名・登録番号・振込先・勘定科目・立替者・税率端数処理・締め日・
 メールテンプレート・ファイル区分は、**すべて `organization_settings` で管理**します。
 
 新しい会社固有の値が必要になったら、`src/modules/organizations/settings.ts` に key を追加してください。
@@ -63,7 +63,7 @@ tax_round: z.enum(['ceil','floor','round']).default('round')  // ○ 一般的�
 tax_round: z.enum(['ceil','floor','round']).default('ceil')   // × Vertex に寄せている
 ```
 
-Vertex 固有の値（`tax_round = 'ceil'`、`invoice_number_prefix = 'Vertex'`）は
+Vertex 固有の値（`tax_round = 'ceil'` など）は
 `scripts/seed-organization.ts` で投入します。
 
 ### 2-3. 全業務テーブルに organization_id と RLS

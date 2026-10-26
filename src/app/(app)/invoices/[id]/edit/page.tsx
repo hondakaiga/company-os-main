@@ -35,7 +35,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
   return (
     <main>
       <div className="page-head">
-        <h1>{invoice.invoiceNumber ?? '作りかけの請求書'} を修正</h1>
+        <h1>「{invoice.subject}」を修正</h1>
       </div>
       <p>
         <Link href={`/invoices/${id}`}>← 請求書に戻る</Link>
@@ -59,7 +59,6 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
           sendMode: invoice.requestedSendMode,
           sendAt: requestedAt !== null ? `${requestedAt.date}T${requestedAt.time}` : null,
           invoiceId: invoice.id,
-          invoiceNumber: invoice.invoiceNumber,
           partnerId: invoice.partnerId,
           bankAccountId: invoice.bankAccountId,
           bankLabel: invoice.bank?.label ?? null,

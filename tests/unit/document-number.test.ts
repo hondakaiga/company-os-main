@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
-import { numberOrDraft, previewNumber } from '@/modules/shared/domain/document-number'
+import { invoiceLabel } from '@/modules/shared/domain/document-number'
 
-describe('番号の見せ方（034: 番号は送るときに付く）', () => {
-  it('番号があればそのまま、無ければ作りかけと出す', () => {
-    expect(numberOrDraft('INV-2026-0001')).toBe('INV-2026-0001')
-    expect(numberOrDraft(null)).toBe('番号なし（作りかけ）')
+describe('請求書の呼び名（039。番号の代わり）', () => {
+  it('請求概要と宛先で呼ぶ', () => {
+    expect(invoiceLabel({ subject: '8月分 業務委託', partnerName: '株式会社サンプル' })).toBe(
+      '「8月分 業務委託」（株式会社サンプル 宛）',
+    )
   })
 
-  it('PDF の下見では、いつ番号が付くかを書く', () => {
-    expect(previewNumber('PAY-2026-0003', 'payslip')).toBe('PAY-2026-0003')
-    expect(previewNumber(null, 'invoice')).toContain('承認して送るとき')
-    expect(previewNumber(null, 'payslip')).toContain('送るとき')
+  it('宛先が無ければ請求概要だけ', () => {
+    expect(invoiceLabel({ subject: '8月分 業務委託' })).toBe('「8月分 業務委託」')
+    expect(invoiceLabel({ subject: '8月分 業務委託', partnerName: null })).toBe('「8月分 業務委託」')
+  })
+
+  it('請求概要が空でも何の請求書か分かる言葉を出す', () => {
+    expect(invoiceLabel({ subject: '  ' })).toBe('「（請求概要なし）」')
   })
 })

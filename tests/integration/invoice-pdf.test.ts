@@ -32,7 +32,6 @@ function sample(lineCount: number) {
 
   return buildPdfModel(
     {
-      invoiceNumber: 'BETA-2026-0001',
       issueDate: '2026-09-20',
       dueDate: '2026-10-31',
       subject: '9月分 業務委託費',

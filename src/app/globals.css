@@ -1120,6 +1120,7 @@ main > .page-head { margin: 28px 0 14px; }
   justify-content: center;
   gap: 22px;
   padding: 64px clamp(32px, 6vw, 88px);
+  align-items: flex-start;
   color: #ffffff;
   background:
     radial-gradient(520px 360px at 85% 12%, rgba(56, 230, 196, 0.22), transparent 70%),
@@ -1141,15 +1142,6 @@ main > .page-head { margin: 28px 0 14px; }
 
 .auth-logo { display: block; align-self: flex-start; width: auto; height: 52px; }
 
-.auth-lead {
-  margin: 0;
-  max-width: 22em;
-  font-size: 1.05rem;
-  font-weight: 500;
-  line-height: 1.8;
-  color: rgba(255, 255, 255, 0.8);
-  letter-spacing: 0.04em;
-}
 
 .auth-main {
   display: flex;
@@ -1170,6 +1162,17 @@ main > .page-head { margin: 28px 0 14px; }
   box-shadow: var(--shadow-md);
 }
 
+.auth-org {
+  display: inline-block;
+  margin: 0 0 14px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
 .auth-card h1 { margin: 0 0 6px; font-size: 1.35rem; }
 .auth-card > .muted:first-of-type { margin-top: 0; }
 .auth-note { margin: 24px 0 0; font-size: 0.82rem; }
@@ -1179,7 +1182,6 @@ main > .page-head { margin: 28px 0 14px; }
   .auth { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .auth-brand { padding: 28px 24px 26px; gap: 10px; }
   .auth-logo { height: 30px; }
-  .auth-lead { font-size: 0.86rem; }
   .auth-main { justify-content: flex-start; padding: 24px 16px 40px; }
   .auth-card { padding: 26px 20px; border-radius: 14px; }
 }
@@ -2030,3 +2032,30 @@ textarea[rows='2'] { min-height: 64px; }
 .date-select { display: flex; gap: 8px; flex-wrap: wrap; }
 .date-select select { width: auto; min-width: 5.5em; }
 .date-select select:first-child { min-width: 11em; }
+
+/* 明細の行（給与明細・支払明細書の作成画面）。2026-10-26 スマホで 4 列が窮屈だったため組み直す */
+table.slip-lines td { vertical-align: middle; }
+table.slip-lines .slip-name { width: 100%; min-width: 12em; }
+table.slip-lines .slip-amount input { width: 9em; text-align: right; font-variant-numeric: tabular-nums; }
+table.slip-lines .slip-flag label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
+table.slip-lines .slip-flag-text { display: none; }
+table.slip-lines .slip-remove .button { width: auto; min-width: 0; padding: 6px 12px; font-size: 0.85rem; white-space: nowrap; }
+@media (max-width: 640px) {
+  .table-scroll:has(> table.slip-lines) { overflow-x: visible; background: none; }
+  table.slip-lines, table.slip-lines tbody { display: block; width: 100%; min-width: 0; }
+  table.slip-lines thead { display: none; }
+  table.slip-lines tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px 10px;
+    align-items: center;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  table.slip-lines tr:has(.slip-flag) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  table.slip-lines td { display: block; padding: 0; border: 0; min-width: 0 !important; max-width: none !important; }
+  table.slip-lines .slip-name { grid-column: 1 / -1; }
+  table.slip-lines .slip-amount input { width: 100%; }
+  table.slip-lines .slip-flag-text { display: inline; font-size: 0.85rem; color: var(--text-muted); }
+  table.slip-lines tbody tr:hover > td { background: none; }
+}

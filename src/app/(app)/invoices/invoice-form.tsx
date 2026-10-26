@@ -43,7 +43,6 @@ export const NEW_PARTNER = '__new__'
 
 export interface InvoiceFormDefaults {
   invoiceId: string | null
-  invoiceNumber: string | null
   partnerId: string | null
   issueDate: string
   dueDate: string | null
@@ -616,7 +615,6 @@ export function InvoiceForm({
       <p className="muted">
         保存すると「送信待ち」になります。この時点では取引先に送信されません。
         承認者（管理者）が PDF を確認して「送信する」または「予約を承認」を押したときに送られます。
-        {defaults.invoiceNumber !== null ? `番号 ${defaults.invoiceNumber} は変わりません。` : '請求書番号は、承認者が送信・予約するときに自動で付きます（作りかけのうちは番号を使わないので、削除しても欠番になりません）。'}
       </p>
 
       <SubmitButton disabled={!parsed.ok} label={defaults.invoiceId === null ? '保存する（送信待ちにする）' : '修正を保存する'} />

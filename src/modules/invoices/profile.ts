@@ -24,7 +24,6 @@ import { isAccountType, type BankAccountSnapshot } from '@/modules/bank-accounts
 import { buildPdfModel, type PdfIssuerInput, type PdfModel } from './domain/pdf-model'
 import { renderInvoicePdf } from './pdf'
 import type { Invoice, InvoiceItem } from './repository'
-import { previewNumber } from '@/modules/shared/domain/document-number'
 
 // ---------------------------------------------------------------------------
 // 会社情報（PDF の発行者欄・メールの差出人）
@@ -98,7 +97,6 @@ function accountTypeOrNull(value: string): 'ordinary' | 'checking' | null {
 export function pdfModelFor(invoice: Invoice, items: readonly InvoiceItem[], profile: OrganizationProfile): PdfModel {
   return buildPdfModel(
     {
-      invoiceNumber: previewNumber(invoice.invoiceNumber, 'invoice'),
       issueDate: invoice.issueDate,
       dueDate: invoice.dueDate,
       subject: invoice.subject,
@@ -131,7 +129,7 @@ export function pdfModelFor(invoice: Invoice, items: readonly InvoiceItem[], pro
  * 承認時の PDF を保存し、ファイル ID を返す。
  *
  * 保存先: {区分フォルダ}/{取引先名}/{YYYYMMDD}_{請求概要}.pdf
- * 同名があれば請求書番号を付ける。修正して承認し直した場合は時刻も付ける。
+ * 同名があれば時刻を付ける（請求書番号は付けない。039）。
  */
 export async function storeInvoicePdf(input: {
   invoice: Invoice
@@ -149,18 +147,14 @@ export async function storeInvoicePdf(input: {
   }
 
   const plain = buildInvoiceFilePath(base)
-  const withNumber = buildInvoiceFilePath({ ...base, disambiguator: input.invoice.invoiceNumber })
   const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14)
-  const withStamp = buildInvoiceFilePath({
-    ...base,
-    disambiguator: `${input.invoice.invoiceNumber}_${stamp}`,
-  })
+  const withStamp = buildInvoiceFilePath({ ...base, disambiguator: stamp })
 
   return storeDocument({
     organizationId: input.invoice.organizationId,
     uploadedBy: input.uploadedBy,
     folders: ['invoices', ...plain.folders],
-    fileNames: [plain.fileName, withNumber.fileName, withStamp.fileName],
+    fileNames: [plain.fileName, withStamp.fileName],
     mimeType: 'application/pdf',
     bytes: input.pdf,
   })

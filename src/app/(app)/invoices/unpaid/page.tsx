@@ -215,13 +215,13 @@ export default async function UnpaidInvoicesPage() {
             <h2>請求書ごと（{summary.open.length} 件）</h2>
             <p className="muted">
               支払期日の古い順に並べています。
-              催促するかどうかを決めるのに要る 4 つ（番号・請求先・期日・未入金額）を左に寄せています。
+              催促するかどうかを決めるのに要る 4 つ（請求日・請求先・期日・未入金額）を左に寄せています。
             </p>
             <div className="table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>請求書番号</th>
+                    <th>請求日</th>
                     <th>請求先</th>
                     <th>支払期日</th>
                     <th className="amount">未入金額</th>
@@ -242,7 +242,7 @@ export default async function UnpaidInvoicesPage() {
                         className={state === 'overdue' ? 'row-overdue' : undefined}
                       >
                         <td>
-                          <Link href={`/invoices/${row.invoiceId}`}>{row.invoiceNumber}</Link>
+                          <Link href={`/invoices/${row.invoiceId}`}>{formatDate(row.issueDate)}</Link>
                         </td>
                         <td>{row.partnerName === '' ? '（宛名なし）' : row.partnerName}</td>
                         <td>
@@ -257,7 +257,9 @@ export default async function UnpaidInvoicesPage() {
                             {RECEIVABLE_STATE_LABELS[state]}
                           </span>
                         </td>
-                        <td>{row.subject}</td>
+                        <td>
+                          <Link href={`/invoices/${row.invoiceId}`}>{row.subject}</Link>
+                        </td>
                         <td className="amount">{YEN.format(row.total)} 円</td>
                         <td className="amount">
                           {row.paidTotal === 0 ? '—' : `${YEN.format(row.paidTotal)} 円`}

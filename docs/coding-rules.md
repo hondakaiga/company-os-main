@@ -43,7 +43,7 @@ export function isOverdue(dueDate: PlainDate): boolean {
 | 型・インターフェース | PascalCase | `InvoiceTotals` |
 | 定数 | UPPER_SNAKE_CASE | `SEQUENCE_DIGITS` |
 | DB のテーブル・列 | snake_case（複数形のテーブル） | `invoice_items`, `organization_id` |
-| 設定の key | snake_case | `tax_round`, `invoice_number_prefix` |
+| 設定の key | snake_case | `tax_round`, `mail_from_name` |
 
 DB は snake_case、TypeScript は camelCase です。境界（repository 層）で変換します。
 

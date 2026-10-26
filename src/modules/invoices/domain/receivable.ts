@@ -26,7 +26,8 @@ export const DUE_SOON_DAYS = 7
 /** 未入金 1 件分。ビュー v_invoice_receivables の 1 行に対応する。 */
 export interface Receivable {
   invoiceId: string
-  invoiceNumber: string
+  /** 034〜038 の間に送った請求書だけが持つ番号（039 から付けない） */
+  invoiceNumber: string | null
   partnerId: string
   /** 請求した時点の宛名（取引先マスタを直しても変わらない）。 */
   partnerName: string
@@ -173,7 +174,13 @@ export function summariseReceivables(
 ): ReceivableSummary {
   const open = receivables
     .filter((item) => item.outstanding > 0)
-    .sort((a, b) => (a.dueDate === b.dueDate ? a.invoiceNumber.localeCompare(b.invoiceNumber) : a.dueDate.localeCompare(b.dueDate)))
+    // 期日の早い順。同じ期日なら請求日、請求概要の順（番号は付けないので使わない。039）
+    .sort(
+      (a, b) =>
+        a.dueDate.localeCompare(b.dueDate) ||
+        a.issueDate.localeCompare(b.issueDate) ||
+        a.subject.localeCompare(b.subject, 'ja'),
+    )
 
   const aging = emptyAging()
   const partners = new Map<string, PartnerReceivable>()

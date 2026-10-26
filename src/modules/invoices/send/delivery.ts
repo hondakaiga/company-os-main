@@ -12,6 +12,7 @@ import 'server-only'
 
 import { recordSystemAudit } from '@/modules/audit/record'
 import { readDocument } from '@/modules/files/documents'
+import { invoiceFileName } from '@/modules/files/domain/file-naming'
 import { recordEmail } from '@/modules/mail/repository'
 import { createResendProvider, resolveMailConfig } from '@/modules/mail/resend'
 
@@ -25,8 +26,8 @@ import {
 } from './system-repository'
 
 export type DeliveryOutcome =
-  | { ok: true; invoiceNumber: string; recipients: string[]; safeMode: boolean }
-  | { ok: false; invoiceNumber: string | null; message: string }
+  | { ok: true; subject: string; recipients: string[]; safeMode: boolean }
+  | { ok: false; subject: string | null; message: string }
 
 /**
  * 「送信中」になった請求書を実際に送る。
@@ -48,7 +49,7 @@ export async function deliverInvoice(
   const loaded = system
     ? await getInvoiceForSystem(organizationId, invoiceId)
     : await getInvoice(organizationId, invoiceId)
-  if (loaded === null) return { ok: false, invoiceNumber: null, message: '請求書が見つかりません。' }
+  if (loaded === null) return { ok: false, subject: null, message: '請求書が見つかりません。' }
 
   const { invoice } = loaded
 
@@ -59,15 +60,12 @@ export async function deliverInvoice(
 
   const fail = async (message: string): Promise<DeliveryOutcome> => {
     await finish(false, message)
-    return { ok: false, invoiceNumber: invoice.invoiceNumber, message }
+    return { ok: false, subject: invoice.subject, message }
   }
 
   if (invoice.status !== 'sending') {
-    return { ok: false, invoiceNumber: invoice.invoiceNumber, message: 'この請求書は送信中ではありません。' }
+    return { ok: false, subject: invoice.subject, message: 'この請求書は送信中ではありません。' }
   }
-  // 送信中のものには必ず番号がある（034 の CHECK）。型のために確かめる
-  const invoiceNumber = invoice.invoiceNumber
-  if (invoiceNumber === null) return fail('請求書番号がありません。承認し直してください。')
   if (invoice.pdfFileId === null) return fail('送信する PDF がありません。承認し直してください。')
 
   const profile = system
@@ -108,7 +106,8 @@ export async function deliverInvoice(
     ...(settings.contact_email !== null ? { replyTo: [settings.contact_email] } : {}),
     subject: mail.subject,
     text: mail.text,
-    attachments: [{ filename: `${invoiceNumber}.pdf`, content: pdf.bytes, contentType: 'application/pdf' }],
+    // 番号は付けない（039）。ファイル名は「請求日_請求概要.pdf」
+    attachments: [{ filename: invoiceFileName(invoice.issueDate, invoice.subject), content: pdf.bytes, contentType: 'application/pdf' }],
     // 同じ試行を二重に送らない（ADR 0007 決定 5）
     idempotencyKey: `invoice-${invoice.id}-${invoice.sendAttempts}`,
   })
@@ -137,7 +136,7 @@ export async function deliverInvoice(
       targetType: 'invoice',
       targetId: invoice.id,
       after: {
-        invoiceNumber,
+        subject: invoice.subject,
         recipients: invoice.recipients,
         total: invoice.total,
         scheduledAt: invoice.scheduledAt,
@@ -147,5 +146,5 @@ export async function deliverInvoice(
     })
   }
 
-  return { ok: true, invoiceNumber, recipients: invoice.recipients, safeMode: config.safeMode }
+  return { ok: true, subject: invoice.subject, recipients: invoice.recipients, safeMode: config.safeMode }
 }

@@ -47,7 +47,7 @@ declare
     {"name":"立替金","quantity":1,"unit_price":1000,"tax_rate":0}
   ]'::jsonb;
   r jsonb;
-  inv1 uuid; inv2 uuid; inv3 uuid; inv4 uuid; inv5 uuid;
+  inv1 uuid; inv2 uuid; inv3 uuid; inv4 uuid; inv5 uuid; inv_nn uuid;
   n1 text; n2 text;
   row_ public.invoices%rowtype;
   blocked boolean;
@@ -132,8 +132,9 @@ begin
   r := public.assign_invoice_number(inv1);
   n1 := r ->> 'invoice_number';
   perform pg_temp.assert(
-    n1 = (select value #>> '{}' from public.organization_settings
-           where organization_id = beta and key = 'invoice_number_prefix') || '-' || year_ || '-' || lpad((base_seq + 1)::text, 4, '0'),
+    -- 039 から接頭辞は会社設定に置かない（古い番号の付け方の互換の確認なので、無ければ INV）
+    n1 = coalesce((select value #>> '{}' from public.organization_settings
+           where organization_id = beta and key = 'invoice_number_prefix'), 'INV') || '-' || year_ || '-' || lpad((base_seq + 1)::text, 4, '0'),
     format('番号は {接頭辞}-{年}-{4桁}（%s）', n1)
   );
   r := public.assign_invoice_number(inv1);
@@ -260,12 +261,18 @@ begin
   r := public.save_invoice(null, partner, current_date, current_date + 30, '予約する請求書', null, items);
   inv2 := (r ->> 'invoice_id')::uuid;
 
-  blocked := false;
-  begin
-    r := public.begin_invoice_send(inv2, 'schedule', now() + interval '2 hours', array['keiri@sample.example.com'], pdf);
-  exception when check_violation then blocked := true;
-  end;
-  perform pg_temp.assert(blocked, '番号の無い請求書は予約・送信できない');
+  -- 039 から番号を付けない: 番号の無いまま予約・送信できる（別の請求書で確かめて、破棄しておく）
+  r := public.save_invoice(null, partner, current_date, current_date + 30, '番号なしで予約する請求書', null, items);
+  inv_nn := (r ->> 'invoice_id')::uuid;
+  r := public.begin_invoice_send(inv_nn, 'schedule', now() + interval '3 hours', array['keiri@sample.example.com'], pdf);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '番号の無い請求書も予約・送信できる（039）');
+  perform pg_temp.assert(
+    (select invoice_number is null and status = 'scheduled' from public.invoices where id = inv_nn),
+    '予約しても番号は付かない（039）');
+  r := public.discard_invoice(inv_nn, '試験');
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '番号の無い予約済みの請求書を破棄できる');
+
+  -- 以前の版のアプリが番号を付けても動く（assign_invoice_number は残してある）
 
   r := public.assign_invoice_number(inv2);
   n2 := r ->> 'invoice_number';

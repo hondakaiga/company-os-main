@@ -18,7 +18,6 @@ import {
   todayInJst,
   yearMonthOfDate,
 } from '@/modules/shared/domain/month'
-import { numberOrDraft } from '@/modules/shared/domain/document-number'
 
 export const metadata = { title: '請求書' }
 
@@ -74,7 +73,7 @@ export default async function InvoicesPage({
 
       {deleted === '1' && (
         <p className="notice success" role="status">
-          作りかけの請求書を削除しました（番号は使っていないので、欠番にはなりません）。
+          作りかけの請求書を削除しました（取引先には送っていません）。
         </p>
       )}
 
@@ -122,10 +121,9 @@ export default async function InvoicesPage({
             <table>
               <thead>
                 <tr>
-                  <th>請求書番号</th>
+                  <th>請求日</th>
                   <th>請求先</th>
                   <th>件名</th>
-                  <th>請求日</th>
                   <th>支払期日</th>
                   <th className="amount">金額（税込）</th>
                   <th>状態</th>
@@ -135,11 +133,12 @@ export default async function InvoicesPage({
                 {invoices.map((invoice) => (
                   <tr key={invoice.id} className={invoice.status === 'discarded' ? 'inactive' : undefined}>
                     <td>
-                      <Link href={`/invoices/${invoice.id}`}>{numberOrDraft(invoice.invoiceNumber)}</Link>
+                      <Link href={`/invoices/${invoice.id}`}>{formatDate(invoice.issueDate)}</Link>
                     </td>
                     <td>{invoice.billTo.name}</td>
-                    <td>{invoice.subject}</td>
-                    <td>{formatDate(invoice.issueDate)}</td>
+                    <td>
+                      <Link href={`/invoices/${invoice.id}`}>{invoice.subject}</Link>
+                    </td>
                     <td>{formatDate(invoice.dueDate)}</td>
                     <td className="amount">{YEN.format(invoice.total)}円</td>
                     <td>

@@ -56,7 +56,7 @@ const bankSnapshotSchema = z.object({
 export const invoiceRowSchema = z.object({
   id: z.string(),
   organization_id: z.string(),
-  // 番号は承認者が送信・予約するときに付ける（034）。作りかけは null
+  // 034〜038 の間に送った請求書だけが持つ。039 から付けない
   invoice_number: z.string().nullable(),
   partner_id: z.string(),
   bill_to_snapshot: z.unknown(),
@@ -130,7 +130,7 @@ export interface InvoiceItem {
 export interface Invoice {
   id: string
   organizationId: string
-  /** 請求書番号。承認者が送信・予約するときに付く（034）。作りかけは null */
+  /** 以前の請求書番号（034〜038 の間に送った請求書だけ。039 から付けない・PDF にも載せない） */
   invoiceNumber: string | null
   partnerId: string
   billTo: BillTo
@@ -265,10 +265,10 @@ export async function listInvoices(
     .select(INVOICE_SELECT)
     .eq('organization_id', organizationId)
     .order('issue_date', { ascending: false })
-    .order('invoice_number', { ascending: false, nullsFirst: true })
     .order('created_at', { ascending: false })
-    // 番号の無いまま破棄した作りかけは「削除」したものなので一覧に出さない（034）
-    .or('invoice_number.not.is.null,status.neq.discarded')
+    // 一度も送らずに破棄した作りかけは「削除」したものなので一覧に出さない（039。番号ではなく送ったかで見分ける。
+    // 034〜038 の間に番号が付いてから破棄したものは、これまでどおり「破棄」として出す）
+    .or('sent_at.not.is.null,invoice_number.not.is.null,status.neq.discarded')
     .limit(filter.limit ?? 200)
 
   if (filter.statuses !== undefined && filter.statuses.length > 0) {
@@ -523,19 +523,6 @@ export async function beginInvoiceSend(input: {
   return parseRpc(data, '送信の開始')
 }
 
-/**
- * 請求書に番号を付ける（034）。承認者が送信・予約する PDF を作る直前に呼ぶ。
- * すでに付いていればその番号が返る（何度呼んでも番号は 1 つしか使わない）。
- */
-export async function assignInvoiceNumber(invoiceId: string): Promise<RpcResult> {
-  const supabase = await createClient()
-
-  const { data, error } = await supabase.rpc('assign_invoice_number', { target_invoice_id: invoiceId })
-
-  if (error) throw new Error(`請求書番号を付けられませんでした: ${error.message}`)
-  return parseRpc(data, '請求書番号の付与')
-}
-
 export async function finishInvoiceSend(
   invoiceId: string,
   succeeded: boolean,
@@ -613,7 +600,7 @@ export async function registerPartnerForInvoice(input: RegisterPartnerInput): Pr
 
 const receivableRowSchema = z.object({
   invoice_id: z.string(),
-  invoice_number: z.string(),
+  invoice_number: z.string().nullable(),
   partner_id: z.string(),
   partner_name: z.string(),
   subject: z.string(),

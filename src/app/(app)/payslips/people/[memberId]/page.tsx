@@ -145,16 +145,21 @@ export default async function PayslipPersonPage({
       </section>
 
       <section className="panel">
-        <h2>給与計算の設定</h2>
-        <p className="muted">
-          明細を作る画面の「総額から計算」で「控除を計算して入れる」を押すと、ここの設定で健康保険・厚生年金・雇用保険・
-          所得税・住民税を計算して控除の欄に入れます。
-        </p>
+        <h2>{context.settings.payroll_auto_calc_enabled ? '給与計算の設定' : '雇用か業務委託か'}</h2>
+        {context.settings.payroll_auto_calc_enabled ? (
+          <p className="muted">
+            明細を作る画面の「総額から計算」で「控除を計算して入れる」を押すと、ここの設定で健康保険・厚生年金・雇用保険・
+            所得税・住民税を計算して控除の欄に入れます。
+          </p>
+        ) : (
+          <p className="muted">明細の種類（給与明細書・支払明細書）を決めるために使います。</p>
+        )}
         <PayrollProfileForm
           memberId={memberId}
           profile={profile}
           companyHealth={companyHealthOf(context.settings)}
           currentFiscalYear={currentResidentFiscalYear()}
+          autoCalcEnabled={context.settings.payroll_auto_calc_enabled}
         />
       </section>
     </main>

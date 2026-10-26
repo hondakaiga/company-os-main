@@ -59,7 +59,9 @@ export default async function PayslipPeoplePage({
       <PayslipTabs current="people" />
 
       <p className="muted">
-        人を選ぶと、給与計算の設定（社会保険・扶養・住民税など）と、送った明細の PDF を見られます。
+        {context.settings.payroll_auto_calc_enabled
+          ? '人を選ぶと、給与計算の設定（社会保険・扶養・住民税など）と、送った明細の PDF を見られます。'
+          : '人を選ぶと、雇用か業務委託かの設定と、送った明細の PDF を見られます。'}
         税理士に渡すときは、個人・年ごとに PDF をまとめて ZIP でダウンロードできます。
       </p>
 
@@ -77,7 +79,7 @@ export default async function PayslipPeoplePage({
             <thead>
               <tr>
                 <th>名前</th>
-                <th>給与計算の設定</th>
+                <th>{context.settings.payroll_auto_calc_enabled ? '給与計算の設定' : '雇用か業務委託か'}</th>
                 <th className="amount">送った明細</th>
                 <th>PDF</th>
               </tr>

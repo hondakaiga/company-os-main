@@ -41,7 +41,6 @@ describe('会社設定の保存対象', () => {
     // 他の区画の項目は保存対象に入らない = 上書きされない
     expect('mail_from_address' in values).toBe(false)
     expect('tax_round' in values).toBe(false)
-    expect('invoice_number_prefix' in values).toBe(false)
   })
 
   it('空欄は null として保存対象に残る（未設定に戻せる）', () => {
