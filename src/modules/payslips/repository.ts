@@ -361,7 +361,7 @@ export async function listLatestPayslipsByMember(
 export async function listPreviousSummaries(
   organizationId: string,
   before: { year: number; month: number },
-): Promise<Map<string, { label: string; netTotal: number }>> {
+): Promise<Map<string, { label: string; netTotal: number; year: number; month: number; payDate: string | null }>> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('payslips')
@@ -379,10 +379,18 @@ export async function listPreviousSummaries(
     .limit(5000)
   if (error) throw new Error(`明細の取得に失敗しました: ${error.message}`)
 
-  const result = new Map<string, { label: string; netTotal: number }>()
+  const result = new Map<string, { label: string; netTotal: number; year: number; month: number; payDate: string | null }>()
   for (const payslip of z.array(payslipRowSchema).parse(data ?? []).map(toPayslip)) {
     const key = memberKindKey(payslip.memberId, payslip.kind)
-    if (!result.has(key)) result.set(key, { label: `${payslip.year}年${payslip.month}月分`, netTotal: payslip.netTotal })
+    if (!result.has(key)) {
+      result.set(key, {
+        label: `${payslip.year}年${payslip.month}月分`,
+        netTotal: payslip.netTotal,
+        year: payslip.year,
+        month: payslip.month,
+        payDate: payslip.payDate,
+      })
+    }
   }
   return result
 }

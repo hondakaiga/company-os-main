@@ -54,15 +54,16 @@ export function PayeeForm({ memberId, payee }: { memberId: string; payee: PayeeA
           ))}
         </ul>
       )}
-      <div className="field-row">
-        {input('bankCode', '銀行コード（4 桁）', '0001', 'numeric')}
+      {/* コードは短いので、スマホでも名前と横に並べる */}
+      <div className="field-row pair-row">
+        {input('bankCode', '銀行コード', '0001', 'numeric')}
         {input('bankName', '銀行名（カナ）', 'ミズホ')}
       </div>
-      <div className="field-row">
-        {input('branchCode', '支店コード（3 桁）', '001', 'numeric')}
+      <div className="field-row pair-row">
+        {input('branchCode', '支店コード', '001', 'numeric')}
         {input('branchName', '支店名（カナ）', 'トウキョウエイギョウブ')}
       </div>
-      <div className="field-row">
+      <div className="field-row pair-row">
         <div className="field">
           <label htmlFor="payee_accountType">預金の種類</label>
           <select id="payee_accountType" name="payee_accountType" defaultValue={payee?.accountType ?? 'ordinary'}>
@@ -77,7 +78,7 @@ export function PayeeForm({ memberId, payee }: { memberId: string; payee: PayeeA
       </div>
       {input('holderKana', '口座名義（カナ）', 'ヤマダ タロウ')}
       <p className="hint">
-        通帳・キャッシュカードのとおりに入れます。カナはひらがな・全角でも、保存するときに振込データで使える半角カナに直します。
+        通帳・キャッシュカードのとおりに入れます（銀行コードは 4 桁、支店コードは 3 桁）。カナはひらがな・全角でも、保存するときに振込データで使える半角カナに直します。
         すべて空にして保存すると、振込先を消します。
       </p>
       <div className="button-row">

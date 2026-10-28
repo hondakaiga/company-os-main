@@ -490,7 +490,8 @@ function PayrollCalculator({
         入るのは下書きです。金額を確かめてから保存してください。
       </p>
 
-      <div className="button-row">
+      {/* 見出しの行数が違っても入力欄の高さをそろえる */}
+      <div className="button-row" style={{ alignItems: 'flex-end' }}>
         <div className="field" style={{ flex: 1 }}>
           <label htmlFor="calc_gross">{grossLabel}</label>
           <input
@@ -499,7 +500,7 @@ function PayrollCalculator({
             inputMode="numeric"
             value={grossInput}
             onChange={(event) => setGrossInput(digits(event.target.value))}
-            placeholder={hasEarnings ? `支給の行から ${YEN.format(earningsTotal)}` : '例: 300000'}
+            placeholder={hasEarnings ? YEN.format(earningsTotal) : '例: 300000'}
             style={{ textAlign: 'right' }}
           />
         </div>
@@ -512,7 +513,7 @@ function PayrollCalculator({
               inputMode="numeric"
               value={commuteInput}
               onChange={(event) => setCommuteInput(digits(event.target.value))}
-              placeholder={hasEarnings ? `非課税の行 ${YEN.format(nonTaxableInRows)}` : '0'}
+              placeholder={hasEarnings ? YEN.format(nonTaxableInRows) : '0'}
               style={{ textAlign: 'right' }}
             />
           </div>
@@ -527,7 +528,7 @@ function PayrollCalculator({
               value={previousInput}
               disabled={noPrevious}
               onChange={(event) => setPreviousInput(digits(event.target.value))}
-              placeholder="空なら前月の給与明細から"
+              placeholder="空なら自動"
               style={{ textAlign: 'right' }}
             />
           </div>
@@ -535,9 +536,13 @@ function PayrollCalculator({
       </div>
       {kind === 'salary' && (
         <p className="hint">
-          総額は通勤手当を含めた支給の合計です。通勤手当は所得税の対象から除き（非課税の限度額まで）、雇用保険料の対象には含めます。
+          総額は通勤手当を含めた支給の合計です。支給の行を入れてあれば、空欄のままで行の合計（薄い字の額）を使います。
+          通勤手当は所得税の対象から除き（非課税の限度額まで）、雇用保険料の対象には含めます。
           支払日を入れておいてください（料率・税額表・住民税の月を選ぶのに使います）。
         </p>
+      )}
+      {kind === 'bonus' && (
+        <p className="hint">前月の給与は、空欄なら前月に払った給与明細書（支払日が前月のもの）から出します。</p>
       )}
       {kind === 'bonus' && (
         <div className="choice-group">

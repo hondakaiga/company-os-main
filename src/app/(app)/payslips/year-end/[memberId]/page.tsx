@@ -201,7 +201,7 @@ export default async function YearEndMemberPage({
               </div>
             </>
           )}
-          <p className="hint">
+          <p className="hint" style={{ marginTop: 14 }}>
             源泉徴収票の電子交付への同意:{' '}
             {submission?.electronicConsentAt != null ? `あり（${dateTime(submission.electronicConsentAt)}）` : 'なし（紙で渡します）'}
           </p>
@@ -285,16 +285,28 @@ export default async function YearEndMemberPage({
           </a>
         </p>
         {submission?.electronicConsentAt != null ? (
-          <div className="stack">
-            <p className="muted">
+          <div className={`status-callout${delivery !== null ? ' is-done' : ' is-sent'}`}>
+            <strong>
               {delivery === null
-                ? '本人は電子で受け取ることに同意しています。本人の画面に交付すると、紙で渡す必要はありません。'
-                : `${dateTime(delivery.publishedAt)} に本人の画面に交付しました${delivery.adjusted ? '' : '（年末調整をしていない形）'}。`}
-            </p>
-            <DeliverSlipButton memberId={memberId} year={selectedYear} redeliver={delivery !== null} />
+                ? '本人は電子での受け取りに同意済み'
+                : `${dateTime(delivery.publishedAt)} に本人の画面に交付しました${delivery.adjusted ? '' : '（年末調整をしていない形）'}`}
+            </strong>
+            <span>
+              {delivery === null
+                ? '本人の画面に交付すると、紙で渡す必要はありません。'
+                : '内容を直したときは、作り直して出し直してください（本人の画面は新しい方に差し替わり、前の分は記録として残ります）。'}
+            </span>
+            <div style={{ marginTop: 10 }}>
+              <DeliverSlipButton memberId={memberId} year={selectedYear} redeliver={delivery !== null} />
+            </div>
           </div>
         ) : (
-          delivery !== null && <p className="muted">{dateTime(delivery.publishedAt)} に本人の画面に交付しました（その後、本人が同意をやめています。紙でも渡してください）。</p>
+          delivery !== null && (
+            <div className="status-callout">
+              <strong>{dateTime(delivery.publishedAt)} に本人の画面に交付しました</strong>
+              <span>その後、本人が電子での受け取りをやめています。紙でも渡してください。</span>
+            </div>
+          )
         )}
         <p className="hint">
           市区町村へ出す給与支払報告書（個人別明細書）は、同じ数字を eLTAX か市区町村の様式に写し、マイナンバーを足して出します。

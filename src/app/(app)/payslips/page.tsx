@@ -19,7 +19,7 @@ import { listPayrollProfiles } from '@/modules/payroll/repository'
 import { readSource } from '@/modules/payroll/domain/zengin'
 import { loadTransferGroups } from '@/modules/payroll/transfer'
 import { getSubmission, listDeliveries } from '@/modules/payroll/year-end-self-service'
-import { buildWorkspaceRows, canBulkCreate, canBulkSend } from '@/modules/payslips/domain/bulk'
+import { buildWorkspaceRows, canBulkCreate, canBulkSend, shiftPayDate } from '@/modules/payslips/domain/bulk'
 import {
   PAYSLIP_TITLES,
   formatPayDate,
@@ -161,7 +161,12 @@ export default async function PayslipsPage({
           supersededAt: slip.supersededAt,
           correctsPayslipId: slip.correctsPayslipId,
         })),
-        previous,
+        previous: new Map(
+          [...previous].map(([key, item]) => [
+            key,
+            { label: item.label, netTotal: item.netTotal, nextPayDate: shiftPayDate(item.payDate, item, selected) },
+          ]),
+        ),
       }).map((row) => {
         const slip = row.slip === null ? null : payslips.find((item) => item.id === row.slip!.id) ?? null
         const badge = slip === null ? { label: '未作成', tone: 'gray' } : payslipBadge(slip, { canManage })
@@ -182,7 +187,10 @@ export default async function PayslipsPage({
           badge,
           sendError: slip !== null && slip.sendError !== null && slip.status === 'approved',
           recipients: slip?.recipients ?? [],
-          previous: row.previous,
+          previous:
+            row.previous === null
+              ? null
+              : { label: row.previous.label, netTotal: row.previous.netTotal, nextPayDate: row.previous.nextPayDate ?? null },
           creatable: canBulkCreate(row),
           sendable: canBulkSend(row.slip),
         }
@@ -297,7 +305,7 @@ export default async function PayslipsPage({
                                   ))}
                                 </span>
                               ) : group.unsent > 0 ? (
-                                <span className="faint">まだ送っていない明細 {group.unsent} 件を含みます</span>
+                                <span className="faint">送信前の明細 {group.unsent} 件を含みます</span>
                               ) : (
                                 <span className="faint">—</span>
                               )}

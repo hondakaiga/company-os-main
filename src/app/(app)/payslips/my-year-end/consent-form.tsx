@@ -21,7 +21,16 @@ function Save() {
   )
 }
 
-export function ConsentForm({ year, consented }: { year: number; consented: boolean }) {
+export function ConsentForm({
+  year,
+  consented,
+  deadline,
+}: {
+  year: number
+  consented: boolean
+  /** 交付の期限（例: 2027年2月1日。翌年 1 月 31 日、土日なら翌月曜） */
+  deadline: string
+}) {
   const [state, formAction] = useActionState(setYearEndConsentAction, IDLE)
   return (
     <form action={formAction} className="stack">
@@ -47,7 +56,7 @@ export function ConsentForm({ year, consented }: { year: number; consented: bool
           <dt>受け取り方</dt>
           <dd>会社が PDF ファイルをこの画面（給与明細）に出し、ご自身で開いて保存します</dd>
           <dt>時期</dt>
-          <dd>年末調整の後、{year + 1}年1月31日までに出します</dd>
+          <dd>年末調整の後、{deadline}までに出します</dd>
         </dl>
         <p className="hint">
           「この画面で受け取る」を選ぶと、上の方法で受け取ることに承諾したことになります（電子交付への承諾）。

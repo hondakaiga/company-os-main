@@ -138,6 +138,8 @@ export interface WorkspaceSlip {
 export interface WorkspacePrevious {
   label: string
   netTotal: number
+  /** 支払日を空にして作ったときの支払日（前回の支払日をずらしたもの。前回に支払日が無ければ null） */
+  nextPayDate?: string | null
 }
 
 export type WorkspaceState = 'missing' | 'unsent' | 'sent' | 'other'

@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
-import { EMPTY_DECLARATION, defaultYearEndYear } from '@/modules/payroll/domain/year-end'
+import { EMPTY_DECLARATION, defaultYearEndYear, filingDeadlineOf } from '@/modules/payroll/domain/year-end'
 import { getSubmission } from '@/modules/payroll/year-end-self-service'
 import { listPayslips } from '@/modules/payslips/repository'
 import { todayInJst, yearMonthOfDate } from '@/modules/shared/domain/month'
@@ -103,7 +103,11 @@ export default async function MyYearEndPage() {
 
       <section className="panel">
         <h2>源泉徴収票</h2>
-        <ConsentForm year={year} consented={submission?.electronicConsentAt != null} />
+        <ConsentForm
+          year={year}
+          consented={submission?.electronicConsentAt != null}
+          deadline={filingDeadlineOf(year).replace(/^(\d{4})-(\d{2})-(\d{2})$/, (_, y: string, m: string, d: string) => `${y}年${Number(m)}月${Number(d)}日`)}
+        />
       </section>
     </main>
   )

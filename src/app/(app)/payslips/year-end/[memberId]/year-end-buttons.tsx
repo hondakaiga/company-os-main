@@ -31,6 +31,7 @@ function ActionForm({
   pendingLabel,
   confirmation,
   danger = false,
+  secondary = false,
 }: {
   action: (previous: ActionResult, formData: FormData) => Promise<ActionResult>
   memberId: string
@@ -40,6 +41,7 @@ function ActionForm({
   pendingLabel: string
   confirmation: string
   danger?: boolean
+  secondary?: boolean
 }) {
   const [state, formAction] = useActionState(action, IDLE)
   return (
@@ -47,7 +49,7 @@ function ActionForm({
       <input type="hidden" name="member_id" value={memberId} />
       <input type="hidden" name="year" value={year} />
       <Message state={state} />
-      <ConfirmSubmit label={label} confirmLabel={confirmLabel} pendingLabel={pendingLabel} confirmation={confirmation} danger={danger} />
+      <ConfirmSubmit label={label} confirmLabel={confirmLabel} pendingLabel={pendingLabel} confirmation={confirmation} danger={danger} secondary={secondary} />
     </form>
   )
 }
@@ -120,6 +122,7 @@ export function ReturnSubmissionButton({ memberId, year }: { memberId: string; y
       memberId={memberId}
       year={year}
       label="本人に差し戻す"
+      secondary
       confirmLabel="差し戻す"
       pendingLabel="差し戻しています…"
       confirmation={'本人がもう一度直して出せるようにします。直してほしいところは、本人に直接伝えてください。\n取り込んだ申告内容は消えません。'}

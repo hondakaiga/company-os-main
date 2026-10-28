@@ -24,6 +24,7 @@ export function ConfirmSubmit({
   confirmation,
   disabled = false,
   danger = false,
+  secondary = false,
   name,
   value,
 }: {
@@ -37,6 +38,8 @@ export function ConfirmSubmit({
   confirmation: string
   disabled?: boolean
   danger?: boolean
+  /** 最初のボタンを控えめな見た目にする（主な操作のボタンと並ぶとき）。確認パネルの実行ボタンは変えない */
+  secondary?: boolean
   /** 送信する値を formData に載せたいとき（どのボタンで送ったかを区別する場合）。 */
   name?: string
   value?: string
@@ -47,7 +50,12 @@ export function ConfirmSubmit({
 
   if (!asking) {
     return (
-      <button type="button" className={buttonClass} disabled={disabled || pending} onClick={() => setAsking(true)}>
+      <button
+        type="button"
+        className={secondary && !danger ? 'button secondary' : buttonClass}
+        disabled={disabled || pending}
+        onClick={() => setAsking(true)}
+      >
         {label}
       </button>
     )

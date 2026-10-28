@@ -39,7 +39,7 @@ export interface MonthRow {
   badge: { label: string; tone: string }
   sendError: boolean
   recipients: string[]
-  previous: { label: string; netTotal: number } | null
+  previous: { label: string; netTotal: number; nextPayDate: string | null } | null
   creatable: boolean
   sendable: boolean
 }
@@ -67,6 +67,22 @@ const FILTERS: ReadonlyArray<{ key: Filter; label: string }> = [
   { key: 'unsent', label: '送信前' },
   { key: 'sent', label: '送信済み' },
 ]
+
+/** 支払日を空にしたときに入る日を、選んだ人の分だけ示す */
+function payDateHint(rows: readonly MonthRow[]): string {
+  const dates = [...new Set(rows.map((row) => row.previous?.nextPayDate ?? null))]
+  const text = (value: string): string => {
+    const [, month, day] = value.split('-')
+    // 「11 月」の間で折り返さない
+    return `${Number(month)}\u00a0月\u00a0${Number(day)}\u00a0日`
+  }
+  const known = dates.filter((value): value is string => value !== null).sort()
+  if (known.length === 0) return '空欄なら、前回の支払日を同じ月数だけずらします。'
+  const listed = known.length <= 3 ? known.map(text).join('・') : `${text(known[0]!)} など`
+  return known.length === 1 && dates.length === 1
+    ? `空欄なら、前回の支払日を同じ月数だけずらして ${listed} にします。`
+    : `空欄なら、前回の支払日を同じ月数だけずらします（人によって ${listed}）。`
+}
 
 export function MonthWorkspace({
   year,
@@ -144,7 +160,7 @@ export function MonthWorkspace({
           results.set(
             row.key,
             result.ok
-              ? { ok: true, message: result.notes.length > 0 ? `作成しました。${result.notes.join('。')}。` : '作成しました。' }
+              ? { ok: true, message: result.notes.length > 0 ? `作成しました。${result.notes.map((note) => note.replace(/。$/, '')).join('。')}。` : '作成しました。' }
               : { ok: false, message: result.message },
           )
         } else {
@@ -327,7 +343,7 @@ export function MonthWorkspace({
                       <div className="field">
                         <label htmlFor="bulk_pay_date">支払日</label>
                         <input id="bulk_pay_date" type="date" value={payDate} onChange={(event) => setPayDate(event.target.value)} />
-                        <p className="hint">空欄なら、前回の支払日を同じ月数だけずらします（10 月 25 日 → 11 月 25 日）。</p>
+                        <p className="hint">{payDateHint(toCreate)}</p>
                       </div>
                       <fieldset className="field">
                         <legend>控除</legend>

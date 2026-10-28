@@ -641,7 +641,7 @@ function PayrollTransferSection({ settings }: { settings: OrganizationSettings }
               name="transfer_transferType"
               defaultValue={source?.transferType ?? 'salary'}
               options={[
-                { value: 'salary', label: '給与振込（銀行との給与振込の契約が要る）' },
+                { value: 'salary', label: '給与振込（銀行との契約が要る）' },
                 { value: 'general', label: '総合振込' },
               ]}
             />

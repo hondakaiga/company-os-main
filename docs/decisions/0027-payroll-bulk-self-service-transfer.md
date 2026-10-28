@@ -81,7 +81,7 @@
 
 - 640px 以下では、一覧表を横に滑らせず 1 行 1 枚のカードにする（先頭の列が題、残りは「見出し … 値」）。PC は変えない
 - `components/mobile-tables.tsx` が、カードにできる表に `is-stacked` とセルの `data-label` を付ける（DOM の変化にも付いていく）。
-  見出しが無い・セルの結合・本文の見出しのセル（合計の行）・入力欄がある表と、自前でスマホの形を持つ表（`slip-lines`・`payroll-month-table`・`year-end-result`・`calendar` など、`no-stack`）はそのまま
+  見出しが無い・セルの結合・本文の見出しのセル（合計の行）・入力欄がある表（操作ボタンのフォームの hidden の input は数えない。2026-10-28）と、自前でスマホの形を持つ表（`slip-lines`・`payroll-month-table`・`year-end-result`・`calendar` など、`no-stack`）はそのまま
 - 月の作業台・明細の作成画面・本人の年末調整の申告は、それぞれの画面でスマホの形を持つ
 
 ### 7. 足りない設定（給与明細 →「個人」）

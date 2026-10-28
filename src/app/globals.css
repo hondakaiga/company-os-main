@@ -1975,6 +1975,8 @@ table.calendar.schedule.with-transport .sched-label { height: auto; }
 /* 2 つの入力欄を横に並べる（スマホでは縦） */
 .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 640px) { .field-row { grid-template-columns: 1fr; } }
+/* 短い欄（コード・種類）と長い欄を、スマホでも横に並べる（振込先など） */
+.field-row.pair-row { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: end; }
 
 .more-help { font-size: 0.85rem; }
 .more-help > summary {
@@ -2289,10 +2291,13 @@ table.payroll-month-table tbody tr.is-selected > td { background: var(--accent-t
   .bulk-dock { bottom: calc(76px + env(safe-area-inset-bottom)); }
   .bulk-bar { padding: 10px 12px; }
   .bulk-bar-spacer { display: none; }
-  .bulk-bar .button { flex: 1 1 140px; }
+  .bulk-bar .button { flex: 1 1 100%; }
   .bulk-sheet { padding: 16px; max-height: 55vh; }
   .bulk-sheet-options { grid-template-columns: 1fr; }
   .bulk-sheet-actions .button { flex: 1 1 100%; }
+  /* 名前・月・金額を途中で折らない（見出しは 2 行になってよい） */
+  .bulk-sheet-list :is(th, td) { padding: 8px 10px; }
+  .bulk-sheet-list td:not(.mail) { white-space: nowrap; }
 }
 
 /* ===========================================================================
@@ -2367,6 +2372,8 @@ td.gap-cell .badge { margin: 2px 4px 2px 0; }
 =========================================================================== */
 @media (max-width: 640px) {
   .table-scroll:has(> table.is-stacked) { overflow: visible; background: none; }
+  /* パネルの最後のカードの下に、余白が二重に付かないように */
+  .table-scroll:has(> table.is-stacked):last-child { margin-bottom: 0; }
   table.is-stacked,
   table.is-stacked tbody { display: block; width: 100%; min-width: 0; }
   table.is-stacked thead { display: none; }
@@ -2418,10 +2425,16 @@ td.gap-cell .badge { margin: 2px 4px 2px 0; }
   table.is-stacked tbody td:not([data-label]):not(:first-child) { justify-content: flex-end; }
   table.is-stacked tbody tr:hover > td { background: none; }
   table.is-stacked tbody tr.inactive { opacity: 0.6; }
+  /* 行の左の色の線（未提出など）は、カードの左の線にする */
+  table.is-stacked tbody tr.row-unconfirmed { box-shadow: inset 3px 0 0 var(--warning); }
+  table.is-stacked tbody tr.row-unconfirmed td:first-child { box-shadow: none; }
   table.is-stacked td .badge { margin: 0; }
   /* 値が長いとき（札が並ぶ・文が長い）は、見出しの右で折り返す */
   table.is-stacked tbody td { flex-wrap: wrap; justify-content: flex-end; width: auto !important; }
   table.is-stacked tbody td > * { max-width: 100%; text-align: right; }
+  /* 題（先頭の列）の中の補足（ふりがな・社員番号など）は、題に続けて左寄せ・小さく */
+  table.is-stacked tbody td:first-child > * { text-align: left; }
+  table.is-stacked tbody td:first-child > :is(.muted, .faint, small) { font-size: 0.8rem; font-weight: 400; }
   table.is-stacked tbody td::before { margin-right: auto; }
   table.is-stacked tbody td.gap-cell { justify-content: flex-end; gap: 4px; }
   table.is-stacked tbody td.gap-cell .badge { margin: 0; }
