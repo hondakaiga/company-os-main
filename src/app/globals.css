@@ -2430,3 +2430,8 @@ td.gap-cell .badge { margin: 2px 4px 2px 0; }
 }
 .self-year-end .panel > .hint { margin-bottom: 18px; }
 .consent-terms { margin: 8px 0 10px; font-size: 0.88rem; }
+
+/* 表の行の操作ボタンを横に並べる（実績の提出状況の「代わりに登録」「この日は対象外」。2026-10-28） */
+.cell-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cell-actions > form { display: contents; }
+.cell-actions .button { width: auto; min-width: 0; min-height: 34px; padding: 5px 12px; font-size: 0.84rem; }

@@ -286,7 +286,8 @@ export default async function CarrierPerformancePage({
           series={[
             {
               name: `${current.label} の案件数`,
-              points: history.map((item) => ({
+              // 左が古い月・右が新しい月（history は新しい順。表はそのまま。2026-10-28）
+              points: [...history].reverse().map((item) => ({
                 label: item.label,
                 value: item.hasData ? caseCount(item.counts) : null,
               })),

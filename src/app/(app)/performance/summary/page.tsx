@@ -199,7 +199,8 @@ export default async function PerformanceSummaryPage({
       .map((row) => row.totals)
 
   const monthly = rowsOf(selected)
-  const trend = trendMonths.map((item) => ({
+  // グラフは左が古い月・右が新しい月（trendMonths は新しい順なので逆にする。2026-10-28）
+  const trend = [...trendMonths].reverse().map((item) => ({
     yearMonth: item,
     label: `${item.month}月`,
     rows: rowsOf(item),
@@ -343,7 +344,9 @@ export default async function PerformanceSummaryPage({
                             {/*
                               未提出の人は「休みだった」可能性があるのでその場で外せる。
                               対象外の人は、外したのが誤りだったときに戻せる。
+                              2 つのボタンは横に並べる（縦に積むと行が倍の高さになる。2026-10-28）
                             */}
+                            <div className="cell-actions">
                             {row.state === 'not_submitted' && (
                               <Link
                                 href={`/performance/new?member=${row.memberId}&date=${today}`}
@@ -370,6 +373,7 @@ export default async function PerformanceSummaryPage({
                                 pendingLabel="設定しています…"
                               />
                             )}
+                            </div>
                           </td>
                         )}
                       </tr>

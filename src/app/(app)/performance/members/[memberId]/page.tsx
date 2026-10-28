@@ -166,11 +166,13 @@ export default async function PerformanceMemberPage({
   })
 
   // 実績が無い月は null。0 にすると「成果が 0 だった月」に見えてしまう。
-  const mineSeries = history6.map((row) => ({
+  // グラフは左が古い月・右が新しい月（表は新しい順のまま。2026-10-28）
+  const chronological = [...history6].reverse()
+  const mineSeries = chronological.map((row) => ({
     label: row.label,
     value: row.hasMine ? productivity(row.mine.counts, row.mine.workedDays, mode, rule) : null,
   }))
-  const allSeries = history6.map((row) => ({
+  const allSeries = chronological.map((row) => ({
     label: row.label,
     value: row.hasAll ? productivity(row.all.counts, row.all.workedDays, mode, rule) : null,
   }))
