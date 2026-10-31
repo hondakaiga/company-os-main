@@ -55,10 +55,11 @@ export function SettleForm({
       )}
 
       <div className="table-scroll">
-        <table>
+        {/* 選ぶ表は 1 行ずつ見比べるので、スマホでもカードにせず列を詰める（compact） */}
+        <table className="compact">
           <thead>
             <tr>
-              <th>対象</th>
+              <th className="col-check">対象</th>
               <th>使用日</th>
               <th>内容</th>
               <th className="amount">金額</th>
@@ -67,7 +68,7 @@ export function SettleForm({
           <tbody>
             {expenses.map((expense) => (
               <tr key={expense.id}>
-                <td>
+                <td className="col-check">
                   <input
                     type="checkbox"
                     name="expense_id"
@@ -77,7 +78,7 @@ export function SettleForm({
                     aria-label={`${expense.description} を精算対象にする`}
                   />
                 </td>
-                <td>{expense.usedOn ?? '—'}</td>
+                <td className="nowrap">{expense.usedOn ?? '—'}</td>
                 <td>{expense.description}</td>
                 <td className="amount">{YEN.format(expense.amount)}</td>
               </tr>

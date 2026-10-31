@@ -16,11 +16,14 @@ export function Form({
   children,
   submitLabel = '保存する',
   description,
+  secondary = false,
 }: {
   action: (previous: ActionResult, formData: FormData) => Promise<ActionResult>
   children: React.ReactNode
   submitLabel?: string
   description?: string
+  /** 送信ボタンを控えめな見た目にする（主な操作のボタンと並ぶとき。例: 無効にする） */
+  secondary?: boolean
 }) {
   const [state, formAction] = useActionState(action, IDLE)
 
@@ -44,16 +47,16 @@ export function Form({
 
       {children}
 
-      <SubmitButton label={submitLabel} />
+      <SubmitButton label={submitLabel} secondary={secondary} />
     </form>
   )
 }
 
-function SubmitButton({ label }: { label: string }) {
+function SubmitButton({ label, secondary }: { label: string; secondary: boolean }) {
   const { pending } = useFormStatus()
 
   return (
-    <button type="submit" className="button" disabled={pending}>
+    <button type="submit" className={secondary ? 'button secondary' : 'button'} disabled={pending}>
       {pending ? '保存しています…' : label}
     </button>
   )

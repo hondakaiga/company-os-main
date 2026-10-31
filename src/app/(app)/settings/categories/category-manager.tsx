@@ -72,6 +72,7 @@ export function CategoryManager({
                           <Form
                             action={setCategoryActive}
                             submitLabel={category.isActive ? '無効にする' : '有効にする'}
+                            secondary
                           >
                             <input type="hidden" name="category_id" value={category.id} />
                             <input

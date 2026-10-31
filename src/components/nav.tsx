@@ -95,7 +95,7 @@ export function MainNav(props: NavProps) {
 
 /**
  * 2 段目。下線のタブ。
- * 項目の多いタブ（設定など）はスマホで横に滑らせるので、開いたときに選んでいる項目を見える位置へ送る。
+ * スマホでは折り返して全部を見せる（2026-10-31）。パソコンで幅が足りないときだけ横に滑らせるので、開いたときに選んでいる項目を見える位置へ送る。
  */
 export function SubNav(props: NavProps) {
   const { current, currentLink, warm } = useMenu(props)

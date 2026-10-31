@@ -162,7 +162,7 @@ function BusinessPanels({
           </Field>
 
           <div className="table-scroll">
-            <table>
+            <table className="compact business-items">
               <thead>
                 <tr>
                   <th>使う</th>

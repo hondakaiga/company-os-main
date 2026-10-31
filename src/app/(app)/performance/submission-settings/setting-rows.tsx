@@ -192,48 +192,55 @@ export function SettingRows({ rows }: { rows: readonly SettingRow[] }) {
                     <form action={formAction} className="row-actions">
                       <input type="hidden" name="member_id" value={row.memberId} />
 
-                      <label className="choice">
-                        <input
-                          type="checkbox"
-                          name="is_required"
-                          value="on"
-                          // 未設定の人を保存するときは「対象にする」が既定
-                          defaultChecked={setting?.isRequired ?? true}
-                        />
-                        <span>提出対象</span>
-                      </label>
-
-                      {/* 決め方。シフトが週ごとに変わる人は曜日では決められない（023） */}
-                      <label className="choice">
-                        <input
-                          type="radio"
-                          name="decided_by"
-                          value="weekday"
-                          defaultChecked={setting?.usesSchedule !== true}
-                        />
-                        <span>曜日で決める</span>
-                      </label>
-                      <label className="choice">
-                        <input
-                          type="radio"
-                          name="decided_by"
-                          value="schedule"
-                          defaultChecked={setting?.usesSchedule === true}
-                        />
-                        <span>出勤予定で決める</span>
-                      </label>
-
-                      {WEEKDAYS.map((day) => (
-                        <label key={day} className="choice">
+                      {/* choice-line: スマホのカードでは、提出対象・決め方・曜日をそれぞれ 1 行にする（PC は 1 列に並ぶまま） */}
+                      <span className="choice-line">
+                        <label className="choice">
                           <input
                             type="checkbox"
-                            name={`weekday_${day}`}
+                            name="is_required"
                             value="on"
-                            defaultChecked={setting === null ? true : setting.weekdays.includes(day)}
+                            // 未設定の人を保存するときは「対象にする」が既定
+                            defaultChecked={setting?.isRequired ?? true}
                           />
-                          <span>{WEEKDAY_LABELS[day]}</span>
+                          <span>提出対象</span>
                         </label>
-                      ))}
+                      </span>
+
+                      {/* 決め方。シフトが週ごとに変わる人は曜日では決められない（023） */}
+                      <span className="choice-line">
+                        <label className="choice">
+                          <input
+                            type="radio"
+                            name="decided_by"
+                            value="weekday"
+                            defaultChecked={setting?.usesSchedule !== true}
+                          />
+                          <span>曜日で決める</span>
+                        </label>
+                        <label className="choice">
+                          <input
+                            type="radio"
+                            name="decided_by"
+                            value="schedule"
+                            defaultChecked={setting?.usesSchedule === true}
+                          />
+                          <span>出勤予定で決める</span>
+                        </label>
+                      </span>
+
+                      <span className="choice-line">
+                        {WEEKDAYS.map((day) => (
+                          <label key={day} className="choice">
+                            <input
+                              type="checkbox"
+                              name={`weekday_${day}`}
+                              value="on"
+                              defaultChecked={setting === null ? true : setting.weekdays.includes(day)}
+                            />
+                            <span>{WEEKDAY_LABELS[day]}</span>
+                          </label>
+                        ))}
+                      </span>
 
                       <input
                         name="note"

@@ -130,8 +130,9 @@ export function CarrierRows({
           <tbody>
             {carriers.map((carrier) => (
               <tr key={carrier.id} className={carrier.isActive ? undefined : 'inactive'}>
-                <td>{carrier.sortOrder}</td>
-                <td>{carrier.code}</td>
+                {/* スマホのカードでは、順は下の入力欄で見るので出さず、1 段目を題にする */}
+                <td className="mobile-hide">{carrier.sortOrder}</td>
+                <td className="card-title">{carrier.code}</td>
                 {levels.level2 !== null && <td>{carrier.name}</td>}
                 <td>
                   {itemSet.visible.filter((item) => carrier.usage[item])
@@ -146,20 +147,26 @@ export function CarrierRows({
                     <input type="hidden" name="carrier_id" value={carrier.id} />
 
                     {levels.level2 !== null && (
-                      <input
-                        name="name"
-                        defaultValue={carrier.name}
-                        aria-label={`${carrier.code} の${levels.level2}`}
-                        style={{ width: 120 }}
-                      />
+                      <label className="inline-field">
+                        <span className="inline-field-label">{levels.level2}</span>
+                        <input
+                          name="name"
+                          defaultValue={carrier.name}
+                          aria-label={`${carrier.code} の${levels.level2}`}
+                          style={{ width: 120 }}
+                        />
+                      </label>
                     )}
-                    <input
-                      name="sort_order"
-                      type="number"
-                      defaultValue={carrier.sortOrder}
-                      aria-label={`${carrier.code} の表示順`}
-                      style={{ width: 72 }}
-                    />
+                    <label className="inline-field is-narrow">
+                      <span className="inline-field-label">表示順</span>
+                      <input
+                        name="sort_order"
+                        type="number"
+                        defaultValue={carrier.sortOrder}
+                        aria-label={`${carrier.code} の表示順`}
+                        style={{ width: 72 }}
+                      />
+                    </label>
 
                     {PERFORMANCE_ITEMS.map((item) =>
                       itemSet.visible.includes(item) ? (
@@ -254,7 +261,8 @@ export function SiteRows({
             {sites.map((site) => (
               <tr key={site.id} className={site.isActive ? undefined : 'inactive'}>
                 <td>{carrierName(site.carrierId)}</td>
-                <td>{site.name}</td>
+                {/* スマホのカードでは、現場の名前を題にする */}
+                <td className="card-title">{site.name}</td>
                 <td>
                   {site.weekStart === null ? (
                     <span className="warning">未設定（週次の集計に出ません）</span>
@@ -269,26 +277,32 @@ export function SiteRows({
                   <form action={formAction} className="row-actions">
                     <input type="hidden" name="site_id" value={site.id} />
 
-                    <input
-                      name="name"
-                      defaultValue={site.name}
-                      aria-label={`${site.name} の名前`}
-                      style={{ width: 180 }}
-                    />
+                    <label className="inline-field">
+                      <span className="inline-field-label">{levels.level3}の名前</span>
+                      <input
+                        name="name"
+                        defaultValue={site.name}
+                        aria-label={`${site.name} の名前`}
+                        style={{ width: 180 }}
+                      />
+                    </label>
 
-                    <select
-                      name="week_start"
-                      defaultValue={site.weekStart ?? ''}
-                      aria-label={`${site.name} の週のはじまり`}
-                      required
-                    >
-                      <option value="">週のはじまり</option>
-                      {WEEKDAYS.map((day) => (
-                        <option key={day} value={day}>
-                          {WEEKDAY_LABELS[day]}曜日
-                        </option>
-                      ))}
-                    </select>
+                    <label className="inline-field">
+                      <span className="inline-field-label">週のはじまり</span>
+                      <select
+                        name="week_start"
+                        defaultValue={site.weekStart ?? ''}
+                        aria-label={`${site.name} の週のはじまり`}
+                        required
+                      >
+                        <option value="">週のはじまり</option>
+                        {WEEKDAYS.map((day) => (
+                          <option key={day} value={day}>
+                            {WEEKDAY_LABELS[day]}曜日
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
                     <label className="choice">
                       <input

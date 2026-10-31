@@ -134,7 +134,7 @@ export default async function PayslipTotalsPage({ searchParams }: { searchParams
           </dd>
         </dl>
         <div className="table-scroll">
-          <table>
+          <table className="compact">
             <thead>
               <tr>
                 <th>区分</th>
@@ -227,7 +227,7 @@ export default async function PayslipTotalsPage({ searchParams }: { searchParams
           <p className="muted">この期間に住民税を引いた明細はありません。</p>
         ) : (
           <div className="table-scroll">
-            <table>
+            <table className="compact">
               <thead>
                 <tr>
                   <th>市区町村</th>
@@ -356,7 +356,7 @@ export default async function PayslipTotalsPage({ searchParams }: { searchParams
           <>
             {totals.journal.map((entry) => (
               <div key={entry.no} className="table-scroll">
-                <table>
+                <table className="compact">
                   <caption>
                     {dateText(entry.date)}　{entry.memo}
                   </caption>
