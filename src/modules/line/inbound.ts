@@ -23,6 +23,7 @@ import {
   renderLinkSuccess,
 } from './domain/notification'
 import { parseLineEvents } from './domain/signature'
+import { resolveLineLoginConfig } from './login-provider'
 import { replyText, resolveLineConfig } from './provider'
 import {
   getMemberDisplayName,
@@ -37,6 +38,15 @@ const FOLLOW_GUIDE =
   '2.「LINE 連携」で 6 桁のコードを出す\n' +
   '3. そのコードをこのトークに送る\n\n' +
   'コードは 10 分で切れます。切れたら出し直してください。'
+
+/**
+ * LINE ログインのチャネルがある会社（リッチメニューが LIFF で開く）向けの案内（2026-11-01）。
+ * メニューから開いてメールアドレスでログインすれば、その場でこの LINE とつながる（liff-login.tsx）。
+ */
+const FOLLOW_GUIDE_LIFF =
+  '友だち追加ありがとうございます。\n\n' +
+  'トーク画面の下のメニューを押し、会社に登録したメールアドレスで 1 回だけログインしてください。' +
+  'この LINE とつながり、通知が届くようになります。次からはメニューを押すだけで開きます。'
 
 const UNKNOWN_TEXT_GUIDE =
   'このアカウントは通知の配信専用です。個別のご返信はできません。\n\n' +
@@ -62,7 +72,7 @@ export async function handleLineWebhook(payload: unknown): Promise<InboundOutcom
         await markLineBlocked(event.lineUserId)
         outcome.blocked += 1
       } else if (config !== null && event.replyToken !== null) {
-        await replyText(config, event.replyToken, FOLLOW_GUIDE)
+        await replyText(config, event.replyToken, resolveLineLoginConfig() === null ? FOLLOW_GUIDE : FOLLOW_GUIDE_LIFF)
       }
       continue
     }

@@ -79,7 +79,7 @@ export function MemberCard(props: MemberCardProps) {
       <Message state={activeState} />
 
       {/* 表示名（いつでも変えられる。経費・実績・給与明細などに出る名前） */}
-      <form action={nameAction} className="member-card-row">
+      <form data-action-status={nameState.status} action={nameAction} className="member-card-row">
         <input type="hidden" name="member_id" value={props.id} />
         <label htmlFor={nameId} className="member-card-label">
           表示名
@@ -113,11 +113,11 @@ export function MemberCard(props: MemberCardProps) {
       </div>
 
       <div className="member-card-actions">
-        <form id={roleFormId} action={roleAction}>
+        <form data-action-status={roleState.status} id={roleFormId} action={roleAction}>
           <input type="hidden" name="member_id" value={props.id} />
           <SmallSubmit label="ロール変更" />
         </form>
-        <form action={activeAction}>
+        <form data-action-status={activeState.status} action={activeAction}>
           <input type="hidden" name="member_id" value={props.id} />
           <input type="hidden" name="activate" value={props.isActive ? 'false' : 'true'} />
           {props.isActive ? (

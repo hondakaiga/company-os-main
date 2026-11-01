@@ -14,7 +14,9 @@
  *   service_role で呼ぶと auth.uid() が null になり、承認者を確定できない。
  */
 
+import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
 import { createClient } from '@/lib/supabase/server'
@@ -22,8 +24,7 @@ import { recordAudit, type AuditAction } from '@/modules/audit/record'
 import { requireMember } from '@/modules/auth/context'
 import { EXPENSE_STATUS_LABELS, type ExpenseStatus } from '@/modules/expenses/domain/expense'
 import { notifyLine } from '@/modules/line/notify'
-import { listMembers } from '@/modules/members/repository'
-import { failure, success, type ActionResult } from '@/modules/shared/action-result'
+import { failure, type ActionResult } from '@/modules/shared/action-result'
 import { requiredText, text } from '@/modules/shared/form-data'
 import { listExpenses } from '@/modules/expenses/repository'
 import { can } from '@/modules/auth/domain/roles'
@@ -37,7 +38,6 @@ import {
 
 import {
   describeDecisionReason,
-  describeDecisionSuccess,
   isApprovalAction,
   isDecisionReason,
   type ApprovalAction,
@@ -144,27 +144,29 @@ export async function decideExpense(
     },
   })
 
-  const members = await listMembers(context.organizationId)
-  const payer = members.find((member) => member.id === result.payer_member_id)
-  const payerName = payer?.displayName ?? payer?.invitedEmail ?? '申請者'
-
   // LINE へ知らせる（申請した本人へ）。
   // 却下に対応する出来事は用意していない。却下は理由の説明が要るため、
   // 1 行の通知で済ませるべきではないと判断した。
   if (decision === 'approved' || decision === 'returned') {
-    await notifyLine({
-      organizationId: context.organizationId,
-      event: decision === 'approved' ? 'expense_approved' : 'expense_returned',
-      memberId: result.payer_member_id ?? undefined,
-      context: { amount: result.amount, path: `${EXPENSES_PATH}/${expenseId}` },
-    })
+    // 送り終わるのを待たずに画面へ返す（通知は応答の後に送る。失敗しても例外は出ない）
+    after(() =>
+      notifyLine({
+        organizationId: context.organizationId,
+        event: decision === 'approved' ? 'expense_approved' : 'expense_returned',
+        memberId: result.payer_member_id ?? undefined,
+        context: { amount: result.amount, path: `${EXPENSES_PATH}/${expenseId}` },
+      }),
+    )
   }
 
   revalidatePath(APPROVALS_PATH)
   revalidatePath(EXPENSES_PATH)
   revalidatePath(`${EXPENSES_PATH}/${expenseId}`)
 
-  return success(describeDecisionSuccess(decision, result.amount, payerName))
+  // 結果は承認待ちの一覧の上に出し、そのまま次の 1 件へ進めるようにする（2026-11-01）。
+  // 以前はフォームの中に出していたため、処理した経費が一覧から消えるのと一緒に結果も消えていた。
+  // 詳細画面から処理したときも、承認待ちの一覧へ戻す（次の 1 件を探しに戻らなくて済む）
+  redirect(`${APPROVALS_PATH}?decided=${expenseId}&as=${decision}`)
 }
 
 /**
@@ -235,23 +237,31 @@ export async function approveTransportBulk(
   }
 
   for (const payer of summarizeByPayer(approved)) {
-    if (payer.payerMemberId === null) continue
-    await notifyLine({
-      organizationId: context.organizationId,
-      event: 'expense_approved',
-      memberId: payer.payerMemberId,
-      context: { amount: payer.amount, path: `${EXPENSES_PATH}/transport` },
-    })
+    const memberId = payer.payerMemberId
+    if (memberId === null) continue
+    // 送り終わるのを待たずに画面へ返す（通知は応答の後に送る。失敗しても例外は出ない）
+    after(() =>
+      notifyLine({
+        organizationId: context.organizationId,
+        event: 'expense_approved',
+        memberId,
+        context: { amount: payer.amount, path: `${EXPENSES_PATH}/transport` },
+      }),
+    )
   }
 
   revalidatePath(APPROVALS_PATH)
   revalidatePath(EXPENSES_PATH)
   revalidatePath(`${EXPENSES_PATH}/transport`)
 
-  const message = describeBulkResult({
+  const outcome = {
     approved: approved.length,
     approvedAmount: approved.reduce((sum, expense) => sum + expense.amount, 0),
     failed: failed + (requestedIds.length - targets.length),
-  })
-  return approved.length === 0 ? failure(message) : success(message)
+  }
+  if (outcome.approved === 0) return failure(describeBulkResult(outcome))
+  // 承認した分は一覧から消え、まとめて承認の欄も消える。結果は一覧の上に出す（2026-11-01）
+  redirect(
+    `${APPROVALS_PATH}?bulk=${outcome.approved}&amount=${outcome.approvedAmount}&failed=${outcome.failed}`,
+  )
 }

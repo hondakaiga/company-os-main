@@ -16,9 +16,10 @@ import { requireCapability, requireMember } from '@/modules/auth/context'
 import { isMemberRole } from '@/modules/auth/domain/roles'
 import { unlinkLineAccount } from '@/modules/line/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
-import { requiredText, text } from '@/modules/shared/form-data'
+import { checkbox, requiredText, text } from '@/modules/shared/form-data'
 
 import { validateDeactivation, validateInvite, validateRoleChange } from './domain/invite'
+import { sendInviteMail } from './invite-mail'
 import { insertMember, listMembers, updateMember } from './repository'
 
 const MEMBERS_PATH = '/settings/members'
@@ -57,8 +58,27 @@ export async function inviteMember(
 
   revalidatePath(MEMBERS_PATH)
 
+  const base = `${validation.invite.email} を招待しました。`
+  if (!checkbox(formData, 'send_invite')) {
+    return success(
+      base +
+        '本人にアプリのアドレスを伝えてください。このメールアドレスでログインすると利用できるようになります（ログイン画面でアドレスを入れると 6 桁のコードが届きます）。',
+    )
+  }
+
+  const mail = await sendInviteMail(context, {
+    email: validation.invite.email,
+    displayName: validation.invite.displayName,
+    memberId,
+  })
   return success(
-    `${validation.invite.email} を招待しました。本人がこのメールアドレスでログインすると利用できるようになります（ログイン画面でアドレスを入れると 6 桁のコードが届きます）。`,
+    mail.ok
+      ? base + '本人に招待のメール（アプリのアドレスとログインのしかた）を送りました。'
+      : base +
+          (mail.reason === 'not_configured'
+            ? '招待のメールは送れませんでした（メールの差出人が未設定です）。'
+            : '招待のメールは送れませんでした（メールの送信に失敗しました）。') +
+          '本人にアプリのアドレスを伝えてください。このメールアドレスでログインすると利用できるようになります。',
   )
 }
 

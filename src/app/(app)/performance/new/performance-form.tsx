@@ -21,7 +21,7 @@
  */
 
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useActionState, useRef, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { ChoiceGroup } from '@/components/choice-group'
@@ -161,6 +161,11 @@ export interface PerformanceFormProps {
    * 入れた金額は、登録した時点でその日の交通費（経費）として申請される。
    */
   transport?: TransportFieldProps
+  /**
+   * 本人がまだ出していない、出せる日（新しい日から。defaultDate を含んでよい）。
+   * 登録後の「別の日を登録する」で次に開く日に使う。省略すると日付を空にして選ばせる。
+   */
+  openDates?: readonly string[]
 }
 
 export interface TransportFieldProps {
@@ -250,12 +255,27 @@ function TransportField({ transport }: { transport: TransportFieldProps }) {
  */
 export function PerformanceForm(props: PerformanceFormProps) {
   const [attempt, setAttempt] = useState(0)
+  // この画面で登録し終えた日。「別の日を登録する」で同じ日を開かないため（2026-11-01）。
+  // 以前は作り直しても日付が同じ（今日＝登録済み）のままで、登録すると必ず「登録済み」で止まっていた
+  const [done, setDone] = useState<readonly string[]>([])
+  const [date, setDate] = useState(props.defaultDate)
+
+  const nextOpen = (used: readonly string[]): string | undefined =>
+    (props.openDates ?? []).find((candidate) => !used.includes(candidate))
 
   return (
     <PerformanceFormBody
       key={attempt}
       {...props}
-      onStartAnother={() => setAttempt((value) => value + 1)}
+      defaultDate={date}
+      // 本人は、出せる日が残っているときだけ。管理者（openDates を渡さない）はいつでも日付を選んで登録できる
+      anotherDate={props.openDates === undefined ? '' : nextOpen([...done, date])}
+      onStartAnother={(saved) => {
+        const used = [...done, saved]
+        setDone(used)
+        setDate(props.openDates === undefined ? '' : (nextOpen(used) ?? ''))
+        setAttempt((value) => value + 1)
+      }}
     />
   )
 }
@@ -274,12 +294,20 @@ function PerformanceFormBody({
   onBehalf,
   transport,
   businesses,
+  anotherDate,
   onStartAnother,
 }: PerformanceFormProps & {
-  /** 登録後に「別の日を登録する」を押したとき。 */
-  onStartAnother: () => void
+  /** 「別の日を登録する」で開く日。'' は日付を選ばせる。undefined はもう出せる日が無い */
+  anotherDate: string | undefined
+  /** 登録後に「別の日を登録する」を押したとき。登録した日を渡す */
+  onStartAnother: (savedDate: string) => void
 }) {
-  const [state, formAction] = useActionState(savePerformanceDayAction, IDLE)
+  // 登録した日（送信の中身から覚える）
+  const savedDate = useRef('')
+  const [state, formAction] = useActionState(async (previous: Parameters<typeof savePerformanceDayAction>[0], formData: FormData) => {
+    savedDate.current = String(formData.get('work_date') ?? '')
+    return savePerformanceDayAction(previous, formData)
+  }, IDLE)
 
   const firstBusiness = businesses[0]?.id ?? ''
   const businessOf = (carrierId: string): string =>
@@ -373,12 +401,17 @@ function PerformanceFormBody({
           {state.message}
         </p>
         <div className="button-row">
-          <Link href="/performance" className="button">
-            実績の一覧へ
+          {/* 代理で登録したときは、その人の実績へ戻す（管理者自身の一覧では続きが見えない） */}
+          <Link href={onBehalf ? `/performance/members/${memberId}` : '/performance'} className="button">
+            {onBehalf ? `${memberName} の実績へ` : '実績の一覧へ'}
           </Link>
-          <button type="button" className="button secondary" onClick={onStartAnother}>
-            別の日を登録する
-          </button>
+          {anotherDate !== undefined && (
+            <button type="button" className="button secondary" onClick={() => onStartAnother(savedDate.current)}>
+              {anotherDate === ''
+                ? '別の日を登録する'
+                : `${Number(anotherDate.slice(5, 7))}/${Number(anotherDate.slice(8, 10))} の実績を登録する`}
+            </button>
+          )}
         </div>
       </section>
     )
@@ -410,7 +443,7 @@ function PerformanceFormBody({
         </ul>
       )}
 
-      <form action={formAction} className="stack">
+      <form data-action-status={state.status} action={formAction} className="stack">
         <input type="hidden" name="member_id" value={memberId} />
         {isEditing && <input type="hidden" name="day_id" value={existing.dayId} />}
 
@@ -706,7 +739,7 @@ function DeleteForm({
         削除が成功したときは、Server Action 側が実績の一覧へ戻す。
         消したあとの詳細画面は開けない（404 になる）ため、ここには残らない。
       */}
-      <form action={formAction}>
+      <form data-action-status={state.status} action={formAction}>
         <input type="hidden" name="day_id" value={dayId} />
         <ConfirmSubmit
           label="削除する"

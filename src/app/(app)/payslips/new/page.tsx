@@ -5,8 +5,9 @@ import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import { listPayrollProfiles } from '@/modules/payroll/repository'
 import { isPayslipKind, kindsFor, memberKindKey as previousKey, type PayslipKind } from '@/modules/payslips/domain/payslip'
+import { shiftPayDate } from '@/modules/payslips/domain/bulk'
 import { listLatestPayslipsByMember } from '@/modules/payslips/repository'
-import { previousYearMonth, yearMonthOfDate } from '@/modules/shared/domain/month'
+import { parseYearMonth, previousYearMonth, yearMonthOfDate } from '@/modules/shared/domain/month'
 
 import { PayslipForm, type PayslipMemberOption, type PreviousPayslip } from '../payslip-form'
 
@@ -22,19 +23,20 @@ function todayInJst(): string {
  * 2 回目からは、人を選ぶと前回の明細の行（支給・控除）が最初から入る（2026-10-25 利用者の指示）。
  * ?member=<メンバー ID> を付けると、その人を選んだ状態・前回の内容を入れた状態で開く（個人の画面から来るとき）。
  * ?kind=bonus を付けると賞与明細書で開く（賞与を使う会社だけ）。
+ * ?month=YYYY-MM を付けると、その対象月で開く（月の一覧の「未作成」から来るとき。2026-11-01）。
  * 明細の種類は、個人の給与設定の「雇用か業務委託か」で決まる（036・ADR 0021）。
  */
 export default async function NewPayslipPage({
   searchParams,
 }: {
-  searchParams: Promise<{ member?: string; kind?: string }>
+  searchParams: Promise<{ member?: string; kind?: string; month?: string }>
 }) {
   const context = await requireMember()
 
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
   if (!can(context.role, 'payslip.manage')) redirect('/settings/no-permission')
 
-  const { member, kind: kindParam } = await searchParams
+  const { member, kind: kindParam, month } = await searchParams
   const [members, latest, profiles] = await Promise.all([
     listMembers(context.organizationId),
     listLatestPayslipsByMember(context.organizationId),
@@ -53,9 +55,9 @@ export default async function NewPayslipPage({
     }
   })
 
-  // 明細を作るのは締めたあと。既定は先月にしておく
+  // 明細を作るのは締めたあと。既定は先月にしておく（月の一覧から来たときは、その月）
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
-  const target = previousYearMonth(thisMonth)
+  const target = parseYearMonth(month) ?? previousYearMonth(thisMonth)
 
   const previousByMember: Record<string, PreviousPayslip> = {}
   for (const { payslip, items } of latest.values()) {
@@ -71,6 +73,7 @@ export default async function NewPayslipPage({
       deductions: items
         .filter((item) => item.section === 'deduction')
         .map(({ name, amount, category }) => ({ name, amount, category })),
+      nextPayDate: shiftPayDate(payslip.payDate, { year: payslip.year, month: payslip.month }, target),
     }
   }
 
@@ -102,7 +105,7 @@ export default async function NewPayslipPage({
           kind,
           year: target.year,
           month: target.month,
-          payDate: null,
+          payDate: initial?.nextPayDate ?? null,
           note: null,
           attendance: initial?.attendance ?? {},
           consumptionTaxRate: initial?.consumptionTaxRate ?? (kind === 'contract' ? 10 : null),

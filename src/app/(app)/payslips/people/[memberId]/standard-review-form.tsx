@@ -23,7 +23,7 @@ export function AddStandardForm({
 }) {
   const [state, formAction] = useActionState(addStandardHistoryAction, IDLE)
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="member_id" value={memberId} />
       <input type="hidden" name="reason" value={reason} />
       <input type="hidden" name="from" value={from} />

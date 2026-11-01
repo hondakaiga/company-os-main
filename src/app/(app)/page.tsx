@@ -6,7 +6,7 @@ import { SkeletonPanel } from '@/components/skeleton'
 import { requireMember } from '@/modules/auth/context'
 import { can, canViewAll } from '@/modules/auth/domain/roles'
 import { getDashboard } from '@/modules/expenses/dashboard'
-import { getUnsettledTotal } from '@/modules/expenses/repository'
+import { getUnsettledTotal, listExpenses } from '@/modules/expenses/repository'
 import { listMembers } from '@/modules/members/repository'
 import { listUnsettledByMember } from '@/modules/settlements/repository'
 
@@ -50,9 +50,19 @@ export default async function HomePage() {
       <section className="panel">
         <h2>よく使う操作</h2>
         <ul>
+          {context.settings.performance_enabled && can(context.role, 'performance.create') && (
+            <li>
+              <Link href="/performance">実績を登録する</Link>
+            </li>
+          )}
           <li>
             <Link href="/expenses/new">経費を申請する</Link>
           </li>
+          {can(context.role, 'expense.create') && (
+            <li>
+              <Link href="/expenses/transport">交通費を入れる</Link>
+            </li>
+          )}
           {can(context.role, 'expense.approve') && (
             <li>
               <Link href="/approvals">承認待ちを確認する</Link>
@@ -71,10 +81,22 @@ export default async function HomePage() {
 
 /** 本人の未精算額（全員に見せる：要件 5-6）。 */
 async function OwnUnsettled({ organizationId, memberId }: { organizationId: string; memberId: string }) {
-  const own = await getUnsettledTotal(organizationId, memberId)
+  // 直して出すもの（差し戻された経費・下書き）も一緒に出す。以前は経費の画面を開くまで気づけなかった（2026-11-01）
+  const [own, todo] = await Promise.all([
+    getUnsettledTotal(organizationId, memberId),
+    listExpenses(organizationId, { payerMemberId: memberId, statuses: ['draft', 'returned'], limit: 100 }),
+  ])
+  const returned = todo.filter((expense) => expense.status === 'returned').length
 
   return (
     <section className="panel">
+      {todo.length > 0 && (
+        <p className="notice" role="status">
+          {returned > 0 ? `差し戻された経費が ${returned} 件あります。` : ''}
+          {todo.length - returned > 0 ? `下書きの経費が ${todo.length - returned} 件あります。` : ''}
+          直して申請してください。 <Link href="/expenses">経費の画面へ</Link>
+        </p>
+      )}
       <h2>あなたの未精算額</h2>
       <p className="figure">{YEN.format(own.amount)} 円</p>
       <p className="muted">
@@ -115,12 +137,17 @@ async function OrganizationSummary({
         {/* 4 つを 1 行に（スマホは 2 列 × 2 段）。精算済みの累計は毎日見る数字ではないので出さない */}
         <div className="stat-grid is-four">
           <Stat label="今月の個人立替" value={dashboard.personalAdvanceThisMonth} />
-          <Stat label="承認待ち" value={dashboard.awaitingApprovalTotal} />
+          <Stat
+            label="承認待ち"
+            value={dashboard.awaitingApprovalTotal}
+            {...(can(role, 'expense.approve') ? { href: '/approvals' } : {})}
+          />
           <Stat
             label="返金待ち"
             value={dashboard.awaitingPaymentTotal}
             hint="承認済みだが未返金"
             emphasise
+            {...(can(role, 'settlement.execute') ? { href: '/settlements' } : {})}
           />
           <Stat label="未精算の合計" value={dashboard.unsettledTotal} hint="承認待ち + 返金待ち" />
         </div>
@@ -197,22 +224,33 @@ async function OrganizationSummary({
   )
 }
 
+/** 数字の枠。href を渡すと、押してその画面へ移れる（承認待ち → 承認の画面など）（2026-11-01） */
 function Stat({
   label,
   value,
   hint,
   emphasise = false,
+  href,
 }: {
   label: string
   value: number
   hint?: string
   emphasise?: boolean
+  href?: string
 }) {
-  return (
-    <div className={emphasise ? 'stat emphasise' : 'stat'}>
+  const body = (
+    <>
       <div className="stat-label">{label}</div>
       <div className="stat-value">{YEN.format(value)}</div>
       {hint !== undefined && <div className="stat-hint">{hint}</div>}
-    </div>
+    </>
+  )
+  const className = emphasise ? 'stat emphasise' : 'stat'
+  return href === undefined ? (
+    <div className={className}>{body}</div>
+  ) : (
+    <Link href={href} className={`${className} stat-link`}>
+      {body}
+    </Link>
   )
 }

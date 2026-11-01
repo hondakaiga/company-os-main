@@ -38,6 +38,7 @@ import {
 import { WEEKDAYS, type Weekday } from './domain/submission'
 import {
   MAX_ENTRIES_PER_DAY,
+  SUBMIT_WINDOW_DAYS,
   toEntriesJson,
   toFieldErrors,
   validateDayInput,
@@ -71,12 +72,6 @@ const SUMMARY_PATH = '/performance/summary'
 const SUBMISSION_PATH = '/performance/submission-settings'
 const SCHEDULE_PATH = '/performance/schedule'
 const MASTER_PATH = '/settings/performance'
-
-/**
- * 本人が未提出の過去日を登録できる日数。
- * DB の app.performance_submit_window_days() と一致させること。
- */
-const SUBMIT_WINDOW_DAYS = 3
 
 /**
  * JST の今日。
@@ -213,11 +208,9 @@ export async function savePerformanceDayAction(
     // 二重登録のときは既存の記録へ誘導する（黙って上書きしない）
     if (result.reason === 'duplicate_day') {
       const existing = await findDayByMemberAndDate(context.organizationId, memberId, workDate)
-      return failure(
-        existing === null
-          ? rpcMessage(result)
-          : 'この日の実績はすでに登録されています。一覧からその日を開いて編集してください。',
-      )
+      if (existing === null) return failure(rpcMessage(result))
+      // 一覧から探させずに、その日の記録を開く（登録の画面を直接開いたときと同じ案内）（2026-11-01）
+      redirect(`/performance/${existing.id}?reason=duplicate`)
     }
     return failure(rpcMessage(result))
   }

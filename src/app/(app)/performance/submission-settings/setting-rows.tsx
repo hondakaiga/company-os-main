@@ -100,7 +100,7 @@ export function UnsetNotice({
         </p>
         <p className="muted">{unset.map((member) => member.displayName).join('、')}</p>
 
-        <form action={formAction}>
+        <form data-action-status={state.status} action={formAction}>
           {unset.map((member) => (
             <input key={member.memberId} type="hidden" name="member_ids" value={member.memberId} />
           ))}
@@ -189,7 +189,7 @@ export function SettingRows({ rows }: { rows: readonly SettingRow[] }) {
                     )}
                   </td>
                   <td>
-                    <form action={formAction} className="row-actions">
+                    <form data-action-status={state.status} action={formAction} className="row-actions">
                       <input type="hidden" name="member_id" value={row.memberId} />
 
                       {/* choice-line: スマホのカードでは、提出対象・決め方・曜日をそれぞれ 1 行にする（PC は 1 列に並ぶまま） */}

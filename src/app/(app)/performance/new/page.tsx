@@ -11,6 +11,7 @@ import {
   listSites,
 } from '@/modules/performance/repository'
 
+import { openSubmitDates } from '@/modules/performance/domain/validate'
 import { businessChoices, loadPerformanceScope } from '@/modules/performance/scope'
 
 import { transportFieldFor } from '../transport-field'
@@ -120,6 +121,9 @@ export default async function NewPerformancePage({
         memberName={memberName}
         onBehalf={onBehalf}
         transport={transport}
+        // 本人の登録では、まだ出していない日を「別の日を登録する」の行き先にする。
+        // 管理者は 3 日より前も登録できるので、日付を選ばせる（渡さない）
+        {...(isAdmin ? {} : { openDates: openSubmitDates(today, recentDays.map((day) => day.workDate)) })}
       />
     </main>
   )

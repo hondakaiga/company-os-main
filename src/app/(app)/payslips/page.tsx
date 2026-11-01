@@ -69,17 +69,36 @@ export default async function PayslipsPage({
   const canManage = can(context.role, 'payslip.manage')
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
 
-  // 管理者が初めて開いたときは、明細がある最新の対象月
-  const latestRow =
+  // 管理者が初めて開いたときは、明細がある最新の対象月。
+  // ただし、その月をすべて送り終えていれば次の月（今月まで）を開く（2026-11-01）。
+  // 以前は 9 月分を送り終えた後に開くと 9 月が出て、10 月分を作るたびに月を切り替える必要があった
+  const [latestRow, unsent] = await Promise.all([
     canManage && parseYearMonth(month) === null
-      ? ((await listPayslips(context.organizationId, { limit: 1 }))[0] ?? null)
-      : null
+      ? listPayslips(context.organizationId, { limit: 1 }).then((rows) => rows[0] ?? null)
+      : Promise.resolve(null),
+    canManage
+      ? listPayslips(context.organizationId, { statuses: UNSENT, limit: 500 })
+      : Promise.resolve([]),
+  ])
+  const latestMonth: YearMonth | null = latestRow === null ? null : { year: latestRow.year, month: latestRow.month }
+  const latestDone =
+    latestMonth !== null &&
+    !unsent.some((row) => row.year === latestMonth.year && row.month === latestMonth.month)
+  const afterLatest: YearMonth | null =
+    latestMonth === null
+      ? null
+      : latestMonth.month === 12
+        ? { year: latestMonth.year + 1, month: 1 }
+        : { year: latestMonth.year, month: latestMonth.month + 1 }
+  const notBeyondThisMonth = (value: YearMonth): boolean =>
+    value.year * 12 + value.month <= thisMonth.year * 12 + thisMonth.month
   const selected: YearMonth =
     parseYearMonth(month) ??
-    (latestRow !== null ? { year: latestRow.year, month: latestRow.month } : thisMonth)
+    (latestDone && afterLatest !== null && notBeyondThisMonth(afterLatest) ? afterLatest : latestMonth) ??
+    thisMonth
   const selectedYear = /^\d{4}$/.test(year ?? '') ? Number(year) : thisMonth.year
 
-  const [payslips, unsent, members, profiles, previous, orgProfile] = await Promise.all([
+  const [payslips, members, profiles, previous, orgProfile] = await Promise.all([
     canManage
       ? listPayslips(context.organizationId, {
           year: selected.year,
@@ -87,9 +106,6 @@ export default async function PayslipsPage({
           limit: 2000,
         })
       : listPayslips(context.organizationId, { year: selectedYear, limit: 100 }),
-    canManage
-      ? listPayslips(context.organizationId, { statuses: UNSENT, limit: 500 })
-      : Promise.resolve([]),
     canManage ? listMembers(context.organizationId) : Promise.resolve([]),
     canManage ? listPayrollProfiles(context.organizationId) : Promise.resolve(new Map()),
     canManage ? listPreviousSummaries(context.organizationId, selected) : Promise.resolve(new Map()),
@@ -179,7 +195,7 @@ export default async function PayslipsPage({
           state: row.state,
           href:
             slip === null
-              ? `/payslips/new?member=${row.memberId}${row.kind === 'salary' ? '' : `&kind=${row.kind}`}`
+              ? `/payslips/new?member=${row.memberId}${row.kind === 'salary' ? '' : `&kind=${row.kind}`}&month=${selected.year}-${String(selected.month).padStart(2, '0')}`
               : `/payslips/${slip.id}`,
           slipId: slip?.id ?? null,
           netTotal: slip?.netTotal ?? null,

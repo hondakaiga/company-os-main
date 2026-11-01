@@ -63,7 +63,7 @@ export function EditForm({
   const [state, formAction] = useActionState(saveReceivedInvoiceAction, IDLE)
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="id" value={values.id} />
       <Messages state={state} />
 
@@ -127,7 +127,7 @@ export function EditForm({
 export function NoteForm({ id, note }: { id: string; note: string | null }) {
   const [state, formAction] = useActionState(saveReceivedInvoiceAction, IDLE)
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="id" value={id} />
       <Messages state={state} />
       <div className="field">
@@ -142,7 +142,7 @@ export function NoteForm({ id, note }: { id: string; note: string | null }) {
 export function PaidForm({ id, defaultDate }: { id: string; defaultDate: string }) {
   const [state, formAction] = useActionState(markReceivedInvoicePaidAction, IDLE)
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="id" value={id} />
       <Messages state={state} />
       <div className="button-row">
@@ -164,7 +164,7 @@ export function PaidForm({ id, defaultDate }: { id: string; defaultDate: string 
 export function UnconfirmForm({ id }: { id: string }) {
   const [state, formAction] = useActionState(unconfirmReceivedInvoiceAction, IDLE)
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="id" value={id} />
       <Messages state={state} />
       <Submit label="確認を取り消して修正する" secondary />
@@ -180,7 +180,7 @@ export function UnconfirmForm({ id }: { id: string }) {
 export function DismissForm({ id }: { id: string }) {
   const [state, formAction] = useActionState(dismissReceivedInvoiceAction, IDLE)
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="id" value={id} />
       <Messages state={state} />
       <div className="field">
@@ -208,7 +208,7 @@ export function DismissForm({ id }: { id: string }) {
 export function RestoreForm({ id }: { id: string }) {
   const [state, formAction] = useActionState(restoreReceivedInvoiceAction, IDLE)
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="id" value={id} />
       <Messages state={state} />
       <Submit label="対象外から戻す" secondary />

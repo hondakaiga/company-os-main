@@ -27,7 +27,7 @@ export function BulkTransportForm({
   const [state, formAction] = useActionState(approveTransportBulk, IDLE)
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       {expenseIds.map((id) => (
         <input key={id} type="hidden" name="expense_id" value={id} />
       ))}

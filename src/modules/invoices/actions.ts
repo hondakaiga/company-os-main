@@ -11,6 +11,7 @@
  * 利用者に分かりやすいメッセージを返すためと、無駄な PDF 生成を避けるため。
  */
 
+import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
@@ -29,7 +30,6 @@ import {
   canDiscardInvoice,
   canSendInvoice,
   describeInvoiceReason,
-  formatJstDateTime,
   jstLocalToIso,
   jstToIso,
 } from './domain/invoice'
@@ -307,9 +307,6 @@ export async function approveInvoiceAction(
     )
   }
 
-  // 請求書には番号を付けない（039・ADR 0024）。取引先・請求日・請求概要で見分ける
-  const label = invoiceLabel({ subject: invoice.subject, partnerName: invoice.billTo.name })
-
   // 承認者が見る PDF を、この時点の内容で作って保存する（ADR 0007 決定 3）
   const partners = await listPartners(context.organizationId)
   const partner = partners.find((item) => item.id === invoice.partnerId)
@@ -328,7 +325,6 @@ export async function approveInvoiceAction(
 
   const cleanedRecipients = (begun['recipients'] as string[] | undefined) ?? recipients
   const cleanedCc = (begun['cc'] as string[] | undefined) ?? ccParsed.emails
-  const ccText = cleanedCc.length > 0 ? `（CC: ${cleanedCc.join(', ')}）` : ''
 
   revalidatePath(INVOICES_PATH)
   revalidatePath(`${INVOICES_PATH}/${invoiceId}`)
@@ -348,10 +344,8 @@ export async function approveInvoiceAction(
       },
     })
 
-    return success(
-      `${label} の予約を承認しました。${formatJstDateTime(scheduledAt)} に ` +
-        `${cleanedRecipients.join(', ')}${ccText} へ送信されます。予約を取り消す場合は「修正」または「破棄」してください。`,
-    )
+    // 結果は詳細画面の上に出す。承認の欄は承認すると消えるため、以前は結果も一緒に消えていた（2026-11-01）
+    redirect(`${INVOICES_PATH}/${invoiceId}?saved=scheduled`)
   }
 
   await recordAudit(context, {
@@ -386,23 +380,21 @@ export async function approveInvoiceAction(
   })
 
   // LINE へ知らせる（管理者へ）
-  await notifyLine({
-    organizationId: context.organizationId,
-    event: 'invoice_sent',
-    context: {
-      title: invoice.subject,
-      amount: invoice.total,
-      path: `${INVOICES_PATH}/${invoiceId}`,
-    },
-  })
-
-  const safe = delivered.safeMode
-    ? '（セーフモードのため、実際の宛先ではなくテスト用アドレスに届いています）'
-    : ''
-
-  return success(
-    `${label}（${YEN.format(invoice.total)} 円）を ${delivered.recipients.join(', ')}${ccText} に送信しました。${safe}`,
+  // 送り終わるのを待たずに画面へ返す（通知は応答の後に送る。失敗しても例外は出ない）
+  after(() =>
+    notifyLine({
+      organizationId: context.organizationId,
+      event: 'invoice_sent',
+      context: {
+        title: invoice.subject,
+        amount: invoice.total,
+        path: `${INVOICES_PATH}/${invoiceId}`,
+      },
+    }),
   )
+
+  // 結果は詳細画面の上に出す（承認の欄は送ると消えるため）（2026-11-01）
+  redirect(`${INVOICES_PATH}/${invoiceId}?saved=sent${delivered.safeMode ? '&safe=1' : ''}`)
 }
 
 // ---------------------------------------------------------------------------

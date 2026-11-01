@@ -145,3 +145,49 @@ export function validateDeactivation(
 function countActiveOwners(members: readonly MemberSummary[]): number {
   return members.filter((member) => member.role === 'owner' && member.isActive).length
 }
+
+/**
+ * 招待のメール（2026-11-01）。
+ *
+ * 以前は登録しても本人に何も届かず、管理者がアプリのアドレスとログインのしかたを
+ * 別に伝える必要があった。登録と同時に、はじめ方を書いたメールを本人へ送る。
+ * LINE を使う会社では、友だち追加のリンクと、LINE の中でログインすれば通知までつながることも書く。
+ *
+ * @param lineFriendUrl 公式アカウントの友だち追加の URL（LINE を使わない会社は null）
+ * @param lineOneTap    リッチメニューから開いてログインすれば、その場で LINE がつながる会社か（LINE ログインのチャネルがある）
+ */
+export function inviteMail(input: {
+  organizationName: string
+  displayName: string | null
+  email: string
+  appUrl: string
+  lineFriendUrl: string | null
+  lineOneTap: boolean
+}): { subject: string; text: string } {
+  const greeting = input.displayName === null ? '' : `${input.displayName} さん\n\n`
+  const line =
+    input.lineFriendUrl === null
+      ? ''
+      : '■ LINE でも使えます\n' +
+        '次のリンクから会社の公式アカウントを友だち追加してください。私用の LINE で構いません。\n' +
+        `    ${input.lineFriendUrl}\n` +
+        (input.lineOneTap
+          ? 'トーク画面の下のメニューを押し、上と同じメールアドレスで 1 回ログインすると、LINE に通知が届くようになります。' +
+            '次からはメニューを押すだけで開けます。\n\n'
+          : 'ログインした後、アプリの「設定」→「LINE 連携」でつなぐと、LINE に通知が届くようになります。\n\n')
+  return {
+    subject: `${input.organizationName} の業務アプリ（Rakumy）に登録されました`,
+    text:
+      greeting +
+      `${input.organizationName} の業務アプリ「Rakumy」に登録されました。\n` +
+      '経費の申請などを、スマホやパソコンから行えます。\n\n' +
+      '■ はじめ方（1 回だけ）\n' +
+      '1. 次のアドレスを開きます（スマホではホーム画面に追加しておくと便利です）\n' +
+      `    ${input.appUrl}/login\n` +
+      `2. このメールアドレス（${input.email}）を入れて「メールにコードを送る」を押します\n` +
+      '3. 届いた 6 桁のコードを入れると、ログインできます\n\n' +
+      line +
+      '心当たりがない場合は、このメールを破棄してください（コードを入れない限り、誰もログインできません）。\n\n' +
+      `― ${input.organizationName} の Rakumy から自動で送っています。\n`,
+  }
+}

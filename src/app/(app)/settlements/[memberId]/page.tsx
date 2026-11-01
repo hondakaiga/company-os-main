@@ -9,7 +9,7 @@ import { isUnsettled } from '@/modules/expenses/domain/expense'
 import { listExpenses } from '@/modules/expenses/repository'
 import { listMembers } from '@/modules/members/repository'
 import { reverseSettlement } from '@/modules/settlements/actions'
-import { listSettlements } from '@/modules/settlements/repository'
+import { listSettlements, listUnsettledByMember } from '@/modules/settlements/repository'
 
 import { SettleForm } from './settle-form'
 
@@ -19,18 +19,36 @@ const YEN = new Intl.NumberFormat('ja-JP')
 
 export default async function MemberSettlementPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ memberId: string }>
+  /** settled: いま精算した記録の ID（精算の直後だけ付く）。count: そのときの件数 */
+  searchParams: Promise<{ settled?: string; count?: string }>
 }) {
   const { memberId } = await params
+  const { settled, count } = await searchParams
   const context = await requireMember()
   if (!can(context.role, 'settlement.execute')) redirect('/settings/no-permission')
 
   const [members, expenses, history] = await Promise.all([
     listMembers(context.organizationId),
-    listExpenses(context.organizationId, { payerMemberId: memberId }),
+    // 精算できる状態のものだけを、件数の上限を十分に取って読む（2026-11-01）。
+    // 以前は全状態の新しい 100 件だけを読んでいたため、毎日交通費を出す人では
+    // 数か月前の未精算が一覧に出ず、精算できなかった
+    listExpenses(context.organizationId, {
+      payerMemberId: memberId,
+      statuses: ['approved', 'awaiting_settlement'],
+      limit: 5000,
+    }),
     listSettlements(context.organizationId, { memberId }),
   ])
+
+  // 精算の直後は、次に精算する人を案内する（一覧に戻って探さなくて済むように）
+  const justSettled = settled === undefined ? undefined : history.find((item) => item.id === settled)
+  const next =
+    justSettled === undefined
+      ? undefined
+      : (await listUnsettledByMember(context.organizationId)).find((row) => row.memberId !== memberId)
 
   const member = members.find((item) => item.id === memberId)
   if (member === undefined) notFound()
@@ -59,6 +77,25 @@ export default async function MemberSettlementPage({
       <p>
         <Link href="/settlements">← 精算一覧に戻る</Link>
       </p>
+
+      {justSettled !== undefined && (
+        <div className="notice success" role="status">
+          <p style={{ margin: 0 }}>
+            {payerName} の経費{count !== undefined && /^\d+$/.test(count) ? ` ${count} 件` : ''}（
+            {YEN.format(justSettled.amount)} 円）を精算済みにしました。実際の振込は別途行ってください。
+          </p>
+          <p style={{ margin: '8px 0 0' }}>
+            {next === undefined ? (
+              <Link href="/settlements">精算一覧へ（未精算の人はもういません）</Link>
+            ) : (
+              <Link href={`/settlements/${next.memberId}`}>
+                次の人の精算へ（{members.find((item) => item.id === next.memberId)?.displayName ?? '次の社員'}・
+                {YEN.format(next.unsettledAmount)} 円）
+              </Link>
+            )}
+          </p>
+        </div>
+      )}
 
       <section className="panel">
         <h2>未精算の経費（{settleable.length} 件）</h2>

@@ -45,7 +45,7 @@ export function SettleForm({
   }
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="member_id" value={memberId} />
 
       {state.status !== 'idle' && state.message !== undefined && (

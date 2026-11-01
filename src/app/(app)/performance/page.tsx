@@ -18,7 +18,8 @@ import {
   productivityModeLabel,
   sumTotals,
 } from '@/modules/performance/domain/productivity'
-import { describeWeekdays } from '@/modules/performance/domain/submission'
+import { describeWeekdays, weekdayOf } from '@/modules/performance/domain/submission'
+import { openSubmitDates, SUBMIT_WINDOW_DAYS } from '@/modules/performance/domain/validate'
 import {
   listCarriers,
   listClients,
@@ -65,7 +66,12 @@ export default async function PerformancePage({
 
   const canCreate = can(context.role, 'performance.create')
 
-  const [days, monthly, carriers, sites, clients, settings] = await Promise.all([
+  // 本人がいま登録できる日（今日〜3 日前）。月の初めでも前の月の分まで見るため、月の一覧とは別に読む
+  const windowFrom = new Date(Date.parse(`${today}T00:00:00Z`) - SUBMIT_WINDOW_DAYS * 86_400_000)
+    .toISOString()
+    .slice(0, 10)
+
+  const [days, monthly, carriers, sites, clients, settings, recentDays] = await Promise.all([
     listDays(context.organizationId, {
       memberId: context.memberId,
       from: range.from,
@@ -80,6 +86,7 @@ export default async function PerformancePage({
     listSites(context.organizationId),
     listClients(context.organizationId),
     listSubmissionSettings(context.organizationId),
+    listDays(context.organizationId, { memberId: context.memberId, from: windowFrom, to: today, limit: 10 }),
   ])
 
   const totals = sumTotals(monthly)
@@ -99,15 +106,31 @@ export default async function PerformancePage({
   const clientName = (id: string): string =>
     clients.find((client) => client.id === id)?.name ?? '（不明）'
 
-  const alreadySubmittedToday = days.some((day) => day.workDate === today)
+  // まだ出していない日（今日を含む・新しい日から）。登録のボタンはいちばん新しい未提出の日を開く
+  const openDates = openSubmitDates(today, recentDays.map((day) => day.workDate))
+  const alreadySubmittedToday = !openDates.includes(today)
+  // 出し忘れとして知らせるのは、曜日で提出日が決まっている人の、提出日に当たる日だけ
+  // （出勤予定で決める人・対象外の人に、休みの日まで出せと言わないため）
+  const missedDates = openDates.filter((date) => {
+    if (date === today) return false
+    if (mySetting === undefined || !mySetting.isRequired || mySetting.usesSchedule) return false
+    const weekday = weekdayOf(date)
+    return weekday !== null && mySetting.weekdays.includes(weekday)
+  })
+  const nextDate = alreadySubmittedToday ? (missedDates[0] ?? openDates[0]) : today
+  const shortDate = (date: string): string => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
 
   return (
     <main>
       <div className="page-head">
         <h1>自分の実績</h1>
-        {canCreate && (
-          <Link href="/performance/new" className="button">
-            {alreadySubmittedToday ? '別の日の実績を登録' : '今日の実績を登録'}
+        {canCreate && nextDate !== undefined && (
+          <Link href={nextDate === today ? '/performance/new' : `/performance/new?date=${nextDate}`} className="button">
+            {nextDate === today
+              ? '今日の実績を登録'
+              : missedDates.includes(nextDate)
+                ? `${shortDate(nextDate)} の実績を登録`
+                : '別の日の実績を登録'}
           </Link>
         )}
       </div>
@@ -123,6 +146,20 @@ export default async function PerformancePage({
         <p className="notice" role="status">
           本日（{formatDate(today)}）の実績はまだ提出していません。
           休みの日も「稼働なし」で提出してください。
+        </p>
+      )}
+
+      {/* 出し忘れた日（本人が出せる 3 日前まで）。押すとその日の登録の画面が開く */}
+      {canCreate && missedDates.length > 0 && (
+        <p className="notice" role="status">
+          まだ出していない日があります:{' '}
+          {missedDates.map((date, index) => (
+            <span key={date}>
+              {index > 0 && '、'}
+              <Link href={`/performance/new?date=${date}`}>{formatDate(date)}</Link>
+            </span>
+          ))}
+          。休みだった日は「稼働なし」で出してください（{SUBMIT_WINDOW_DAYS} 日より前の分は管理者に依頼します）。
         </p>
       )}
 

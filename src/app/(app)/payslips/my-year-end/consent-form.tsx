@@ -33,7 +33,7 @@ export function ConsentForm({
 }) {
   const [state, formAction] = useActionState(setYearEndConsentAction, IDLE)
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="year" value={year} />
       {state.status !== 'idle' && state.message !== undefined && (
         <p className={state.status === 'error' ? 'notice error' : 'notice success'} role="status">

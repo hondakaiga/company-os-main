@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 
 import { Checkbox, Field, Form, TextInput } from '@/components/form'
-import { hasGoogleCredentials } from '@/lib/google/credentials'
+import { hasGoogleCredentials, readServiceAccountKey } from '@/lib/google/credentials'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import {
@@ -28,6 +28,9 @@ export default async function IntegrationsPage() {
 
   const integrations = await getIntegrations(context.organizationId)
   const hasCredentials = hasGoogleCredentials()
+  // フォルダやスプレッドシートを共有する相手。秘密の値ではない（Google の画面にも出る宛先）。
+  // 以前は「サービスアカウントと共有」とだけ書いてあり、宛先を鍵の JSON から探す必要があった（2026-11-01）
+  const serviceAccountEmail = readServiceAccountKey()?.clientEmail ?? null
 
   const driveReadiness = checkDriveReadiness({
     isEnabled: integrations.google_drive.isEnabled,
@@ -49,6 +52,14 @@ export default async function IntegrationsPage() {
         すべて OFF のままでも Rakumy は完全に動作します。
         連携は保管場所と見え方を変えるだけで、業務の可否には影響しません。
       </p>
+
+      {serviceAccountEmail !== null && (
+        <p className="notice">
+          Google のフォルダやスプレッドシートは、次のアドレスに<strong>編集者</strong>として共有してください:
+          <br />
+          <code style={{ userSelect: 'all', overflowWrap: 'anywhere' }}>{serviceAccountEmail}</code>
+        </p>
+      )}
 
       {!hasCredentials && (
         <p className="notice error">

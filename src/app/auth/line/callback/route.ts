@@ -11,7 +11,9 @@
 
 import { NextResponse, type NextRequest } from 'next/server'
 
+import { resolveAuth } from '@/modules/auth/context'
 import { lineLoginRefusalMessage } from '@/modules/line/domain/login'
+import { linkLineByIdToken } from '@/modules/line/link-direct'
 import { signInWithLineIdToken } from '@/modules/line/login'
 import {
   LINE_CALLBACK_PATH,
@@ -36,10 +38,12 @@ export async function GET(request: NextRequest) {
   const error = searchParams.get('error')
   if (error !== null) {
     // 同意画面で「キャンセル」を押した場合など
+    // LINE が返した説明文は画面に出さない（誰でもこの URL に好きな文を付けて、アプリの画面に表示させられるため）
+    if (error !== 'access_denied') console.warn('[line-login] 認可でエラー', error, searchParams.get('error_description'))
     return fail(
       error === 'access_denied'
         ? 'LINE でのログインを取り消しました。もう一度お試しいただくか、メールアドレスでログインしてください。'
-        : `LINE でのログインに失敗しました（${searchParams.get('error_description') ?? error}）`,
+        : 'LINE でのログインに失敗しました。もう一度お試しいただくか、メールアドレスでログインしてください。',
     )
   }
 
@@ -63,8 +67,38 @@ export async function GET(request: NextRequest) {
     return fail(lineLoginRefusalMessage('invalid_token'))
   }
 
+  const done = (path: string) => {
+    const response = NextResponse.redirect(new URL(path, origin))
+    response.cookies.set(LINE_FLOW_COOKIE, '', { path: LINE_FLOW_COOKIE_PATH, maxAge: 0 })
+    return response
+  }
+
+  // ── つなぐ（ログインしている本人の LINE として）（2026-11-01）──
+  if (flow.mode === 'link') {
+    const auth = await resolveAuth()
+    // ログインが切れていたら、ログインしてからもう一度つなぐ
+    if (!auth.ok) return done(`/login?next=${encodeURIComponent(`/auth/line?mode=link&next=${encodeURIComponent(flow.next)}`)}`)
+    const linked = await linkLineByIdToken(auth.context, exchanged.value, flow.nonce, 'web')
+    if (!linked.ok) {
+      return fail(
+        linked.reason === 'not_friend'
+          ? 'LINE とつなげませんでした。会社の公式アカウントを友だち追加してから、もう一度「LINE で連携する」を押してください。'
+          : linked.reason === 'used_by_other'
+            ? 'この LINE は別のメンバーにつながっています。自分の LINE でつなぐときは、設定の「LINE 連携」のコードでつないでください。'
+            : 'LINE とつなげませんでした。もう一度お試しいただくか、設定の「LINE 連携」のコードでつないでください。',
+      )
+    }
+    return done(withQuery(flow.next, 'line', 'linked'))
+  }
+
   const outcome = await signInWithLineIdToken(exchanged.value, flow.nonce, 'web')
   if (!outcome.ok) {
+    // まだつないでいない LINE なら、メールアドレスでログインした後に、続けてこの LINE をつなぐ。
+    // 以前は「先にブラウザでログインして、設定から連携してください」で止まっていた（2026-11-01）
+    if (outcome.reason === 'not_linked') {
+      const linkThenGo = `/auth/line?mode=link&next=${encodeURIComponent(flow.next)}`
+      return done(`/login?line=unlinked&next=${encodeURIComponent(linkThenGo)}`)
+    }
     return fail(
       outcome.reason === 'session_failed'
         ? 'ログインの処理に失敗しました。しばらくしてからもう一度お試しください。'
@@ -72,7 +106,12 @@ export async function GET(request: NextRequest) {
     )
   }
 
-  const response = NextResponse.redirect(new URL(flow.next, origin))
-  response.cookies.set(LINE_FLOW_COOKIE, '', { path: LINE_FLOW_COOKIE_PATH, maxAge: 0 })
-  return response
+  return done(flow.next)
+}
+
+/** 同じサイトの中のパスに問い合わせを 1 つ足す */
+function withQuery(path: string, key: string, value: string): string {
+  const url = new URL(path, 'https://example.invalid')
+  url.searchParams.set(key, value)
+  return `${url.pathname}${url.search}`
 }

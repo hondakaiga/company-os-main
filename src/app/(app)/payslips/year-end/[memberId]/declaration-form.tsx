@@ -184,7 +184,7 @@ export function DeclarationForm({
   }
 
   return (
-    <form action={submit} className="stack">
+    <form data-action-status={state.status} action={submit} className="stack">
       {state.status !== 'idle' && state.message !== undefined && (
         <p className={state.status === 'error' ? 'notice error' : 'notice success'} role="status">
           {state.message}

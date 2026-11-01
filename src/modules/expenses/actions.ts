@@ -9,6 +9,7 @@
  *   ステップ 7 の AI 読取も、この「先に預かった画像」に対して行う。
  */
 
+import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
@@ -340,15 +341,18 @@ async function saveExpense(formData: FormData, submit: boolean, existingId: stri
 
     // LINE へ知らせる（承認者へ）。以前は再申請のときだけ送っていて、
     // 新しく申請したときに承認者へ届いていなかった（呼び出しの配線漏れ）
-    await notifyLine({
-      organizationId: context.organizationId,
-      event: 'expense_submitted',
-      context: {
-        actorName: context.displayName ?? '申請者',
-        amount: input.amount!,
-        path: '/approvals',
-      },
-    })
+    // 送り終わるのを待たずに画面へ返す（通知は応答の後に送る。失敗しても例外は出ない）
+    after(() =>
+      notifyLine({
+        organizationId: context.organizationId,
+        event: 'expense_submitted',
+        context: {
+          actorName: context.displayName ?? '申請者',
+          amount: input.amount!,
+          path: '/approvals',
+        },
+      }),
+    )
   }
 
   revalidatePath(EXPENSES_PATH)
@@ -429,20 +433,24 @@ export async function submitExistingExpense(
   })
 
   // LINE へ知らせる（承認者へ）
-  await notifyLine({
-    organizationId: context.organizationId,
-    event: 'expense_submitted',
-    context: {
-      actorName: context.displayName ?? '申請者',
-      amount: expense.amount,
-      path: '/approvals',
-    },
-  })
+  // 送り終わるのを待たずに画面へ返す（通知は応答の後に送る。失敗しても例外は出ない）
+  after(() =>
+    notifyLine({
+      organizationId: context.organizationId,
+      event: 'expense_submitted',
+      context: {
+        actorName: context.displayName ?? '申請者',
+        amount: expense.amount,
+        path: '/approvals',
+      },
+    }),
+  )
 
   revalidatePath(EXPENSES_PATH)
   revalidatePath(`${EXPENSES_PATH}/${expenseId}`)
 
-  return success('経費を申請しました。承認をお待ちください。')
+  // 申請すると「申請」の欄ごと消えるため、結果は詳細画面の上に出す（2026-11-01）
+  redirect(`${EXPENSES_PATH}/${expenseId}?saved=sent`)
 }
 
 // =============================================================================

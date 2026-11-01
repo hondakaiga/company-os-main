@@ -8,14 +8,15 @@
  *   精算レコード・明細・経費のステータスを、片方だけ成功する状態を作らずに更新する。
  */
 
+import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
 import { createClient } from '@/lib/supabase/server'
 import { recordAudit } from '@/modules/audit/record'
 import { notifyLine } from '@/modules/line/notify'
 import { requireCapability, requireMember } from '@/modules/auth/context'
-import { listMembers } from '@/modules/members/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { requiredText, text } from '@/modules/shared/form-data'
 
@@ -99,24 +100,24 @@ export async function executeSettlement(
     },
   })
 
-  const members = await listMembers(context.organizationId)
-  const member = members.find((item) => item.id === result.member_id)
-  const name = member?.displayName ?? member?.invitedEmail ?? '対象の社員'
-
   // LINE へ知らせる（精算された本人へ）
-  await notifyLine({
-    organizationId: context.organizationId,
-    event: 'settlement_done',
-    memberId: result.member_id,
-    context: { amount: result.amount, path: EXPENSES_PATH },
-  })
+  // 送り終わるのを待たずに画面へ返す（通知は応答の後に送る。失敗しても例外は出ない）
+  after(() =>
+    notifyLine({
+      organizationId: context.organizationId,
+      event: 'settlement_done',
+      memberId: result.member_id,
+      context: { amount: result.amount, path: EXPENSES_PATH },
+    }),
+  )
 
   revalidatePath(SETTLEMENTS_PATH)
   revalidatePath(EXPENSES_PATH)
 
-  return success(
-    `${name} の経費 ${result.expense_count} 件（${YEN.format(result.amount)} 円）を精算済みにしました。` +
-      ' 実際の振込は別途行ってください。',
+  // 結果は画面の上に出す（2026-11-01）。以前はフォームの中に出していたため、
+  // 精算すると未精算が 0 件になってフォームごと消え、結果が見えなかった
+  redirect(
+    `${SETTLEMENTS_PATH}/${result.member_id}?settled=${result.settlement_id}&count=${result.expense_count}`,
   )
 }
 

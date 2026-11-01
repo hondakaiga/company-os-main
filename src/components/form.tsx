@@ -28,7 +28,7 @@ export function Form({
   const [state, formAction] = useActionState(action, IDLE)
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       {description !== undefined && <p className="muted">{description}</p>}
 
       {state.status !== 'idle' && state.message !== undefined && (

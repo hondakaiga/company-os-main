@@ -235,7 +235,8 @@ async function remindOrganization(
         organizationId,
         event: 'performance_reminder',
         memberId: row.memberId,
-        context: { period: workDate, path: '/performance' },
+        // 押したらその日の登録の画面が開くようにする（一覧を経由しない）（2026-11-01）
+        context: { period: workDate, path: `/performance/new?date=${workDate}` },
       })
     }
   }

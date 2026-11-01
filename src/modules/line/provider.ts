@@ -117,3 +117,38 @@ export async function replyText(
     messages: [{ type: 'text', text }],
   })
 }
+
+const PROFILE_ENDPOINT = 'https://api.line.me/v2/bot/profile'
+
+/**
+ * この公式アカウントから見て、その LINE ユーザー ID が「友だち」として見えるか（2026-11-01）。
+ *
+ * LINE ログインで確かめた ID を通知の宛先としてつなぐ前に使う（link-direct.ts）。
+ *   found     … 友だちで、この ID に通知を送れる
+ *   not_found … 友だちでない、または ID が別のプロバイダーのもの（ログインと通知のチャネルを
+ *               別のプロバイダーに作っていると、同じ人でも ID が違い、つないでも通知が届かない）
+ *   error     … LINE に問い合わせられなかった
+ * プロフィールの中身（名前・画像）は使わない。存在の確認だけに使う。
+ */
+export async function checkFriend(
+  config: LineConfig,
+  lineUserId: string,
+): Promise<'found' | 'not_found' | 'error'> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  try {
+    const response = await fetch(`${PROFILE_ENDPOINT}/${encodeURIComponent(lineUserId)}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${config.channelAccessToken}` },
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+    await response.text().catch(() => '')
+    if (response.ok) return 'found'
+    return response.status === 404 ? 'not_found' : 'error'
+  } catch {
+    return 'error'
+  } finally {
+    clearTimeout(timer)
+  }
+}

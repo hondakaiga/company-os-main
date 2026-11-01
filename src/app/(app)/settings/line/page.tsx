@@ -17,6 +17,7 @@ import QRCode from 'qrcode'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { checkQuota } from '@/modules/line/domain/notification'
+import { resolveLineLoginConfig } from '@/modules/line/login-provider'
 import { countSentThisMonth, getMyLineAccount, listLineAccounts } from '@/modules/line/repository'
 import { listMembers } from '@/modules/members/repository'
 
@@ -44,12 +45,27 @@ async function friendQr(url: string): Promise<string | null> {
   }
 }
 
+/**
+ * 友だち追加の URL から、公式アカウントの ID（@xxxx）を取り出す。
+ * コードを LINE のトークに入れた状態で開くリンク（oaMessage）に使う。短縮 URL（lin.ee）からは取れない。
+ */
+function basicIdOf(url: string): string | null {
+  const match = /line\.me\/R\/ti\/p\/((?:@|%40)[\w.-]+)/i.exec(url)
+  return match?.[1] === undefined ? null : decodeURIComponent(match[1])
+}
+
 function isFresh(expiresAt: string | null): boolean {
   if (expiresAt === null) return false
   return new Date(expiresAt).getTime() > Date.now()
 }
 
-export default async function LinePage() {
+export default async function LinePage({
+  searchParams,
+}: {
+  /** line=linked … 「LINE で連携する」から戻ってきて、つながった */
+  searchParams: Promise<{ line?: string }>
+}) {
+  const { line } = await searchParams
   const context = await requireMember()
   if (!context.settings.line_enabled) redirect('/settings/no-permission')
 
@@ -59,6 +75,9 @@ export default async function LinePage() {
   const addFriendUrl = context.settings.line_add_friend_url.trim()
 
   const code = mine !== null && isFresh(mine.linkCodeExpiresAt) ? mine.linkCode : null
+  // LINE ログインのチャネルがあれば、ボタン 1 つでつなげる（友だち追加も同じ流れで出る）（2026-11-01）
+  const oneTap = resolveLineLoginConfig() !== null
+  const basicId = basicIdOf(addFriendUrl)
   const linked = mine?.status === 'linked'
 
   const [accounts, members, used] = isAdmin
@@ -79,6 +98,12 @@ export default async function LinePage() {
   return (
     <>
       <h1>LINE 連携</h1>
+
+      {line === 'linked' && linked && (
+        <p className="notice success" role="status">
+          LINE とつながりました。これから通知はこの LINE に届きます。公式アカウントを友だち追加していない場合は、追加してください。
+        </p>
+      )}
 
       {/* 公式アカウントと自分の連携。社員にはこの枠だけが出る */}
       <section className="panel line-join">
@@ -137,13 +162,45 @@ export default async function LinePage() {
           ) : (
             <>
               <h2>通知を受け取るまで（1 回だけ）</h2>
-              <ol className="line-steps">
-                <li>公式アカウントを友だち追加する</li>
-                <li>下のボタンで 6 桁のコードを出す</li>
-                <li>そのコードを公式アカウントのトークに送る</li>
-              </ol>
-              <IssueCodeForm code={code} />
-              <p className="hint">コードは 10 分で切れます。切れたら出し直してください。</p>
+              {oneTap ? (
+                <>
+                  <p>
+                    下のボタンを押すと LINE が開きます。<strong>「許可する」</strong>と、公式アカウントの
+                    <strong>「友だち追加」</strong>を押せば終わりです。
+                  </p>
+                  <a className="button" href="/auth/line?mode=link&next=%2Fsettings%2Fline">
+                    LINE で連携する
+                  </a>
+                </>
+              ) : (
+                <>
+                  <ol className="line-steps">
+                    <li>公式アカウントを友だち追加する</li>
+                    <li>下のボタンで 6 桁のコードを出す</li>
+                    <li>そのコードを公式アカウントのトークに送る</li>
+                  </ol>
+                  <IssueCodeForm code={code} basicId={basicId} />
+                  <p className="hint">コードは 10 分で切れます。切れたら出し直してください。</p>
+                </>
+              )}
+              <p className="hint">
+                私用の LINE で構いません。LINE に登録したメールアドレスは使いません（アプリのアドレスと違っていて構いません）。
+                アプリでできることは、会社が登録したあなたの役割で決まります。
+              </p>
+              {oneTap && (
+                <details className="more">
+                  <summary>うまくいかないときは、コードで連携する</summary>
+                  <div className="stack" style={{ marginTop: 12 }}>
+                    <ol className="line-steps">
+                      <li>公式アカウントを友だち追加する</li>
+                      <li>下のボタンで 6 桁のコードを出す</li>
+                      <li>そのコードを公式アカウントのトークに送る</li>
+                    </ol>
+                    <IssueCodeForm code={code} basicId={basicId} />
+                    <p className="hint">コードは 10 分で切れます。切れたら出し直してください。</p>
+                  </div>
+                </details>
+              )}
             </>
           )}
         </div>
@@ -198,8 +255,8 @@ export default async function LinePage() {
               })}
           </ul>
           <p className="hint">
-            連携は本人が行います（本人の LINE でしかコードを送れないため）。未連携の人には、上の QR
-            コードか「友だち追加する」を案内してください。
+            連携は本人が行います（本人の LINE で確かめる必要があるため）。未連携の人には、この画面の
+            「LINE で連携する」か、リッチメニュー（トーク画面の下のボタン）から一度開くよう案内してください。どちらでもつながります。
           </p>
         </section>
       )}

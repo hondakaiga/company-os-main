@@ -174,7 +174,7 @@ export function ScheduleEditor({
     setSelected((current) => new Set([...current, ...dates]))
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="member_id" value={memberId} />
       <input type="hidden" name="year" value={year} />
       <input type="hidden" name="month" value={month} />

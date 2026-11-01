@@ -75,6 +75,19 @@ export default async function ReceivedInvoiceDetailPage({
         <Link href="/received-invoices">← 受領請求書の一覧に戻る</Link>
       </p>
 
+      {saved === 'confirmed' && (
+        <p className="notice success" role="status">
+          確認済にしました（{row.amount === null ? '' : `${new Intl.NumberFormat('ja-JP').format(row.amount)} 円・`}支払期日{' '}
+          {row.dueDate ?? '—'}）。支払ったら「支払済にする」を押してください。{' '}
+          <Link href="/received-invoices?tab=unconfirmed">ほかの未確認へ</Link>
+        </p>
+      )}
+      {saved === 'paid' && (
+        <p className="notice success" role="status">
+          支払済にしました（支払日 {row.paidOn ?? '—'}）。 <Link href="/received-invoices?tab=open">ほかの未払いへ</Link>
+        </p>
+      )}
+
       {saved === 'uploaded' && (
         <p className="notice success" role="status">
           登録しました（未確認）。

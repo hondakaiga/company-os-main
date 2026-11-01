@@ -116,6 +116,8 @@ export interface VerifiedIdTokenClaims {
   aud: string
   exp: number
   nonce?: string | undefined
+  /** LINE の表示名（scope に profile があるとき）。連携の画面に「LINE「◯◯」に届きます」と出すために使う */
+  name?: string | undefined
 }
 
 export const LINE_ID_TOKEN_ISSUER = 'https://access.line.me'
@@ -150,8 +152,19 @@ export function checkIdTokenClaims(
  */
 export function safeNextPath(next: string | null | undefined): string {
   if (next === null || next === undefined || next === '') return '/'
-  if (!next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/'
-  return next
+  // 改行・タブなどの制御文字と「\」は、URL として読むときに消えたり「/」に読み替えられたりして、
+  // 「/<タブ>/evil.example」が「//evil.example」（外のサイト）になる。含むものはすべて断る（2026-11-01）
+  if (/[\u0000-\u001f\u007f\\]/.test(next)) return '/'
+  if (!next.startsWith('/') || next.startsWith('//')) return '/'
+  // 最後に、実際に URL として読んで同じサイトの中に収まるかを確かめ、パス・問い合わせ・# だけを返す
+  try {
+    const base = 'https://app.invalid'
+    const url = new URL(next, base)
+    if (url.origin !== base) return '/'
+    return `${url.pathname}${url.search}${url.hash}`
+  } catch {
+    return '/'
+  }
 }
 
 /**
@@ -170,6 +183,8 @@ export function liffTargetPath(rest: readonly string[] | undefined, search: stri
     if (key.startsWith('liff.') || key === 'code' || key === 'state') params.delete(key)
   }
   const query = params.toString()
+  // 行き先が LIFF の入口そのもの（/liff/…）だと、入口 → 行き先 → 入口 … と戻り続けるのでホームにする
+  if (path === '/liff' || path.startsWith('/liff/')) return '/'
   return safeNextPath(query === '' ? path : `${path}?${query}`)
 }
 

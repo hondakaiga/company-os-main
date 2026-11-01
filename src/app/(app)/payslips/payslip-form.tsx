@@ -158,6 +158,8 @@ export interface PreviousPayslip {
   consumptionTaxRate: ConsumptionTaxRate | null
   earnings: ReadonlyArray<PayslipLine>
   deductions: ReadonlyArray<PayslipLine>
+  /** 前回の支払日を、作る月に合わせてずらした日（25 日払いなら 25 日）。前回に支払日が無ければ null */
+  nextPayDate?: string | null
 }
 
 function isBlank(rows: readonly Row[]): boolean {
@@ -659,6 +661,8 @@ export function PayslipForm({
   const [earnings, setEarnings] = useState<Row[]>(() => toRows(values.earnings, values.kind, 'earning'))
   const [deductions, setDeductions] = useState<Row[]>(() => toRows(values.deductions, values.kind, 'deduction'))
   const [appliedFrom, setAppliedFrom] = useState<string | null>(appliedLabel)
+  // 支払日も前回から引き継ぐ（2026-11-01）。給与では必須で、毎回打つ必要があった
+  const [payDate, setPayDate] = useState<string>(values.payDate ?? '')
 
   const member = members.find((item) => item.id === memberId)
   const allowed = kindsFor(member?.employmentType ?? null, bonusEnabled || values.kind === 'bonus')
@@ -672,6 +676,8 @@ export function PayslipForm({
     setEarnings(toRows(item.earnings, item.kind, 'earning'))
     setDeductions(toRows(item.deductions, item.kind, 'deduction'))
     setAppliedFrom(item.label)
+    const nextPayDate = item.nextPayDate ?? null
+    if (nextPayDate !== null) setPayDate((current) => (current === '' ? nextPayDate : current))
   }
 
   const chooseKind = (next: PayslipKind, forMember: string): void => {
@@ -709,7 +715,7 @@ export function PayslipForm({
   const nonTaxable = rowsTotal(earnings, (row) => !rowTaxable(row.kind))
 
   return (
-    <form ref={formRef} action={formAction} className="stack">
+    <form data-action-status={state.status} ref={formRef} action={formAction} className="stack">
       {values.payslipId !== null && <input type="hidden" name="payslip_id" value={values.payslipId} />}
       <Messages state={state} />
 
@@ -797,7 +803,13 @@ export function PayslipForm({
           </div>
           <div className="field" style={{ flex: 1 }}>
             <label htmlFor="pay_date">支払日{kind === 'contract' ? '（任意）' : ''}</label>
-            <input id="pay_date" name="pay_date" type="date" defaultValue={values.payDate ?? ''} />
+            <input
+              id="pay_date"
+              name="pay_date"
+              type="date"
+              value={payDate}
+              onChange={(event) => setPayDate(event.target.value)}
+            />
           </div>
         </div>
         {kind !== 'contract' && (

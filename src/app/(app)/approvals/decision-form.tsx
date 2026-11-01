@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
@@ -44,7 +45,7 @@ export function DecisionForm({
   const yen = new Intl.NumberFormat('ja-JP').format(amount)
 
   return (
-    <form action={formAction} className="decision">
+    <form data-action-status={state.status} action={formAction} className="decision">
       <input type="hidden" name="expense_id" value={expenseId} />
 
       {state.status !== 'idle' && state.message !== undefined && (
@@ -85,9 +86,9 @@ export function DecisionForm({
       ) : (
         <div className="decision-bar">
           {detailHref !== undefined ? (
-            <a className="decision-detail" href={detailHref}>
+            <Link className="decision-detail" href={detailHref}>
               詳細と領収書を見る
-            </a>
+            </Link>
           ) : (
             <span />
           )}

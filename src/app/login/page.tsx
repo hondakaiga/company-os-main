@@ -10,9 +10,10 @@ export const metadata = { title: 'ログイン' }
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>
+  /** line=unlinked … 「LINE でログイン」を押したが、その LINE がまだつながっていなかった */
+  searchParams: Promise<{ next?: string; line?: string }>
 }) {
-  const { next } = await searchParams
+  const { next, line } = await searchParams
 
   // LINE ログインのチャネルが設定されているときだけボタンを出す（ADR 0014）。
   // 会社ごとの有効・無効はログイン前には分からないため、押した後に判定する。
@@ -41,9 +42,16 @@ export default async function LoginPage({
           <h1>ログイン</h1>
           <p className="muted">会社に登録されたメールアドレスでログインしてください。</p>
 
+          {line === 'unlinked' && (
+            <p className="notice" role="status">
+              この LINE はまだアプリとつながっていません。会社に登録したメールアドレスで 1 回だけログインしてください。
+              続けてこの LINE とつながり、次からは LINE だけでログインできます。
+            </p>
+          )}
+
           <LoginForm next={next ?? '/'} />
 
-          {lineAvailable && (
+          {lineAvailable && line !== 'unlinked' && (
             <>
               <p className="muted login-divider">LINE を連携済みの方は</p>
               <a href={lineHref} className="button secondary">

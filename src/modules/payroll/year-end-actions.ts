@@ -14,6 +14,7 @@
  */
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 
 import { recordAudit } from '@/modules/audit/record'
 import { requireCapability, requireMember } from '@/modules/auth/context'
@@ -230,11 +231,9 @@ export async function applyYearEndAction(_previous: ActionResult, formData: Form
   revalidate(memberId)
   revalidatePath(`/payslips/${payslip.id}`)
   revalidatePath('/payslips')
-  return success(
-    line === null
-      ? `過不足が無いため、${payslip.month}月分の給与明細書から年末調整の行を外しました。`
-      : `${payslip.month}月分の給与明細書に「${line.name}」${YEN.format(line.amount)} 円を入れました。明細を開いて確かめてから送ってください。`,
-  )
+  // 過不足があれば、入れた明細をそのまま開く（「明細を開いて確かめてください」で止めない）（2026-11-01）
+  if (line !== null) redirect(`/payslips/${payslip.id}?saved=year-end`)
+  return success(`過不足が無いため、${payslip.month}月分の給与明細書から年末調整の行を外しました。`)
 }
 
 // ---------------------------------------------------------------------------

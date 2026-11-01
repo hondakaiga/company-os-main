@@ -1,6 +1,7 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import Link from 'next/link'
+import { useActionState, useEffect, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { ChoiceGroup } from '@/components/choice-group'
@@ -70,15 +71,7 @@ export interface ExpenseFormInitial {
  *   選択肢が 3〜6 個しかない項目を、わざわざ開いて選ぶ必要はない。
  *   押せば決まるボタンにする。スマホでの操作回数が半分になる。
  */
-export function ExpenseForm({
-  members,
-  categories,
-  categoryRequired,
-  partners,
-  defaultPayerMemberId,
-  today,
-  initial,
-}: {
+interface ExpenseFormProps {
   members: readonly FormOption[]
   categories: readonly FormOption[]
   /** 会社設定で「勘定科目として扱う」が on か。off なら任意の「用途」として扱う。 */
@@ -88,9 +81,44 @@ export function ExpenseForm({
   today: string
   /** 下書き・差戻しの経費を直すときの初期値。新規なら省略 */
   initial?: ExpenseFormInitial
-}) {
+}
+
+/**
+ * 新しく申請し終えたら、完了の表示と「続けて申請する」を出す（2026-11-01）。
+ *
+ * 以前は同じフォームのまま結果を上に出していたため、
+ *   - 前の領収書（添付済みの画像・AI の読み取り結果）が残り、続けて申請すると次の経費に付いていた
+ *   - 結果の文言が画面の上にあり、スマホでは見えなかった
+ * 「続けて申請する」はフォームを丸ごと作り直す（key を変える）ので、前の経費の状態は残らない。
+ */
+export function ExpenseForm(props: ExpenseFormProps) {
+  const [round, setRound] = useState(0)
+  return (
+    <ExpenseFormBody
+      key={round}
+      {...props}
+      onAnother={() => {
+        setRound((value) => value + 1)
+        window.scrollTo({ top: 0 })
+      }}
+    />
+  )
+}
+
+function ExpenseFormBody({
+  members,
+  categories,
+  categoryRequired,
+  partners,
+  defaultPayerMemberId,
+  today,
+  initial,
+  onAnother,
+}: ExpenseFormProps & { onAnother: () => void }) {
   const editing = initial !== undefined
   const [uploaded, setUploaded] = useState<UploadedReceipt[]>([])
+  // 領収書を送っている間は申請させない（送り終わる前に申請すると、領収書が付かないため）
+  const [uploading, setUploading] = useState(false)
   const [payerKind, setPayerKind] = useState<'member' | 'other'>(
     initial !== undefined && initial.payerMemberId === null ? 'other' : 'member',
   )
@@ -140,6 +168,29 @@ export function ExpenseForm({
   // 「その他」の立替者は精算できないため、個人立替と組み合わせられない
   const otherPayerConflict = payerKind === 'other' && paymentMethod === 'personal_advance'
 
+  const finished = !editing && state.status === 'success'
+  useEffect(() => {
+    if (finished) window.scrollTo({ top: 0 })
+  }, [finished])
+
+  if (finished) {
+    return (
+      <div className="panel stack" role="status">
+        <p className="notice success" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
+          {state.message}
+        </p>
+        <div className="button-row">
+          <button type="button" className="button" onClick={onAnother}>
+            続けて申請する
+          </button>
+          <Link href="/expenses" className="button secondary">
+            申請した経費を見る
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <>
       {existingReceipts > 0 && (
@@ -154,6 +205,7 @@ export function ExpenseForm({
           setUploaded((prev) => [...prev, file])
           if (nextDraft) applyDraft(nextDraft)
         }}
+        onBusy={setUploading}
       />
 
       <div className="panel">
@@ -191,7 +243,7 @@ export function ExpenseForm({
           </ul>
         )}
 
-        <form id="expense-form" action={formAction} className="stack">
+        <form data-action-status={state.status} id="expense-form" action={formAction} className="stack">
           {initial !== undefined && <input type="hidden" name="expense_id" value={initial.expenseId} />}
           {draft?.reviewId != null && (
             <input type="hidden" name="ai_review_id" value={draft.reviewId} />
@@ -318,7 +370,7 @@ export function ExpenseForm({
               )}
               {hasReceipt === 'yes' && (
                 <p className="hint warning">
-                  まだファイルが添付されていません。上の欄からアップロードしてください。
+                  まだファイルが添付されていません。上の「ファイル」で写真を選んでください（選ぶとすぐに送られます）。
                 </p>
               )}
             </fieldset>
@@ -424,7 +476,7 @@ export function ExpenseForm({
           </details>
 
           <div className="button-row">
-            <SubmitButtons disabled={otherPayerConflict} editing={editing} />
+            <SubmitButtons disabled={otherPayerConflict || uploading} editing={editing} />
           </div>
         </form>
       </div>

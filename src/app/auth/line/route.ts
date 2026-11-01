@@ -28,13 +28,24 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  const flow = createLineLoginFlow(searchParams.get('next'))
+  // mode=link … ログインしている本人の LINE をつなぐ（設定の「LINE で連携する」）。
+  // 帰りのコールバックは同じ（LINE Developers に登録した URL を増やさないため）
+  const mode = searchParams.get('mode') === 'link' ? 'link' : 'login'
+  // つなぐ流れは、このアプリの画面（または直接入れた URL）からだけ始められる。
+  // よそのサイトのリンクから始めさせると、ログイン中の人に気づかれずに LINE をつながせる入口になるため
+  const fetchSite = request.headers.get('sec-fetch-site')
+  if (mode === 'link' && fetchSite !== null && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    return NextResponse.redirect(new URL('/settings/line', origin))
+  }
+  const flow = createLineLoginFlow(searchParams.get('next'), mode)
   const authorizeUrl = buildAuthorizeUrl(config, {
     // LINE Developers に登録したコールバック URL と一字一句同じである必要がある
     redirectUri: new URL(LINE_CALLBACK_PATH, origin).toString(),
     state: flow.state,
     nonce: flow.nonce,
     codeChallenge: flow.codeChallenge,
+    // つなぐときは、同意のあとに公式アカウントの友だち追加も続けて出す（通知の受け取りに必要）
+    botPrompt: mode === 'link' ? 'aggressive' : 'normal',
   })
 
   const response = NextResponse.redirect(authorizeUrl)

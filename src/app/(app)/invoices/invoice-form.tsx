@@ -217,7 +217,7 @@ export function InvoiceForm({
   }
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="invoice_id" value={defaults.invoiceId ?? ''} />
       <input type="hidden" name="input_mode" value={mode} />
 
@@ -377,7 +377,7 @@ export function InvoiceForm({
         {bankAccounts.length === 0 ? (
           <p className="notice">
             振込先が 1 件も登録されていません。このままでも請求書は作れますが、PDF に振込先が印字されません。
-            「振込先」の画面（管理者のみ）で登録してください。
+            <a href="/settings/bank-accounts">「振込先」の画面</a>（管理者のみ）で登録してください。
           </p>
         ) : (
           <div className="field">

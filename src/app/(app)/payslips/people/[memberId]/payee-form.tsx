@@ -40,7 +40,7 @@ export function PayeeForm({ memberId, payee }: { memberId: string; payee: PayeeA
     </div>
   )
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="member_id" value={memberId} />
       {state.status !== 'idle' && state.message !== undefined && (
         <p className={state.status === 'error' ? 'notice error' : 'notice success'} role="status">

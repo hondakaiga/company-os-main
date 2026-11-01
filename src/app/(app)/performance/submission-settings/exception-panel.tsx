@@ -85,7 +85,7 @@ export function ExceptionPanel({
         </p>
       )}
 
-      <form action={formAction} className="stack">
+      <form data-action-status={state.status} action={formAction} className="stack">
         <div className="field">
           <label htmlFor="exception_member">
             メンバー<span className="required"> ※必須</span>
@@ -179,7 +179,7 @@ export function ExceptionPanel({
                   <td>{row.note ?? '—'}</td>
                   <td>
                     {/* 取り消すと曜日の設定に戻る。消す操作ではないので確認は挟まない */}
-                    <form action={formAction} className="row-actions">
+                    <form data-action-status={state.status} action={formAction} className="row-actions">
                       <input type="hidden" name="member_id" value={row.memberId} />
                       <input type="hidden" name="work_date" value={row.workDate} />
                       <input type="hidden" name="decision" value="clear" />

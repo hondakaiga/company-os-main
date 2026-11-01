@@ -91,8 +91,10 @@ export async function middleware(request: NextRequest) {
     const loginUrl = request.nextUrl.clone()
     loginUrl.pathname = '/login'
     loginUrl.search = ''
-    // ログイン後に元のページへ戻す
-    if (pathname !== '/') loginUrl.searchParams.set('next', pathname)
+    // ログイン後に元のページへ戻す。問い合わせ（?date=… など）も持ち越す（2026-11-01）。
+    // LINE の通知のリンク（/performance/new?date=…）から開いたとき、ログイン後にその日の画面が開くように
+    const back = `${pathname}${request.nextUrl.search}`
+    if (back !== '/') loginUrl.searchParams.set('next', back)
     return NextResponse.redirect(loginUrl)
   }
 

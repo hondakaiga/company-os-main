@@ -143,7 +143,7 @@ export function CarrierRows({
                   <span className="badge">{carrier.isActive ? '有効' : '無効'}</span>
                 </td>
                 <td>
-                  <form action={formAction} className="row-actions">
+                  <form data-action-status={state.status} action={formAction} className="row-actions">
                     <input type="hidden" name="carrier_id" value={carrier.id} />
 
                     {levels.level2 !== null && (
@@ -274,7 +274,7 @@ export function SiteRows({
                   <span className="badge">{site.isActive ? '有効' : '無効'}</span>
                 </td>
                 <td>
-                  <form action={formAction} className="row-actions">
+                  <form data-action-status={state.status} action={formAction} className="row-actions">
                     <input type="hidden" name="site_id" value={site.id} />
 
                     <label className="inline-field">

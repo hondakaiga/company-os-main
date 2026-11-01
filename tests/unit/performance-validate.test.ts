@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import type { CarrierItemUsage, PerformanceCounts } from '@/modules/performance/domain/performance'
 import {
   checkEditableDate,
+  openSubmitDates,
   daysBetween,
   toEntriesJson,
   toFieldErrors,
@@ -377,5 +378,20 @@ describe('DB へ渡す形', () => {
 
   it('明細が無ければ空配列（稼働なしのとき）', () => {
     expect(toEntriesJson([])).toEqual([])
+  })
+})
+
+describe('openSubmitDates（まだ出していない、出せる日）', () => {
+  it('今日から 3 日前までのうち、登録の無い日を新しい順に返す', () => {
+    expect(openSubmitDates('2026-11-01', ['2026-11-01', '2026-10-30'])).toEqual(['2026-10-31', '2026-10-29'])
+  })
+  it('月や年をまたいでも数える', () => {
+    expect(openSubmitDates('2026-01-01', [])).toEqual(['2026-01-01', '2025-12-31', '2025-12-30', '2025-12-29'])
+  })
+  it('全部出してあれば空', () => {
+    expect(openSubmitDates('2026-11-01', ['2026-11-01', '2026-10-31', '2026-10-30', '2026-10-29'])).toEqual([])
+  })
+  it('日付の形が違えば空（画面で変な日を開かない）', () => {
+    expect(openSubmitDates('2026/11/01', [])).toEqual([])
   })
 })

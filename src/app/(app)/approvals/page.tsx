@@ -6,11 +6,12 @@ import { can } from '@/modules/auth/domain/roles'
 import { listCategories } from '@/modules/expenses/categories/repository'
 import { PAYMENT_METHOD_LABELS, TAX_RATE_LABELS } from '@/modules/expenses/domain/expense'
 import { isReceiptMissing } from '@/modules/expenses/domain/transport'
-import { listExpenses } from '@/modules/expenses/repository'
+import { getExpense, listExpenses } from '@/modules/expenses/repository'
 import { formatDate, formatJstDateTime } from '@/modules/invoices/domain/invoice'
 import { listMembers } from '@/modules/members/repository'
 
-import { pickBulkTransportApprovals, summarizeByPayer } from '@/modules/approvals/domain/bulk'
+import { describeBulkResult, pickBulkTransportApprovals, summarizeByPayer } from '@/modules/approvals/domain/bulk'
+import { describeDecisionSuccess, isApprovalAction } from '@/modules/approvals/domain/decision'
 
 import { BulkTransportForm } from './bulk-transport-form'
 import { DecisionForm } from './decision-form'
@@ -19,15 +20,33 @@ export const metadata = { title: '承認待ち' }
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
-export default async function ApprovalsPage() {
+/** 数字だけの問い合わせの値を読む（結果の表示に使うだけなので、読めなければ無視する） */
+function count(value: string | undefined): number | null {
+  return value !== undefined && /^\d{1,12}$/.test(value) ? Number(value) : null
+}
+
+export default async function ApprovalsPage({
+  searchParams,
+}: {
+  /**
+   * 処理の直後だけ付く。
+   *   decided / as … 1 件を承認・差戻し・却下した（経費の ID と、した操作）
+   *   bulk / amount / failed … 交通費をまとめて承認した（件数・合計・承認できなかった件数）
+   */
+  searchParams: Promise<{ decided?: string; as?: string; bulk?: string; amount?: string; failed?: string }>
+}) {
+  const query = await searchParams
   const context = await requireMember()
   if (!can(context.role, 'expense.approve')) redirect('/settings/no-permission')
 
-  const [pending, categories, members] = await Promise.all([
+  const decidedId = query.decided !== undefined && /^[0-9a-f-]{36}$/.test(query.decided) ? query.decided : null
+
+  const [pending, categories, members, decided] = await Promise.all([
     // 交通費は出勤日ごとに 1 件ずつ届くため、既定の 100 件では足りない
     listExpenses(context.organizationId, { status: 'submitted', limit: 1000 }),
     listCategories(context.organizationId),
     listMembers(context.organizationId),
+    decidedId === null ? Promise.resolve(null) : getExpense(context.organizationId, decidedId),
   ])
 
   const categoryById = new Map(categories.map((category) => [category.id, category]))
@@ -49,6 +68,19 @@ export default async function ApprovalsPage() {
   )
   const bulkTotal = bulkTransport.reduce((sum, expense) => sum + expense.amount, 0)
 
+  // 直前の処理の結果（処理した経費は一覧から消えるので、ここで知らせる）
+  const decision = query.as
+  const doneMessage =
+    decided !== null && decision !== undefined && isApprovalAction(decision)
+      ? describeDecisionSuccess(decision, decided.amount, memberName(decided.payerMemberId))
+      : count(query.bulk) !== null
+        ? describeBulkResult({
+            approved: count(query.bulk) ?? 0,
+            approvedAmount: count(query.amount) ?? 0,
+            failed: count(query.failed) ?? 0,
+          })
+        : null
+
   return (
     <main>
       <div className="page-head">
@@ -61,6 +93,18 @@ export default async function ApprovalsPage() {
           </span>
         </p>
       </div>
+
+      {doneMessage !== null && (
+        <div className="notice success" role="status">
+          <p style={{ margin: 0 }}>{doneMessage}</p>
+          {decided !== null && (
+            <p style={{ margin: '6px 0 0' }}>
+              <Link href={`/expenses/${decided.id}`}>処理した経費を見る</Link>
+              {pending.length > 0 ? `（残りの承認待ちは ${pending.length} 件です）` : '（承認待ちはもうありません）'}
+            </p>
+          )}
+        </div>
+      )}
 
       {bulkTransport.length > 0 && (
         <section className="panel">

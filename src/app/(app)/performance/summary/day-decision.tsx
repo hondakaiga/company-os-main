@@ -51,7 +51,7 @@ export function DayDecisionButton({
   }
 
   return (
-    <form action={formAction} className="row-actions">
+    <form data-action-status={state.status} action={formAction} className="row-actions">
       <input type="hidden" name="member_id" value={memberId} />
       <input type="hidden" name="work_date" value={workDate} />
       <input type="hidden" name="decision" value={decision} />

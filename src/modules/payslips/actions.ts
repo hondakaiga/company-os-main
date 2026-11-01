@@ -17,6 +17,7 @@
  *   ここでは行の検査だけを行い、合計は保存の結果を読んで表示する。
  */
 
+import { after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
@@ -314,16 +315,19 @@ async function sendOne(
   })
 
   // LINE へ知らせる（本人へ）。文面に金額は入れない
-  await notifyLine({
-    organizationId: context.organizationId,
-    event: 'payslip_issued',
-    memberId: payslip.memberId,
-    context: {
-      title: correctionOf !== null ? `${PAYSLIP_TITLES[payslip.kind]}（訂正）` : PAYSLIP_TITLES[payslip.kind],
-      period: `${payslip.year}年${payslip.month}月分`,
-      path: `${PAYSLIPS_PATH}/${payslipId}`,
-    },
-  })
+  // 送り終わるのを待たずに画面へ返す（通知は応答の後に送る。失敗しても例外は出ない）
+  after(() =>
+    notifyLine({
+      organizationId: context.organizationId,
+      event: 'payslip_issued',
+      memberId: payslip.memberId,
+      context: {
+        title: correctionOf !== null ? `${PAYSLIP_TITLES[payslip.kind]}（訂正）` : PAYSLIP_TITLES[payslip.kind],
+        period: `${payslip.year}年${payslip.month}月分`,
+        path: `${PAYSLIPS_PATH}/${payslipId}`,
+      },
+    }),
+  )
 
   revalidatePath(PAYSLIPS_PATH)
   revalidatePath(`${PAYSLIPS_PATH}/${payslipId}`)

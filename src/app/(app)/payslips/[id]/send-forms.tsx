@@ -63,7 +63,7 @@ export function SendPayslipForm({
   const [state, formAction] = useActionState(sendPayslipAction, IDLE)
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="payslip_id" value={payslipId} />
       <Messages state={state} />
 
@@ -126,7 +126,7 @@ export function DiscardPayslipForm({
   }
 
   return (
-    <form action={formAction} className="confirm-panel stack">
+    <form data-action-status={state.status} action={formAction} className="confirm-panel stack">
       <input type="hidden" name="payslip_id" value={payslipId} />
       <Messages state={state} />
 
@@ -168,7 +168,7 @@ export function CorrectPayslipForm({ payslipId }: { payslipId: string }) {
   const [state, formAction] = useActionState(correctPayslipAction, IDLE)
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="payslip_id" value={payslipId} />
       <Messages state={state} />
       <div className="button-row">

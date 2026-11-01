@@ -95,11 +95,15 @@ export default async function ExpenseDetailPage({
       </div>
 
       <p>
-        <Link href="/expenses">← 経費一覧に戻る</Link>
+        {/* 承認する人は承認待ちの一覧から来るので、そこへ戻す */}
+        {canDecide ? <Link href="/approvals">← 承認待ちに戻る</Link> : <Link href="/expenses">← 経費一覧に戻る</Link>}
       </p>
 
       {saved === 'submitted' && (
         <p className="notice success" role="status">直した内容で申請しました。承認をお待ちください。</p>
+      )}
+      {saved === 'sent' && (
+        <p className="notice success" role="status">経費を申請しました。承認をお待ちください。</p>
       )}
       {saved === 'updated' && (
         <p className="notice success" role="status">直した内容を保存しました（まだ申請していません）。</p>

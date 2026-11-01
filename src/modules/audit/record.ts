@@ -147,6 +147,9 @@ export const AUDIT_ACTIONS = [
   'auth.email_login',
   // LINE の中で開くための LIFF アプリを作った。入口そのものを増やす操作なので記録する
   'line.liff_created',
+  // LINE ログインで確かめた LINE を、本人の通知先としてつないだ（ADR 0028）。LINE でのログインの入口にもなるので記録する。
+  // after.via に入口（web: 「LINE で連携する」・LINE でログイン / liff: LINE の中）を残す
+  'line.linked',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

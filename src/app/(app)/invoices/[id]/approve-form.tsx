@@ -69,7 +69,7 @@ export function ApproveForm({
       : `「${partnerName}（${addresses.join(', ')}）」への請求書 ${label}（${YEN.format(total)} 円）を、${date.replaceAll('-', '/')} ${time} に送信する予約を承認します。\n予約時刻までは「修正」「破棄」で取り消せます。`) + ccNote
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="invoice_id" value={invoiceId} />
       <input type="hidden" name="mode" value={mode} />
 
@@ -141,7 +141,7 @@ export function DiscardForm({ invoiceId, subject, sent }: { invoiceId: string; s
   const [state, formAction] = useActionState(discardInvoiceAction, IDLE)
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="invoice_id" value={invoiceId} />
 
       {state.status !== 'idle' && state.message !== undefined && (
@@ -175,7 +175,7 @@ export function RecoverForm({ invoiceId }: { invoiceId: string }) {
   const [state, formAction] = useActionState(recoverStuckInvoiceAction, IDLE)
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="invoice_id" value={invoiceId} />
       {state.status !== 'idle' && state.message !== undefined && (
         <p className={state.status === 'error' ? 'notice error' : 'notice success'} role="status">

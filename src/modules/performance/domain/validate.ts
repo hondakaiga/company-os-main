@@ -64,6 +64,12 @@ export type ValidationResult =
   | { ok: true; input: DayInput }
   | { ok: false; errors: ValidationError[] }
 
+/**
+ * 本人が未提出の過去日を登録できる日数。
+ * DB の app.performance_submit_window_days() と一致させること。
+ */
+export const SUBMIT_WINDOW_DAYS = 3
+
 export const MAX_ENTRIES_PER_DAY = 50
 export const MAX_COUNT = 999
 
@@ -265,4 +271,28 @@ export function toEntriesJson(
 /** 明細の件数がすべて 0 か（「稼働したが成果なし」の明細を許すかの判断に使う）。 */
 export function hasAnyCount(entry: EntryInput): boolean {
   return PERFORMANCE_ITEMS.some((item: PerformanceItem) => entry.counts[item] > 0)
+}
+
+/**
+ * 本人がいま登録できる日のうち、まだ出していない日（新しい日から）（2026-11-01）。
+ *
+ * 「別の日の実績を登録」の行き先に使う。以前は日付を付けずに登録の画面を開いていたため、
+ * 今日を出し終えた人が押すと、いつも今日（登録済み）が選ばれ「登録済み」で止まっていた。
+ *
+ * @param registered 登録済みの日（'YYYY-MM-DD'）
+ */
+export function openSubmitDates(
+  today: string,
+  registered: Iterable<string>,
+  windowDays: number = SUBMIT_WINDOW_DAYS,
+): string[] {
+  if (!DATE_PATTERN.test(today)) return []
+  const done = new Set(registered)
+  const base = Date.parse(`${today}T00:00:00Z`)
+  const open: string[] = []
+  for (let back = 0; back <= windowDays; back += 1) {
+    const date = new Date(base - back * 86_400_000).toISOString().slice(0, 10)
+    if (!done.has(date)) open.push(date)
+  }
+  return open
 }

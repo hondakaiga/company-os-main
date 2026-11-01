@@ -111,7 +111,17 @@ function form(values: Record<string, string>): RequestInit {
  */
 export function buildAuthorizeUrl(
   config: LineLoginConfig,
-  input: { redirectUri: string; state: string; nonce: string; codeChallenge: string },
+  input: {
+    redirectUri: string
+    state: string
+    nonce: string
+    codeChallenge: string
+    /**
+     * aggressive … 同意のあと、公式アカウントの友だち追加の画面を続けて出す（連携のとき）。
+     * 通知を受け取るには友だち追加が要るため、連携と友だち追加を 1 回で済ませる（2026-11-01）。
+     */
+    botPrompt?: 'normal' | 'aggressive'
+  },
 ): string {
   const url = new URL(AUTHORIZE_ENDPOINT)
   url.searchParams.set('response_type', 'code')
@@ -120,7 +130,7 @@ export function buildAuthorizeUrl(
   url.searchParams.set('state', input.state)
   url.searchParams.set('scope', 'openid profile')
   url.searchParams.set('nonce', input.nonce)
-  url.searchParams.set('bot_prompt', 'normal')
+  url.searchParams.set('bot_prompt', input.botPrompt ?? 'normal')
   url.searchParams.set('code_challenge', input.codeChallenge)
   url.searchParams.set('code_challenge_method', 'S256')
   return url.toString()
@@ -156,6 +166,7 @@ const verifyResponseSchema = z.object({
   aud: z.string(),
   exp: z.number(),
   nonce: z.string().optional(),
+  name: z.string().optional(),
 })
 
 /**

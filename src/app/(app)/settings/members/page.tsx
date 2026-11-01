@@ -73,7 +73,35 @@ export default async function MembersPage({
           <Field label="ロール" name="role" required>
             <Select name="role" defaultValue="member" options={ROLE_OPTIONS} />
           </Field>
+
+          {/* 登録と同時に、アプリのアドレスとはじめ方を本人へ送る（2026-11-01） */}
+          <label className="choice">
+            <input type="checkbox" name="send_invite" value="on" defaultChecked />
+            <span>
+              招待のメールを送る（アプリのアドレスとログインのしかた
+              {context.settings.line_enabled ? '、LINE の友だち追加のリンク' : ''}を本人に知らせます）
+            </span>
+          </label>
         </Form>
+
+        {/* 招待の後に決めておくこと。決めないと、提出状況や給与の画面に出てこない */}
+        {(context.settings.performance_enabled || context.settings.payslip_enabled) && (
+          <p className="hint">
+            招待した後に決めておくこと:
+            {context.settings.performance_enabled && (
+              <>
+                {' '}実績を出す人かどうかは <Link href="/performance/submission-settings">提出設定</Link>
+              </>
+            )}
+            {context.settings.performance_enabled && context.settings.payslip_enabled && '、'}
+            {context.settings.payslip_enabled && (
+              <>
+                {' '}給与の雇用区分・振込先は <Link href="/payslips/people">給与 → 人</Link>
+              </>
+            )}
+            {' '}で設定します。
+          </p>
+        )}
       </section>
 
       <section className="panel">

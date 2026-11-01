@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  inviteMail,
   validateDeactivation,
   validateInvite,
   validateRoleChange,
@@ -173,5 +174,31 @@ describe('validateInvite（停止中の人を招待し直す）', () => {
       [],
     )
     expect(!result.ok && result.message).toContain('既に登録されています')
+  })
+})
+
+describe('inviteMail（招待のメール）', () => {
+  const base = {
+    organizationName: '株式会社サンプル',
+    displayName: '山田太郎',
+    email: 'taro@example.co.jp',
+    appUrl: 'https://app.example.com',
+    lineFriendUrl: null,
+    lineOneTap: false,
+  }
+  it('ログインのアドレスと、本人のメールアドレスを書く', () => {
+    const mail = inviteMail(base)
+    expect(mail.subject).toContain('株式会社サンプル')
+    expect(mail.text).toContain('https://app.example.com/login')
+    expect(mail.text).toContain('taro@example.co.jp')
+    expect(mail.text).toContain('山田太郎 さん')
+    expect(mail.text).not.toContain('LINE')
+  })
+  it('LINE を使う会社では、友だち追加のリンクとつなぎ方を書く', () => {
+    const oneTap = inviteMail({ ...base, lineFriendUrl: 'https://line.me/R/ti/p/@abc', lineOneTap: true })
+    expect(oneTap.text).toContain('https://line.me/R/ti/p/@abc')
+    expect(oneTap.text).toContain('メニューを押し')
+    const byCode = inviteMail({ ...base, lineFriendUrl: 'https://line.me/R/ti/p/@abc', lineOneTap: false })
+    expect(byCode.text).toContain('「LINE 連携」')
   })
 })

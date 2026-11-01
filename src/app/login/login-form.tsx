@@ -1,15 +1,21 @@
 'use client'
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+
+import { useStoredValue, writeStored } from '@/lib/stored-value'
+import { safeNextPath } from '@/modules/line/domain/login'
 
 import { requestLoginCode, signInWithLoginCode } from './actions'
 
 /** 送り直せるまでの秒数。サーバー側の決まり（1 分に 1 回）と合わせる */
 const RESEND_SECONDS = 60
 
-/** 同一オリジン内のパスだけを移動先にする（オープンリダイレクトを防ぐ） */
+/** 前回ログインしたアドレスを端末に覚えておく（次から入れ直さなくて済むように）（2026-11-01） */
+const EMAIL_KEY = 'rakumy.loginEmail'
+
+/** 同一オリジン内のパスだけを移動先にする（オープンリダイレクトを防ぐ）。LINE ログインと同じ確かめ方 */
 function safePath(next: string): string {
-  return next.startsWith('/') && !next.startsWith('//') ? next : '/'
+  return safeNextPath(next)
 }
 
 /**
@@ -25,14 +31,25 @@ export function LoginForm({ next }: { next: string }) {
 /**
  * メールアドレスでログイン（ADR 0016）。
  * アドレスを入れて「コードを送る」→ 届いた 6 桁を入れて「ログイン」。
+ *
+ * 手間を減らすため（2026-11-01）:
+ *   - 前回のアドレスを端末に覚えておき、最初から入れておく
+ *   - コードの欄にはすぐ入力できるようにする（タップしなくてよい）
+ *   - 6 桁そろったら、ボタンを押さなくてもログインする
+ *
+ * @param onSignedIn ログインできた後の動き。省略すると next の画面を開く（LINE の中では、続けて LINE をつなぐ）
  */
-function EmailLogin({ next }: { next: string }) {
+export function EmailLogin({ next, onSignedIn }: { next: string; onSignedIn?: () => Promise<void> | void }) {
   const [step, setStep] = useState<'email' | 'code'>('email')
-  const [email, setEmail] = useState('')
+  // 入れ直すまでは、前回のアドレス（端末に覚えたもの）を出しておく
+  const storedEmail = useStoredValue(EMAIL_KEY, '')
+  const [typedEmail, setEmail] = useState<string | null>(null)
+  const email = typedEmail ?? storedEmail
   const [code, setCode] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [cooldown, setCooldown] = useState(0)
+  const signingIn = useRef(false)
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -60,15 +77,24 @@ function EmailLogin({ next }: { next: string }) {
     }
   }
 
-  async function signIn(event: FormEvent) {
-    event.preventDefault()
+  async function signIn(event?: FormEvent, value: string = code) {
+    event?.preventDefault()
+    // 6 桁で自動送信したときと、ボタンを押したときが重ならないように
+    if (signingIn.current) return
+    signingIn.current = true
     setPending(true)
     setError(null)
     try {
-      const result = await signInWithLoginCode(email, code)
+      const result = await signInWithLoginCode(email, value)
       if (!result.ok) {
         setError(result.message)
         setPending(false)
+        signingIn.current = false
+        return
+      }
+      writeStored(EMAIL_KEY, email.trim())
+      if (onSignedIn !== undefined) {
+        await onSignedIn()
         return
       }
       // Cookie に書かれたセッションで画面を開き直す
@@ -76,6 +102,7 @@ function EmailLogin({ next }: { next: string }) {
     } catch {
       setError('ログインできませんでした。少し時間をおいてからもう一度お試しください。')
       setPending(false)
+      signingIn.current = false
     }
   }
 
@@ -108,7 +135,7 @@ function EmailLogin({ next }: { next: string }) {
   }
 
   return (
-    <form className="stack" onSubmit={signIn}>
+    <form className="stack" onSubmit={(event) => void signIn(event)}>
       <p className="notice">
         <strong>{email}</strong> が登録されていれば、6 桁のコードを送りました。メールに届いたコードを入力してください。
       </p>
@@ -132,7 +159,14 @@ function EmailLogin({ next }: { next: string }) {
           maxLength={12}
           required
           value={code}
-          onChange={(event) => setCode(event.target.value)}
+          autoFocus
+          onChange={(event) => {
+            const value = event.target.value
+            setCode(value)
+            // 6 桁そろったらそのままログインする（全角の数字や空白が混じっていても数字だけで数える）
+            const digits = value.normalize('NFKC').replace(/\D/g, '')
+            if (digits.length === 6) void signIn(undefined, value)
+          }}
           placeholder="6 桁の数字"
         />
       </div>

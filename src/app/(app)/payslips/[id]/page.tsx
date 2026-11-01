@@ -95,12 +95,23 @@ export default async function PayslipDetailPage({
       </div>
 
       <p>
-        <Link href="/payslips">← 一覧に戻る</Link>
+        {/* 管理者はその月の一覧へ戻す（ほかの人の明細に続けて進めるように） */}
+        <Link
+          href={
+            canManage ? `/payslips?month=${payslip.year}-${String(payslip.month).padStart(2, '0')}` : '/payslips'
+          }
+        >
+          ← 一覧に戻る
+        </Link>
       </p>
 
       {saved !== undefined && (
         <p className="notice success" role="status">
-          {saved === 'created' ? '明細を保存しました。' : '修正を保存しました。'}
+          {saved === 'created'
+            ? '明細を保存しました。'
+            : saved === 'year-end'
+              ? '年末調整の結果をこの明細に入れました。'
+              : '修正を保存しました。'}
           {canManage
             ? ' 下の PDF を確かめてから「本人に送る」を押してください。この時点ではまだ送信されていません。'
             : ''}

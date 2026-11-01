@@ -59,9 +59,10 @@ export default async function InvoiceDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ saved?: string }>
+  /** saved: sent・scheduled は送信・予約の直後。safe=1 はセーフモードで送ったとき */
+  searchParams: Promise<{ saved?: string; safe?: string }>
 }) {
-  const [{ id }, { saved }] = await Promise.all([params, searchParams])
+  const [{ id }, { saved, safe }] = await Promise.all([params, searchParams])
   const context = await requireMember()
 
   const loaded = await getInvoice(context.organizationId, id)
@@ -106,7 +107,23 @@ export default async function InvoiceDetailPage({
         <Link href="/invoices">← 請求書一覧に戻る</Link>
       </p>
 
-      {saved !== undefined && (
+      {/* 送信・予約の直後（承認の欄は消えるので、結果はここに出す） */}
+      {saved === 'sent' && (
+        <p className="notice success" role="status">
+          {invoice.recipients.join(', ')}
+          {invoice.cc.length > 0 ? `（CC: ${invoice.cc.join(', ')}）` : ''} に送信しました。
+          {safe === '1' && '（セーフモードのため、実際の宛先ではなくテスト用アドレスに届いています）'}{' '}
+          <Link href="/invoices">請求書一覧へ</Link>
+        </p>
+      )}
+      {saved === 'scheduled' && (
+        <p className="notice success" role="status">
+          予約を承認しました。予約を取り消す場合は「修正」または「破棄」してください。{' '}
+          <Link href="/invoices">請求書一覧へ</Link>
+        </p>
+      )}
+
+      {saved !== undefined && saved !== 'sent' && saved !== 'scheduled' && (
         <p className="notice success" role="status">
           {saved === 'created' ? '請求書を保存しました。' : '修正を保存しました。'}
           {isApprover
@@ -190,7 +207,8 @@ export default async function InvoiceDetailPage({
               model.bankLines.join(' ／ ')
             ) : (
               <span className="warning">
-                未設定です。このまま送ると PDF に振込先が印字されません（「振込先」の画面で登録できます）。
+                未設定です。このまま送ると PDF に振込先が印字されません（
+                <Link href="/settings/bank-accounts">「振込先」の画面</Link>で登録できます）。
               </span>
             )}
           </dd>
@@ -388,7 +406,7 @@ export default async function InvoiceDetailPage({
           <h2>{invoice.status === 'approved' ? '再送する' : '送信する / 予約を承認'}</h2>
           {!mailReady ? (
             <p className="notice error">
-              メール送信の設定がまだのため送信できません。会社設定 → メールで「差出人アドレス」を設定し、
+              メール送信の設定がまだのため送信できません。<Link href="/settings">会社設定</Link> → メールで「差出人アドレス」を設定し、
               環境変数 RESEND_API_KEY が入っていることを確認してください。
             </p>
           ) : (

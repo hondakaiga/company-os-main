@@ -69,7 +69,7 @@ export function RecordPaymentForm({
   const [state, formAction] = useActionState(recordInvoicePaymentAction, IDLE)
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="invoice_id" value={invoiceId} />
       <Messages state={state} />
 
@@ -132,7 +132,7 @@ export function VoidPaymentForm({
   }
 
   return (
-    <form action={formAction} className="confirm-panel stack">
+    <form data-action-status={state.status} action={formAction} className="confirm-panel stack">
       <input type="hidden" name="invoice_id" value={invoiceId} />
       <input type="hidden" name="payment_id" value={paymentId} />
       <Messages state={state} />

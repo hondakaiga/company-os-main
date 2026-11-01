@@ -45,7 +45,7 @@ function ActionForm({
 }) {
   const [state, formAction] = useActionState(action, IDLE)
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="member_id" value={memberId} />
       <input type="hidden" name="year" value={year} />
       <Message state={state} />

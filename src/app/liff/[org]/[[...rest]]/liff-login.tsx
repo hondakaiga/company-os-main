@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 
+import { EmailLogin } from '@/app/login/login-form'
+
 /**
  * LINE の中でのログイン（画面側）。ADR 0014。
  *
@@ -16,6 +18,16 @@ import { useEffect, useState } from 'react'
  * 【プロフィールは送らない】
  *   LINE の指針どおり、送るのは ID トークンだけ。名前やユーザー ID は
  *   サーバーが LINE に確かめて取り出す。
+ *
+ * 【まだつないでいない LINE でも、その場で済ませる】（2026-11-01）
+ *   以前は「この LINE はまだ連携されていません。Safari や Chrome でログインし、設定から連携してください」
+ *   で止まっていた。いまは LINE の中でそのままメールアドレスでログインしてもらい、
+ *   続けてこの LINE をつなぐ（/api/line/link）。次からはリッチメニューを押すだけで開く。
+ *
+ * mode
+ *   login     … LINE でログインする（つないでいなければ、メールでログインしてからつなぐ）
+ *   link-only … もうログインしているが、この LINE がまだつながっていない。つないでから行き先へ
+ *   email     … この会社は LINE でのログインを使っていない。メールでログインしてから行き先へ
  */
 
 const LIFF_SDK_URL = 'https://static.line-scdn.net/liff/edge/2/sdk.js'
@@ -38,6 +50,22 @@ declare global {
 type Phase =
   | { kind: 'working'; message: string }
   | { kind: 'failed'; message: string; canOpenBrowser: boolean }
+  /** メールアドレスでログインしてもらう。idToken があれば、ログインの後にこの LINE をつなぐ */
+  | { kind: 'email'; idToken: string | null; reason: 'unlinked' | 'disabled' }
+
+/** この LINE を、いまログインしている人につなぐ。失敗しても行き先へは進む（業務を止めない） */
+async function linkThisLine(idToken: string): Promise<void> {
+  try {
+    await fetch('/api/line/link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+      credentials: 'same-origin',
+    })
+  } catch {
+    // 次に LINE から開いたときに、もう一度つなぐ
+  }
+}
 
 function loadSdk(): Promise<LiffSdk> {
   if (window.liff !== undefined) return Promise.resolve(window.liff)
@@ -51,8 +79,19 @@ function loadSdk(): Promise<LiffSdk> {
   })
 }
 
-export function LiffLogin({ liffId, target }: { liffId: string; target: string }) {
-  const [phase, setPhase] = useState<Phase>({ kind: 'working', message: 'LINE で確認しています…' })
+export function LiffLogin({
+  liffId,
+  target,
+  mode = 'login',
+}: {
+  liffId: string
+  target: string
+  mode?: 'login' | 'link-only' | 'email'
+}) {
+  const [phase, setPhase] = useState<Phase>({
+    kind: 'working',
+    message: mode === 'link-only' ? 'LINE とつないでいます…' : 'LINE で確認しています…',
+  })
   const [sdk, setSdk] = useState<LiffSdk | null>(null)
 
   useEffect(() => {
@@ -76,6 +115,20 @@ export function LiffLogin({ liffId, target }: { liffId: string; target: string }
       }
 
       const idToken = liff.getIDToken()
+
+      // もうログインしている人: この LINE をつないでから行き先へ
+      if (mode === 'link-only') {
+        if (idToken !== null) await linkThisLine(idToken)
+        if (!cancelled) window.location.replace(target)
+        return
+      }
+
+      // この会社は LINE でのログインを使わない: メールでログインしてもらい、通知のためにこの LINE をつなぐ
+      if (mode === 'email') {
+        setPhase({ kind: 'email', idToken, reason: 'disabled' })
+        return
+      }
+
       if (idToken === null) {
         setPhase({ kind: 'failed', message: 'LINE から本人確認の情報を受け取れませんでした。管理者にお問い合わせください。', canOpenBrowser: true })
         return
@@ -88,11 +141,16 @@ export function LiffLogin({ liffId, target }: { liffId: string; target: string }
         body: JSON.stringify({ idToken }),
         credentials: 'same-origin',
       })
-      const result = (await response.json().catch(() => null)) as { ok: boolean; message?: string } | null
+      const result = (await response.json().catch(() => null)) as { ok: boolean; reason?: string; message?: string } | null
       if (cancelled) return
 
       if (result?.ok === true) {
         window.location.replace(target)
+        return
+      }
+      // まだつないでいない LINE: その場でメールアドレスでログインしてもらい、続けてつなぐ
+      if (result?.reason === 'not_linked') {
+        setPhase({ kind: 'email', idToken, reason: 'unlinked' })
         return
       }
       setPhase({
@@ -115,10 +173,30 @@ export function LiffLogin({ liffId, target }: { liffId: string; target: string }
     return () => {
       cancelled = true
     }
-  }, [liffId, target])
+  }, [liffId, target, mode])
 
   if (phase.kind === 'working') {
     return <p className="muted" role="status">{phase.message}</p>
+  }
+
+  if (phase.kind === 'email') {
+    const idToken = phase.idToken
+    return (
+      <>
+        <p className="notice" role="status">
+          {phase.reason === 'unlinked'
+            ? '最初の 1 回だけ、会社に登録したメールアドレスでログインしてください。この LINE ともつながり、次からはここを押すだけで開きます。'
+            : '会社に登録したメールアドレスでログインしてください。'}
+        </p>
+        <EmailLogin
+          next={target}
+          onSignedIn={async () => {
+            if (idToken !== null) await linkThisLine(idToken)
+            window.location.replace(target)
+          }}
+        />
+      </>
+    )
   }
 
   const loginUrl = `${window.location.origin}/login?next=${encodeURIComponent(target)}`

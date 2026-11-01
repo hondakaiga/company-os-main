@@ -233,3 +233,20 @@ export async function getMemberDisplayName(
 
   return parsed.display_name ?? parsed.invited_email ?? 'ご本人'
 }
+
+/**
+ * その LINE がつながっているメンバー（同じ会社の中で。連携が生きているものだけ）（2026-11-01）。
+ * LINE ログインで直接つなぐとき、別の人の LINE を黙って付け替えないために使う（link-direct.ts）。
+ */
+export async function findLinkedMembersByLineUser(organizationId: string, lineUserId: string): Promise<string[]> {
+  const supabase = createAdminClient()
+  const { data, error } = await supabase
+    .from('line_accounts')
+    .select('member_id')
+    .eq('organization_id', organizationId)
+    .eq('line_user_id', lineUserId)
+    .in('status', ['linked', 'blocked'])
+
+  if (error) throw new Error(`LINE 連携の状態を読めませんでした: ${error.message}`)
+  return (data ?? []).map((row) => z.object({ member_id: z.string() }).parse(row).member_id)
+}

@@ -142,8 +142,28 @@ describe('safeNextPath（ログイン後の行き先を、このサイトの中�
     ['//evil.example', '/'],
     ['/\\evil.example', '/'],
     ['expenses', '/'],
+    // 制御文字は URL として読むと消え、「//evil.example」になる（2026-11-01 の点検で見つかった）
+    ['/\t/evil.example', '/'],
+    ['/\n/evil.example', '/'],
+    ['/\r/evil.example', '/'],
+    ['/%09/evil.example', '/%09/evil.example'],
+    ['/a\\b', '/'],
+    ['/auth/line?mode=link&next=%2Fsettings%2Fline', '/auth/line?mode=link&next=%2Fsettings%2Fline'],
   ])('%s → %s', (input, output) => {
     expect(safeNextPath(input)).toBe(output)
+  })
+
+  it('同じサイトの中に収まらないものは、どれもホームにする', () => {
+    for (const next of ['/\t/evil.example', '/\\evil.example', '//evil.example', 'https://evil.example']) {
+      expect(new URL(safeNextPath(next), 'https://app.example').origin).toBe('https://app.example')
+    }
+  })
+})
+
+describe('liffTargetPath（LIFF の入口そのものを行き先にしない）', () => {
+  it('/liff/… はホームにする（入口へ戻り続けないように）', () => {
+    expect(liffTargetPath(['liff', 'org-id'], '')).toBe('/')
+    expect(liffStateTarget('/liff/org-id/expenses')).toBe('/')
   })
 })
 
@@ -191,7 +211,14 @@ describe('ログインの行きと帰りをつなぐ値（login-flow）', () => 
   it('Cookie に入れて読み戻すと同じ値になる', () => {
     const flow = createLineLoginFlow('/expenses/new')
     const parsed = parseFlow(serialiseFlow(flow))
-    expect(parsed).toEqual({ state: flow.state, nonce: flow.nonce, verifier: flow.verifier, next: '/expenses/new' })
+    expect(parsed).toEqual({ state: flow.state, nonce: flow.nonce, verifier: flow.verifier, next: '/expenses/new', mode: 'login' })
+  })
+
+  it('つなぐ（mode=link）も読み戻せる。前の形の Cookie（mode なし）はログインとして読む', () => {
+    const flow = createLineLoginFlow('/settings/line', 'link')
+    expect(parseFlow(serialiseFlow(flow))?.mode).toBe('link')
+    const old = Buffer.from(JSON.stringify({ state: flow.state, nonce: flow.nonce, verifier: flow.verifier, next: '/' })).toString('base64url')
+    expect(parseFlow(old)?.mode).toBe('login')
   })
 
   it('外のサイトを行き先にしようとしても、ホームに直す', () => {

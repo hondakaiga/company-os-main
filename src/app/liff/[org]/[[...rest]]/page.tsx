@@ -1,7 +1,11 @@
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 
 import { resolveAuth } from '@/modules/auth/context'
 import { getLiffEntry } from '@/modules/line/login'
+import { LINE_LINK_SKIP_COOKIE } from '@/modules/line/link-direct'
+import { getMyLineAccount } from '@/modules/line/repository'
+import { resolveLineConfig } from '@/modules/line/provider'
 import { liffStateTarget, liffTargetPath, lineLoginRefusalMessage } from '@/modules/line/domain/login'
 import { resolveLineLoginConfig } from '@/modules/line/login-provider'
 
@@ -25,6 +29,11 @@ export const metadata = { title: 'LINE で開く' }
  *   この会社のメンバーとしてログイン済み（LINE の中のブラウザに前回のログインが残っている）なら、
  *   ここで何もせず行き先へ移る。LINE が最初に開く `?liff.state=…` の段階でも行き先を読んで移るので、
  *   画面の読み込みも 1 回で済む。ログインが切れているときだけ、従来どおり LINE で確認する。
+ *
+ * 【まだつないでいない LINE は、ここでつなぐ】（2026-11-01）
+ *   ログイン済みでも、この人の LINE がつながっていない（一度もつないでいない・ブロックして外れた）なら、
+ *   LINE の ID を確かめてつないでから行き先へ移る。通知が届かないまま気づかれない状態を残さないため。
+ *   つながっている人は、これまでどおり何もせずに移る。
  */
 export default async function LiffEntryPage({
   params,
@@ -43,17 +52,46 @@ export default async function LiffEntryPage({
   const target = state !== null ? liffStateTarget(state) : liffTargetPath(rest, query.toString())
 
   const auth = await resolveAuth()
-  if (auth.ok && auth.context.organizationId === org) redirect(target)
+  const lineLoginReady = resolveLineLoginConfig() !== null
+  if (auth.ok && auth.context.organizationId === org) {
+    // つなぐのは、通知の設定もあり、前につなげなかった印（1 日）が無いときだけ。毎回の読み込みを重くしない
+    const canLink =
+      lineLoginReady && resolveLineConfig() !== null && (await cookies()).get(LINE_LINK_SKIP_COOKIE) === undefined
+    const mine = canLink ? await getMyLineAccount(org, auth.context.memberId) : null
+    if (!canLink || mine?.status === 'linked') redirect(target)
+    const linkEntry = await getLiffEntry(org)
+    if (linkEntry === null) redirect(target)
+    return (
+      <main className="centered">
+        <div className="card">
+          <h1>LINE で開く</h1>
+          <LiffLogin liffId={linkEntry.liffId} target={target} mode="link-only" />
+        </div>
+      </main>
+    )
+  }
 
-  const entry = resolveLineLoginConfig() === null ? null : await getLiffEntry(org)
+  const entry = lineLoginReady ? await getLiffEntry(org) : null
 
-  if (entry === null || !entry.enabled) {
+  // LINE でのログインを使わない会社でも、LINE の中でメールアドレスでログインできるようにする
+  if (entry !== null && !entry.enabled) {
+    return (
+      <main className="centered">
+        <div className="card">
+          <h1>ログイン</h1>
+          <LiffLogin liffId={entry.liffId} target={target} mode="email" />
+        </div>
+      </main>
+    )
+  }
+
+  if (entry === null) {
     return (
       <main className="centered">
         <div className="card">
           <h1>LINE で開く</h1>
           <p className="notice error" role="alert">
-            {lineLoginRefusalMessage(entry === null ? 'not_configured' : 'disabled')}
+            {lineLoginRefusalMessage('not_configured')}
           </p>
           <p>
             <a href="/login">ログイン画面へ</a>

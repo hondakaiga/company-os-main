@@ -41,11 +41,15 @@ function Message({ state }: { state: ActionResult }) {
   )
 }
 
-export function IssueCodeForm({ code }: { code: string | null }) {
+/**
+ * @param basicId 公式アカウントの ID（@xxxx）。あれば「LINE でコードを送る」を出し、
+ *                コードを入れた状態でトークを開く（打ち写さなくてよい）（2026-11-01）
+ */
+export function IssueCodeForm({ code, basicId = null }: { code: string | null; basicId?: string | null }) {
   const [state, formAction] = useActionState(issueLinkCodeAction, IDLE)
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <Message state={state} />
       {code !== null && (
         <p
@@ -60,6 +64,16 @@ export function IssueCodeForm({ code }: { code: string | null }) {
           {code}
         </p>
       )}
+      {code !== null && basicId !== null && (
+        <a
+          className="button"
+          href={`https://line.me/R/oaMessage/${basicId}/?${code}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          LINE を開いてコードを送る
+        </a>
+      )}
       <Submit label={code === null ? '連携コードを出す' : 'コードを出し直す'} />
     </form>
   )
@@ -69,7 +83,7 @@ export function UnlinkForm({ memberId, label }: { memberId: string; label: strin
   const [state, formAction] = useActionState(unlinkLineAction, IDLE)
 
   return (
-    <form action={formAction}>
+    <form data-action-status={state.status} action={formAction}>
       <Message state={state} />
       <input type="hidden" name="member_id" value={memberId} />
       <Submit label={label} secondary />
@@ -87,7 +101,7 @@ export function SendTestForm() {
   const [state, formAction] = useActionState(sendLineTestAction, IDLE)
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <Message state={state} />
       <Submit label="自分にテスト送信する" secondary />
     </form>
@@ -98,7 +112,7 @@ export function SendTestForm() {
 export function CreateLiffForm() {
   const [state, formAction] = useActionState(createLiffAppAction, IDLE)
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <Message state={state} />
       <Submit label="LIFF アプリを作る" />
     </form>
@@ -109,7 +123,7 @@ export function CreateLiffForm() {
 export function CheckLineLoginForm() {
   const [state, formAction] = useActionState(checkLineLoginAction, IDLE)
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <Message state={state} />
       <Submit label="接続を確認する" secondary />
     </form>

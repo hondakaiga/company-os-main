@@ -84,7 +84,7 @@ function BankAccountCard({
       <Message result={removeState} />
 
       {editing && (
-        <form action={editAction} className="stack">
+        <form data-action-status={editState.status} action={editAction} className="stack">
           <input type="hidden" name="bank_account_id" value={account.id} />
 
           <Fields account={account} fieldErrors={editState.fieldErrors} />
@@ -98,13 +98,13 @@ function BankAccountCard({
 
       <div className="button-row">
         {!account.isDefault && (
-          <form action={defaultAction}>
+          <form data-action-status={defaultState.status} action={defaultAction}>
             <input type="hidden" name="bank_account_id" value={account.id} />
             <DefaultButton />
           </form>
         )}
 
-        <form action={removeAction}>
+        <form data-action-status={removeState.status} action={removeAction}>
           <input type="hidden" name="bank_account_id" value={account.id} />
           <ConfirmSubmit
             label="削除する"
@@ -270,7 +270,7 @@ export function NewBankAccountForm() {
   const [state, action] = useActionState(createBankAccount, IDLE)
 
   return (
-    <form action={action} className="stack">
+    <form data-action-status={state.status} action={action} className="stack">
       <Message result={state} />
       <Fields fieldErrors={state.fieldErrors} />
       <AddButton />

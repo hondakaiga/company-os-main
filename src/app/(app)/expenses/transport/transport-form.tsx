@@ -124,27 +124,54 @@ export function TransportForm({
 
   const editableDays = days.filter((day) => isEditable(day.saved?.status))
 
-  /** 同じ金額を、まだ入れていない出勤日すべてに入れる。 */
+  // 行き先・区間・往復も手元で持つ（2026-11-01）。
+  // 以前は「同じ金額を出勤日すべてに入れる」が金額しか写さず、必須の区間を 20 日ぶん打つ必要があった
+  const fromSaved = <T,>(pick: (saved: NonNullable<TransportDay['saved']>) => T | null): Record<string, T> => {
+    const initial: Record<string, T> = {}
+    for (const day of days) {
+      const value = day.saved === null ? null : pick(day.saved)
+      if (value !== null) initial[day.date] = value
+    }
+    return initial
+  }
+  const [routes, setRoutes] = useState<Record<string, string>>(() => fromSaved((saved) => saved.route))
+  const [siteIds, setSiteIds] = useState<Record<string, string>>(() => fromSaved((saved) => saved.siteId))
+  const [destinations, setDestinations] = useState<Record<string, string>>(() => fromSaved((saved) => saved.destination))
+  const [roundTrips, setRoundTrips] = useState<Record<string, boolean>>(() => fromSaved((saved) => saved.roundTrip))
+
+  /**
+   * 同じ金額・行き先・区間・往復を、まだ入れていない出勤日すべてに入れる。
+   * 手本は、金額を入れた最初の日（無ければ、この月で最後に登録した日）。
+   */
   const fillWorkedDays = (): void => {
-    const value = Object.values(amounts).find((item) => item !== '')
-    if (value === undefined) return
-    setAmounts((current) => {
+    const sample =
+      days.find((day) => (amounts[day.date] ?? '') !== '') ??
+      [...days].reverse().find((day) => day.saved !== null && day.saved.amount > 0)
+    if (sample === undefined) return
+    const amount = amounts[sample.date] ?? String(sample.saved?.amount ?? '')
+    if (amount === '') return
+    const targets = editableDays.filter((day) => day.worked && (amounts[day.date] ?? '') === '').map((day) => day.date)
+    const copy = <T,>(current: Record<string, T>, value: T | undefined): Record<string, T> => {
+      if (value === undefined) return current
       const next = { ...current }
-      for (const day of editableDays) {
-        if (day.worked && (next[day.date] ?? '') === '') next[day.date] = value
-      }
+      for (const date of targets) next[date] = value
       return next
-    })
+    }
+    setAmounts((current) => copy(current, amount))
+    setRoutes((current) => copy(current, routes[sample.date]))
+    setSiteIds((current) => copy(current, siteIds[sample.date]))
+    setDestinations((current) => copy(current, destinations[sample.date]))
+    setRoundTrips((current) => copy(current, roundTrips[sample.date] ?? true))
   }
 
   return (
-    <form action={formAction} className="stack">
+    <form data-action-status={state.status} action={formAction} className="stack">
       <input type="hidden" name="member_id" value={memberId} />
       <Messages state={state} />
 
       <div className="button-row filter-row">
         <button type="button" className="button secondary" onClick={fillWorkedDays}>
-          同じ金額を出勤日すべてに入れる
+          同じ金額・区間を出勤日すべてに入れる
         </button>
         <button type="button" className="button secondary" onClick={() => setAmounts({})}>
           金額を全部消す
@@ -206,7 +233,8 @@ export function TransportForm({
                       sites.length > 0 ? (
                         <select
                           name={`site_${day.date}`}
-                          defaultValue={saved?.siteId ?? ''}
+                          value={siteIds[day.date] ?? ''}
+                          onChange={(event) => setSiteIds((current) => ({ ...current, [day.date]: event.target.value }))}
                           aria-label={`${day.day} 日の行き先`}
                         >
                           <option value="">（選ばない）</option>
@@ -219,7 +247,10 @@ export function TransportForm({
                       ) : (
                         <input
                           name={`destination_${day.date}`}
-                          defaultValue={saved?.destination ?? ''}
+                          value={destinations[day.date] ?? ''}
+                          onChange={(event) =>
+                            setDestinations((current) => ({ ...current, [day.date]: event.target.value }))
+                          }
                           placeholder="行き先"
                           aria-label={`${day.day} 日の行き先`}
                         />
@@ -233,7 +264,8 @@ export function TransportForm({
                     {editable ? (
                       <input
                         name={`route_${day.date}`}
-                        defaultValue={saved?.route ?? ''}
+                        value={routes[day.date] ?? ''}
+                        onChange={(event) => setRoutes((current) => ({ ...current, [day.date]: event.target.value }))}
                         placeholder="新宿〜町田"
                         aria-label={`${day.day} 日の区間`}
                       />
@@ -248,7 +280,10 @@ export function TransportForm({
                         <input
                           type="checkbox"
                           name={`round_trip_${day.date}`}
-                          defaultChecked={saved?.roundTrip ?? true}
+                          checked={roundTrips[day.date] ?? true}
+                          onChange={(event) =>
+                            setRoundTrips((current) => ({ ...current, [day.date]: event.target.checked }))
+                          }
                         />
                         <span>往復</span>
                       </label>

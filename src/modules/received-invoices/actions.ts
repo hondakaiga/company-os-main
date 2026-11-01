@@ -40,7 +40,6 @@ import {
 } from './repository'
 
 const PATH = '/received-invoices'
-const YEN = new Intl.NumberFormat('ja-JP')
 
 function todayInJst(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
@@ -230,11 +229,9 @@ export async function saveReceivedInvoiceAction(
   revalidatePath(PATH)
   revalidatePath(`${PATH}/${id}`)
 
-  return success(
-    confirm
-      ? `確認済にしました（${fields.amount === null ? '' : `${YEN.format(fields.amount)} 円・`}支払期日 ${fields.dueDate}）。支払ったら「支払済にする」を押してください。`
-      : '保存しました。内容が正しければ「確認済にする」を押してください。',
-  )
+  // 確認済にすると入力の欄ごと消えるため、結果は画面の上に出す（2026-11-01）
+  if (confirm) redirect(`${PATH}/${id}?saved=confirmed`)
+  return success('保存しました。内容が正しければ「確認済にする」を押してください。')
 }
 
 // ---------------------------------------------------------------------------
@@ -275,7 +272,8 @@ export async function markReceivedInvoicePaidAction(
 
   revalidatePath(PATH)
   revalidatePath(`${PATH}/${id}`)
-  return success(`支払済にしました（支払日 ${paidOn}）。`)
+  // 支払済にすると欄ごと消えるため、結果は画面の上に出す（2026-11-01）
+  redirect(`${PATH}/${id}?saved=paid`)
 }
 
 export async function unconfirmReceivedInvoiceAction(

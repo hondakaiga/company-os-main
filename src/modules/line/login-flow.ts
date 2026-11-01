@@ -30,6 +30,11 @@ const flowSchema = z.object({
   nonce: z.string().min(16),
   verifier: z.string().min(43).max(128),
   next: z.string(),
+  /**
+   * login … LINE でログインする（これまでどおり）
+   * link  … ログインしている本人の LINE をつなぐ（設定の「LINE で連携する」、2026-11-01）
+   */
+  mode: z.enum(['login', 'link']).default('login'),
 })
 export type LineLoginFlow = z.infer<typeof flowSchema>
 
@@ -38,7 +43,10 @@ function randomToken(bytes: number): string {
 }
 
 /** 新しいログインの値を作る。verifier は PKCE の決まりで 43〜128 文字。 */
-export function createLineLoginFlow(next: string | null): LineLoginFlow & { codeChallenge: string } {
+export function createLineLoginFlow(
+  next: string | null,
+  mode: 'login' | 'link' = 'login',
+): LineLoginFlow & { codeChallenge: string } {
   const verifier = randomToken(48) // 64 文字
   const codeChallenge = createHash('sha256').update(verifier).digest('base64url')
   return {
@@ -46,13 +54,14 @@ export function createLineLoginFlow(next: string | null): LineLoginFlow & { code
     nonce: randomToken(24),
     verifier,
     next: safeNextPath(next),
+    mode,
     codeChallenge,
   }
 }
 
 export function serialiseFlow(flow: LineLoginFlow): string {
   return Buffer.from(
-    JSON.stringify({ state: flow.state, nonce: flow.nonce, verifier: flow.verifier, next: flow.next }),
+    JSON.stringify({ state: flow.state, nonce: flow.nonce, verifier: flow.verifier, next: flow.next, mode: flow.mode }),
   ).toString('base64url')
 }
 
