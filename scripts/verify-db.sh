@@ -34,6 +34,8 @@ echo "== 実績管理 =="
 # ロールごとの出し分けをここで確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/025_assert_performance.sql
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/026_assert_performance_master.sql
+# 現場ごとの週の区切り（042）: admin だけが直せ、他社の現場には作れない
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/033_assert_site_weeks.sql
 
 echo "== 給与計算の設定 =="
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/027_assert_payroll_profiles.sql

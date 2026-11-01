@@ -64,9 +64,10 @@
 | 監査ログ | 完成 | — | `modules/audit` |
 | **LINE 通知（段 1）** | 完成 | **無効** | `modules/line` |
 | **LINE ログイン・LIFF（段 2・段 3）** | 実装済み・**LINE 側の設定と実機確認が未了** | **無効** | `modules/line/login*.ts`, `/liff`, `/auth/line` |
+| 実績の集計の区切り（月次・週次を会社ごとに）・現場ごとの週の区切り（週ごとに開始日・終了日を直す） | 完成（ADR 0029・migration 042）。**042 は本番に流す必要がある**（流すまでは週の区切りはすべて基本どおりで動く） | 会社設定で月次・週次とも on | `performance/domain/weekly.ts`、`/performance/weekly/periods`、`performance_site_weeks` |
 | 導線の見直し（入力が消えない・結果の出し方・LINE 連携の短縮・招待のメール） | 完成（ADR 0028）。**新しいフォームには `data-action-status` を付ける**（付け忘れはテストで止まる）。LINE を ID トークンで直接つなぐのは `link-direct.ts`（つなぐ前に友だちとして見えるかを確かめる） | — | `components/form-reset-guard.tsx`、`modules/line/link-direct.ts`、`/api/line/link`、`modules/members/invite-mail.ts` |
 
-マイグレーションは `001` 〜 `040` まで。`027`（給与明細の閲覧ルール）・`028`（実績のクライアントを任意に）は**本番への適用は利用者が行う**（HANDOVER-LOCAL.md に適用状況を書く）。
+マイグレーションは `001` 〜 `042` まで。`027`（給与明細の閲覧ルール）・`028`（実績のクライアントを任意に）は**本番への適用は利用者が行う**（HANDOVER-LOCAL.md に適用状況を書く）。
 
 ### 1-3. LINE 通知の到達点（最後に作った機能）
 

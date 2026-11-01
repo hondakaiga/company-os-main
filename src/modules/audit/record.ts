@@ -121,6 +121,8 @@ export const AUDIT_ACTIONS = [
   'performance_site.deactivated',
   // マスタの削除（029）。過去の実績の明細も消えるため、何件消えたかを残す
   'performance_site.deleted',
+  // 現場ごとの週の区切りを直した（042・ADR 0029）。週次の数字が過去にさかのぼって変わるので記録する
+  'performance_site_week.changed',
   // uses_* の変更は入力欄の増減になる
   'performance_carrier.created',
   'performance_carrier.updated',

@@ -1378,3 +1378,77 @@ export async function updateSite(
 
   if (error) throw new Error(`現場の更新に失敗しました: ${error.message}`)
 }
+
+// ---------------------------------------------------------------------------
+// 現場ごとの週の区切り（042・ADR 0029）
+// ---------------------------------------------------------------------------
+
+const siteWeekRowSchema = z.object({ site_id: z.string(), week_of: z.string(), start_date: z.string() })
+
+/**
+ * 週の区切り（基本の初日 → 実際の初日）を現場ごとに読む。
+ * 基本どおりに戻した行（start_date = week_of）も読むが、区切りの計算では同じ結果になる。
+ */
+export async function listSiteWeekOverrides(
+  organizationId: string,
+  range: { from: string; to: string },
+  siteId?: string,
+): Promise<Map<string, Map<string, string>>> {
+  const supabase = await createClient()
+
+  let query = supabase
+    .from('performance_site_weeks')
+    .select('site_id, week_of, start_date')
+    .eq('organization_id', organizationId)
+    .gte('week_of', range.from)
+    .lte('week_of', range.to)
+  if (siteId !== undefined) query = query.eq('site_id', siteId)
+
+  const { data, error } = await query.limit(5000)
+  if (error) {
+    // 042 をまだ流していない環境（アプリだけ先に公開された）では、すべて基本どおりとして扱う。
+    // 週次の画面ごと止めないため。保存のほうは失敗して、その旨が画面に出る
+    if (error.code === '42P01' || error.code === 'PGRST205') {
+      console.warn('[performance] performance_site_weeks がまだありません（042 が未適用）。週の区切りは基本どおりにします')
+      return new Map()
+    }
+    throw new Error(`週の区切りの取得に失敗しました: ${error.message}`)
+  }
+
+  const bySite = new Map<string, Map<string, string>>()
+  for (const row of z.array(siteWeekRowSchema).parse(data ?? [])) {
+    const map = bySite.get(row.site_id) ?? new Map<string, string>()
+    map.set(row.week_of, row.start_date)
+    bySite.set(row.site_id, map)
+  }
+  return bySite
+}
+
+/** 週の区切りを保存する（その週と次の週の初日をまとめて。1 回の問い合わせなので片方だけ残ることはない）。 */
+export async function saveSiteWeekStarts(
+  organizationId: string,
+  actorUserId: string,
+  siteId: string,
+  rows: ReadonlyArray<{ weekOf: string; start: string }>,
+): Promise<void> {
+  const supabase = await createClient()
+
+  const { error } = await supabase.from('performance_site_weeks').upsert(
+    rows.map((row) => ({
+      organization_id: organizationId,
+      site_id: siteId,
+      week_of: row.weekOf,
+      start_date: row.start,
+      created_by: actorUserId,
+      updated_by: actorUserId,
+    })),
+    { onConflict: 'site_id,week_of' },
+  )
+
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') {
+      throw new Error('週の区切りを保存する表がまだありません。データベースの更新（042）を先に行ってください。')
+    }
+    throw new Error(`週の区切りの保存に失敗しました: ${error.message}`)
+  }
+}

@@ -49,8 +49,8 @@ export interface LinkDefinition {
   capability?: Capability
   /** 組織全体を見られる人にだけ見せる（viewer / admin / owner）。 */
   viewAllOnly?: true
-  /** 会社設定で無効なら出さない（設定タブの中のリンクに使う）。 */
-  featureFlag?: FeatureFlag
+  /** 会社設定で無効なら出さない（設定タブの中のリンクに使う）。複数なら、すべて有効なときだけ出す */
+  featureFlag?: FeatureFlag | readonly FeatureFlag[]
 }
 
 interface SectionDefinition {
@@ -75,7 +75,13 @@ interface SectionDefinition {
  * ここで settings 全体を受け取らないのは、ドメイン層が
  * 会社設定の型に依存しないようにするため。
  */
-export type FeatureFlag = 'performance' | 'payslip' | 'line'
+export type FeatureFlag =
+  | 'performance'
+  | 'payslip'
+  | 'line'
+  /** 実績の月ごとの集計（内訳）・週ごとの集計（週次）を使うか（ADR 0029） */
+  | 'performanceMonthly'
+  | 'performanceWeekly'
 
 export type FeatureFlags = Partial<Record<FeatureFlag, boolean>>
 
@@ -101,9 +107,10 @@ const SECTIONS: SectionDefinition[] = [
       { href: '/performance/schedule', label: 'カレンダー', capability: 'performance.create' },
       // 全体サマリーと提出状況。組織全体を見られる人だけ
       { href: '/performance/summary', label: '全体', viewAllOnly: true },
-      { href: '/performance/carriers', label: '内訳', viewAllOnly: true },
-      // 週次の集計（029）。キャリアごと・会社ごと・現場ごとのタブ
-      { href: '/performance/weekly', label: '週次', viewAllOnly: true },
+      // 月ごとの集計。会社設定で月次を使わない会社には出さない（ADR 0029）
+      { href: '/performance/carriers', label: '内訳', viewAllOnly: true, featureFlag: 'performanceMonthly' },
+      // 週次の集計（029）。キャリアごと・会社ごと・現場ごとのタブ。週次を使わない会社には出さない（ADR 0029）
+      { href: '/performance/weekly', label: '週次', viewAllOnly: true, featureFlag: 'performanceWeekly' },
       // 誰がどの曜日に提出するかを管理者が決める画面
       { href: '/performance/submission-settings', label: '提出設定', capability: 'performance.manage' },
     ],
@@ -172,9 +179,10 @@ const SECTIONS: SectionDefinition[] = [
   },
 ]
 
-function enabled(flag: FeatureFlag | undefined, flags: FeatureFlags): boolean {
+function enabled(flag: FeatureFlag | readonly FeatureFlag[] | undefined, flags: FeatureFlags): boolean {
   if (flag === undefined) return true
   // 未指定は無効として扱う。使う会社だけが会社設定で on にする。
+  if (typeof flag !== 'string') return flag.every((item) => flags[item] === true)
   return flags[flag] === true
 }
 

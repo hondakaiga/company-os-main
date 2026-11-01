@@ -66,6 +66,8 @@ export default async function CarrierPerformancePage({
 }) {
   const context = await requireMember()
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
+  // 会社設定の「集計の区切り」で使わないことにした集計（ADR 0029）
+  if (!context.settings.performance_monthly_view) redirect('/performance/summary')
   if (!canViewAll(context.role)) redirect('/settings/no-permission')
 
   const { month, carrier: carrierParam, b } = await searchParams

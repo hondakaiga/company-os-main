@@ -28,6 +28,7 @@ export function PerformanceMasterView({
   adding,
   carriers,
   sites,
+  weeklyView,
 }: {
   businesses: readonly PerformanceBusiness[]
   /** 選んでいる事業（事業がまだ無いときは null） */
@@ -38,6 +39,8 @@ export function PerformanceMasterView({
   carriers: readonly Carrier[]
   /** 選んでいる事業の 3 段目 */
   sites: readonly Site[]
+  /** 週次の集計を使う会社か（使わない会社には週の区切りへの案内を出さない。ADR 0029） */
+  weeklyView: boolean
 }) {
   const showAdd = adding || business === null
 
@@ -58,7 +61,7 @@ export function PerformanceMasterView({
         extra={{ href: `${MASTER_PATH}?new=1`, label: '＋ 事業を足す', current: showAdd }}
       />
 
-      {showAdd ? <AddBusinessPanel /> : <BusinessPanels business={business} carriers={carriers} sites={sites} />}
+      {showAdd ? <AddBusinessPanel /> : <BusinessPanels business={business} carriers={carriers} sites={sites} weeklyView={weeklyView} />}
     </main>
   )
 }
@@ -113,10 +116,12 @@ function BusinessPanels({
   business,
   carriers,
   sites,
+  weeklyView,
 }: {
   business: PerformanceBusiness
   carriers: readonly Carrier[]
   sites: readonly Site[]
+  weeklyView: boolean
 }) {
   const { levels, itemSet, rule } = business
   const parentTitle = levels.level2 === null ? levels.level1 : `${levels.level1}（${levels.level2}）`
@@ -328,7 +333,7 @@ function BusinessPanels({
         <h3 style={{ fontSize: '1rem', marginTop: 28 }}>
           登録済みの{levels.level3}（{sites.length} 件）
         </h3>
-        <SiteRows sites={sites} carriers={carriers} levels={levels} />
+        <SiteRows sites={sites} carriers={carriers} levels={levels} weeklyView={weeklyView} />
 
         <p className="muted">
           名前を変えると、過去の実績の表示も新しい名前になります（変更は監査ログに残ります）。

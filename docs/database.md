@@ -60,6 +60,7 @@ SQL の正本は migration ファイルです。矛盾があれば migration が
 | `037_payslip_without_number.sql` | 給与明細・支払明細書に番号を付けない（ADR 0021 追記）。送信済みでも `slip_number` を持たなくてよい。作りかけの削除と送った後の破棄は `sent_at` で見分ける |
 | `038_payslip_correction.sql` | 送った給与明細書・賞与明細書の訂正版（ADR 0022）。`payslips.corrects_payslip_id`（訂正版 → 元）・`superseded_by`（元 → 訂正版）・`superseded_at`（訂正版を送った日時）。1 人 1 月 1 枚は `superseded_by` が空のもので数える。`app.start_payslip_correction`、訂正版を送った・削除したときに元へ書き戻すトリガ、訂正版の人・月・種類を固定するガード |
 | `039_invoice_without_number.sql` | 請求書に番号を付けない（ADR 0024）。送信済みでも `invoice_number` を持たなくてよい。作りかけの削除と送った後の破棄は `sent_at` で見分ける。付いた番号は「以前の請求書番号」として残す |
+| `042_performance_site_weeks.sql` | 現場ごとの週の区切り（ADR 0029）。`performance_site_weeks`（基本の週の初日 `week_of` ごとの実際の初日 `start_date`。前後 6 日まで。週の終わりは次の週の初日の前日）。読むのはメンバー、作る・直すのは admin 以上（現場が同じ会社であることも確かめる）。DELETE なし |
 | `041_payroll_items_and_self_service.sql` | 明細の行の種類・本人の年末調整の申告・源泉徴収票の交付・振込先（ADR 0027）。`payslip_items.category`（支給・控除ごとに決まった値。null は名前から推し量る）と、それを保存・訂正版に写す `save_payslip`・`start_payslip_correction`。本人の申告 `year_end_submissions`（本人と admin 以上が読める。本人だけが作る。トリガ `guard_year_end_submission` で、取り込み後は本人は同意だけ・admin は状態だけ）。交付 `withholding_slip_deliveries`（admin 以上が作る。本人は自分の分を読む。記録は「前の交付」の印だけ付けられる）。`member_payroll_profiles.payee_account`（振込先の jsonb） |
 | `040_payroll_year_end.sql` | 年末調整・源泉徴収票・丙欄・帳簿（ADR 0026）。`member_payroll_profiles` に丙欄（`withholding_column = 'hei'`）・フリガナ・性別・住所・入社日・退職日・住民税の納付先の市区町村。年末調整の `year_end_adjustments`（1 人 1 年 1 行。申告内容 `declaration`・確定した結果 `result`・`status`。admin 以上だけ。DELETE なし）。マイナンバーは持たない |
 

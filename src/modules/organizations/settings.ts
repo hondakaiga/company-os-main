@@ -303,6 +303,14 @@ export const organizationSettingsSchema = z.object({
    */
   performance_client_enabled: z.boolean().default(false),
   /**
+   * 実績の集計の区切り（2026-11-01 利用者の指示「週次集計と月次集計を会社ごとに選択式に」。ADR 0029）。
+   *   performance_monthly_view … 月ごとの集計（実績 →「内訳」と、「全体」の月の数字・推移・社員別）を使う
+   *   performance_weekly_view  … 週ごとの集計（実績 →「週次」と、現場ごとの週の区切り）を使う
+   * 少なくとも一方はオン（会社設定の保存で確かめる）。これまでどおり両方使えるよう、既定は両方オン。
+   */
+  performance_monthly_view: z.boolean().default(true),
+  performance_weekly_view: z.boolean().default(true),
+  /**
    * 実績項目の名前（030）。項目のキー（mnp・new・up・card・denki・hikari・extra1〜4）→ 名前。
    * 書いていない項目は既定の名前（MNP・新規…・追加項目1…）。
    */

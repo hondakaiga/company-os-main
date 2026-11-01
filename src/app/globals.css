@@ -2604,3 +2604,54 @@ td.gap-cell .badge { margin: 2px 4px 2px 0; }
 .cell-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cell-actions > form { display: contents; }
 .cell-actions .button { width: auto; min-width: 0; min-height: 34px; padding: 5px 12px; font-size: 0.84rem; }
+
+/* 会社設定の「集計の区切り」など、チェックを横に並べる（ADR 0029） */
+.choice-row { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.choice-row > .field { margin: 0; }
+
+/* ── 週の区切り（042・ADR 0029）──────────────────────────
+   現場を選ぶ欄と月の切り替えを 1 行に、表は週ごとに 1 行。
+   直した週は左端に細い線を引いて、一目で分かるようにする（色の面は使わない）。 */
+.week-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin: 18px 0 14px;
+}
+.week-toolbar .month-switch { margin: 0; }
+.week-site-picker { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.week-site-picker > span { font-size: 0.82rem; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+.week-site-picker select { min-width: 280px; max-width: 100%; }
+.week-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 12px; }
+.week-head h2 { margin: 0; }
+.week-head h2 .muted { font-size: 0.86rem; font-weight: 500; margin-left: 4px; }
+.week-base { margin: 0; font-size: 0.86rem; color: var(--text-muted); }
+.week-table tbody tr.week-changed td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.week-table td { vertical-align: middle; }
+.week-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.week-edit-dates { display: inline-flex; align-items: center; gap: 6px; }
+.week-edit-dates label { display: block; margin: 0; }
+.week-edit-dates input[type='date'] { width: 9.6em; }
+.week-edit-label { display: none; }
+.week-edit-sep { color: var(--text-faint); }
+.week-edit-buttons { display: inline-flex; gap: 8px; }
+.week-edit-buttons .button { width: auto; min-height: 36px; padding: 6px 14px; }
+.week-edit-message { flex-basis: 100%; font-size: 0.8rem; color: var(--success); }
+.week-edit-message.is-error { color: var(--danger); }
+
+@media (max-width: 640px) {
+  .week-toolbar { flex-direction: column; align-items: stretch; }
+  .week-site-picker { flex-direction: column; align-items: stretch; gap: 4px; }
+  .week-site-picker select { min-width: 0; width: 100%; }
+  /* カードの中では、開始日・終了日を上下に並べて見出しを付ける */
+  .week-edit-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .week-edit-dates input[type='date'] { width: 100%; }
+  .week-edit-label { display: block; font-size: 0.74rem; color: var(--text-muted); margin-bottom: 2px; }
+  .week-edit-sep { display: none; }
+  .week-edit-buttons { width: 100%; }
+  .week-edit-buttons .button { flex: 1; }
+  .week-table tbody tr.week-changed td:first-child { box-shadow: none; }
+  .week-table tbody tr.week-changed { box-shadow: inset 3px 0 0 var(--accent); }
+}

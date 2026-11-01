@@ -39,6 +39,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       performance: context.settings.performance_enabled,
       payslip: context.settings.payslip_enabled,
       line: context.settings.line_enabled,
+      performanceMonthly: context.settings.performance_monthly_view,
+      performanceWeekly: context.settings.performance_weekly_view,
     },
   }
   const userName = context.displayName ?? context.email

@@ -12,6 +12,11 @@ function groupLabel(group: WeeklyGroupBy, levels: BusinessLevels): string {
   return levels.level3
 }
 
+/** 初日から最終日までの日数（両端を含む） */
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
+}
+
 function shortDate(date: string): string {
   return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
 }
@@ -28,6 +33,7 @@ export function WeeklyView({
   levels,
   businessId,
   businessTabs,
+  canEditWeeks,
 }: {
   rows: readonly WeeklyRow[]
   skippedSites: readonly string[]
@@ -40,6 +46,8 @@ export function WeeklyView({
   /** 事業が複数あるときだけ（URL に ?b= を付ける） */
   businessId: string | null
   businessTabs: React.ReactNode
+  /** 週の区切りを直せる人（実績のマスタを触れる人）か */
+  canEditWeeks: boolean
 }) {
   const href = (target: string, groupBy: WeeklyGroupBy): string =>
     `/performance/weekly?month=${target}&by=${groupBy}${businessId === null ? '' : `&b=${businessId}`}`
@@ -49,10 +57,17 @@ export function WeeklyView({
 
   return (
     <main>
-      <h1>週次の実績</h1>
+      <div className="page-head">
+        <h1>週次の実績</h1>
+        {canEditWeeks && (
+          <Link href={`/performance/weekly/periods?month=${monthKey}`} className="button secondary">
+            週の区切りを直す
+          </Link>
+        )}
+      </div>
       <p className="muted">
-        週ごとの件数です。週の区切りは、{levels.level3}ごとに実績のマスタで決めた「週のはじまり」の曜日です。
-        週は、始まった日の月に入ります。
+        週ごとの件数です。週の区切りは、{levels.level3}ごとの「週のはじまり」の曜日が基本で、祝日などで違う週は
+        「週の区切りを直す」で{levels.level3}ごとに開始日・終了日を直せます（過去の週も直せます）。週は、始まった日の月に入ります。
       </p>
 
       {businessTabs}
@@ -102,10 +117,13 @@ export function WeeklyView({
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={`${row.group}-${row.weekFrom}`}>
+                  <tr key={`${row.group}-${row.weekFrom}-${row.weekTo}`}>
                     <td>{row.group}</td>
-                    <td>
+                    <td className="nowrap">
                       {shortDate(row.weekFrom)}〜{shortDate(row.weekTo)}
+                      {daysBetween(row.weekFrom, row.weekTo) !== 7 && (
+                        <span className="muted">（{daysBetween(row.weekFrom, row.weekTo)} 日）</span>
+                      )}
                     </td>
                     {items.map((item) => (
                       <td key={item} className="amount">

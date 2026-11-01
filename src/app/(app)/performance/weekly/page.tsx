@@ -8,16 +8,17 @@
 import { redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
-import { canViewAll } from '@/modules/auth/domain/roles'
+import { can, canViewAll } from '@/modules/auth/domain/roles'
 import { BusinessTabs } from '@/components/business-tabs'
 import {
   aggregateWeekly,
   weeklyFetchRange,
+  weekOverrideRange,
   type WeeklyCarrier,
   type WeeklyGroupBy,
   type WeeklySite,
 } from '@/modules/performance/domain/weekly'
-import { listCarriers, listEntriesInRange, listSites } from '@/modules/performance/repository'
+import { listCarriers, listEntriesInRange, listSites, listSiteWeekOverrides } from '@/modules/performance/repository'
 import { loadPerformanceScope, withBusiness } from '@/modules/performance/scope'
 import { WeeklyView } from './weekly-view'
 import {
@@ -41,6 +42,8 @@ export default async function WeeklyPage({
 }) {
   const context = await requireMember()
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
+  // 会社設定の「集計の区切り」で使わないことにした集計（ADR 0029）
+  if (!context.settings.performance_weekly_view) redirect('/performance/summary')
   if (!canViewAll(context.role)) redirect('/settings/no-permission')
 
   const { month, by, b } = await searchParams
@@ -54,17 +57,22 @@ export default async function WeeklyPage({
   const group: WeeklyGroupBy =
     requestedGroup === 'company' && business.levels.level2 === null ? 'carrier' : requestedGroup
 
-  const [carriers, sites, entries] = await Promise.all([
+  const [carriers, sites, entries, overrides] = await Promise.all([
     // 事業の 1 段目＋2 段目だけ（ほかの事業の明細は集計に入らない）
     listCarriers(context.organizationId, { businessId: business.id === '' ? undefined : business.id }),
     listSites(context.organizationId),
     listEntriesInRange(context.organizationId, weeklyFetchRange(monthKey)),
+    // 現場ごとに直した週の区切り（042）
+    listSiteWeekOverrides(context.organizationId, weekOverrideRange(monthKey)),
   ])
 
   const { rows, skippedSites } = aggregateWeekly({
     entries,
     sites: new Map<string, WeeklySite>(
-      sites.map((site) => [site.id, { name: site.name, carrierId: site.carrierId, weekStart: site.weekStart }]),
+      sites.map((site) => [
+        site.id,
+        { name: site.name, carrierId: site.carrierId, weekStart: site.weekStart, weekOverrides: overrides.get(site.id) },
+      ]),
     ),
     carriers: new Map<string, WeeklyCarrier>(
       carriers.map((carrier) => [carrier.id, { code: carrier.code, name: carrier.name }]),
@@ -84,6 +92,7 @@ export default async function WeeklyPage({
       itemSet={business.itemSet}
       levels={business.levels}
       businessId={scope.multiple ? business.id : null}
+      canEditWeeks={can(context.role, 'master.manage')}
       businessTabs={
         <BusinessTabs
           businesses={scope.businesses}

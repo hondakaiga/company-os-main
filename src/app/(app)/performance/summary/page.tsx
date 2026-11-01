@@ -232,6 +232,9 @@ export default async function PerformanceSummaryPage({
       ? null
       : submissionStatus(targets, yesterdayRecords, unset, yesterdayWeekday, yesterdayExceptions)
 
+  // 月ごとの集計を使うか（会社設定の「集計の区切り」。ADR 0029）
+  const monthlyView = context.settings.performance_monthly_view
+
   // 登録者数は「その月に 1 日でも提出した人」
   const activeCount = monthly.filter((row) => row.submittedDays > 0).length
 
@@ -239,7 +242,7 @@ export default async function PerformanceSummaryPage({
     <main>
       <div className="page-head">
         <h1>実績の全体</h1>
-        {!overview && (
+        {!overview && monthlyView && (
           <Link
             href={`/performance/csv?month=${formatYearMonth(selected)}&scope=all${bParam}`}
             className="button secondary"
@@ -426,6 +429,9 @@ export default async function PerformanceSummaryPage({
         )}
       </section>
 
+      {/* 月ごとの集計を使わない会社では、ここから下（月の数字・推移・社員別）を出さない（ADR 0029） */}
+      {monthlyView && (
+      <>
       {/* ── 月の切り替えと表示モード ─────────────────────── */}
       <BusinessTabs
         businesses={scope.businesses}
@@ -732,6 +738,18 @@ export default async function PerformanceSummaryPage({
         )}
       </section>
         </>
+      )}
+      </>
+      )}
+
+      {!monthlyView && context.settings.performance_weekly_view && (
+        <section className="panel">
+          <h2>集計</h2>
+          <p className="muted">
+            この会社は週ごとに集計します（会社設定 →「実績」の「集計の区切り」）。件数と生産性は{' '}
+            <Link href="/performance/weekly">週次</Link> で見られます。
+          </p>
+        </section>
       )}
     </main>
   )

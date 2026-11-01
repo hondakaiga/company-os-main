@@ -9,6 +9,7 @@
  *   既存の「経費の分類」の画面と同じ作り（.row-actions）。
  */
 
+import Link from 'next/link'
 import { useActionState } from 'react'
 import { useFormStatus } from 'react-dom'
 
@@ -220,10 +221,13 @@ export function SiteRows({
   sites,
   carriers,
   levels,
+  weeklyView = true,
 }: {
   sites: readonly Site[]
   carriers: readonly Carrier[]
   levels: BusinessLevels
+  /** 週次の集計を使う会社か。使うときは、週ごとに区切りを直す画面への案内を出す */
+  weeklyView?: boolean
 }) {
   const parentTitle = levels.level2 === null ? levels.level1 : `${levels.level1}（${levels.level2}）`
   const [state, formAction] = useActionState(editSiteAction, IDLE)
@@ -267,7 +271,16 @@ export function SiteRows({
                   {site.weekStart === null ? (
                     <span className="warning">未設定（週次の集計に出ません）</span>
                   ) : (
-                    `${WEEKDAY_LABELS[site.weekStart]}曜日`
+                    <>
+                      {WEEKDAY_LABELS[site.weekStart]}曜日
+                      {weeklyView && (
+                        <div>
+                          <Link href={`/performance/weekly/periods?site=${site.id}`} className="hint">
+                            週ごとに区切りを直す
+                          </Link>
+                        </div>
+                      )}
+                    </>
                   )}
                 </td>
                 <td>

@@ -231,6 +231,14 @@ export async function updatePerformanceSettings(
   const enabled = checkbox(formData, 'performance_enabled')
   const transportInput = checkbox(formData, 'performance_transport_input')
   const clientEnabled = checkbox(formData, 'performance_client_enabled')
+  const monthlyView = checkbox(formData, 'performance_monthly_view')
+  const weeklyView = checkbox(formData, 'performance_weekly_view')
+  // 集計が 1 つも無いと、全体を見る画面が提出状況だけになる。どちらかは必ず使う
+  if (enabled && !monthlyView && !weeklyView) {
+    return failure('集計の区切りは、月次・週次の少なくとも一方を選んでください。', {
+      performance_monthly_view: '月次・週次のどちらかを選んでください',
+    })
+  }
   const overviewLabel = text(formData, 'performance_overview_label')
   if (overviewLabel !== null && overviewLabel.length > 20) {
     return failure('タブの名前は 20 文字までにしてください。', {
@@ -243,6 +251,8 @@ export async function updatePerformanceSettings(
       performance_enabled: enabled,
       performance_transport_input: transportInput,
       performance_client_enabled: clientEnabled,
+      // 実績を使わない会社では欄が出ないので、そのときは今の値（既定は両方オン）を残す
+      ...(enabled ? { performance_monthly_view: monthlyView, performance_weekly_view: weeklyView } : {}),
       ...(overviewLabel !== null ? { performance_overview_label: overviewLabel } : {}),
     },
     null,

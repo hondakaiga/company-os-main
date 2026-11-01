@@ -39,8 +39,8 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/performance', label: '自分の実績', place: '実績', featureFlag: 'performance', keywords: ['じぶんのじっせき', 'じっせき', '実績一覧', '件数', '成績'] },
   { href: '/performance/schedule', label: 'カレンダー', place: '実績', featureFlag: 'performance', capability: 'performance.create', keywords: ['かれんだー', 'しゅっきんよてい', 'しふと', 'よてい', '出勤予定', 'シフト', '予定', '入れ忘れ'] },
   { href: '/performance/summary', label: '実績の全体', place: '実績', featureFlag: 'performance', viewAllOnly: true, keywords: ['じっせきのぜんたい', 'ぜんたい', 'ていしゅつ', 'みていしゅつ', '全体', 'サマリー', '提出状況', '未提出', '生産性'] },
-  { href: '/performance/carriers', label: '実績の内訳', place: '実績', featureFlag: 'performance', viewAllOnly: true, keywords: ['うちわけ', 'きゃりあべつ', 'きゃりあ', 'キャリア別', 'キャリア', '会社別', '現場別'] },
-  { href: '/performance/weekly', label: '週次の集計', place: '実績', featureFlag: 'performance', viewAllOnly: true, keywords: ['しゅうじのしゅうけい', 'しゅうじ', '週次', '週', '週報'] },
+  { href: '/performance/carriers', label: '実績の内訳', place: '実績', featureFlag: ['performance', 'performanceMonthly'], viewAllOnly: true, keywords: ['うちわけ', 'きゃりあべつ', 'きゃりあ', 'キャリア別', 'キャリア', '会社別', '現場別'] },
+  { href: '/performance/weekly', label: '週次の集計', place: '実績', featureFlag: ['performance', 'performanceWeekly'], viewAllOnly: true, keywords: ['しゅうじのしゅうけい', 'しゅうじ', '週次', '週', '週報'] },
   { href: '/performance/submission-settings', label: '提出設定', place: '実績', featureFlag: 'performance', capability: 'performance.manage', keywords: ['ていしゅつせってい', 'ていしゅつ', '提出', '曜日', '締め'] },
 
   // 経費

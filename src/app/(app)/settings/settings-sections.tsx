@@ -364,6 +364,26 @@ export function PerformanceTab({ settings }: { settings: OrganizationSettings })
                 label="実績にクライアント（発注元）も記録する"
                 defaultChecked={settings.performance_client_enabled}
               />
+              {/* 集計の区切り（ADR 0029）。使わない方のタブ（内訳・週次）と、全体の画面の月の欄が出なくなる */}
+              <fieldset className="field">
+                <legend>集計の区切り（少なくとも一方）</legend>
+                <div className="choice-row">
+                  <Checkbox
+                    name="performance_monthly_view"
+                    label="月次（月ごと）"
+                    defaultChecked={settings.performance_monthly_view}
+                  />
+                  <Checkbox
+                    name="performance_weekly_view"
+                    label="週次（現場ごとの週）"
+                    defaultChecked={settings.performance_weekly_view}
+                  />
+                </div>
+                <p className="hint">
+                  月次を外すと「内訳」のタブと、「全体」の月の数字・推移・社員別が出なくなります。週次を外すと「週次」のタブが出なくなります。
+                  登録済みの実績はどちらでも変わりません。
+                </p>
+              </fieldset>
               <Field
                 label="全体の画面で、事業をまとめて見るタブの名前"
                 name="performance_overview_label"

@@ -44,6 +44,7 @@ import {
   validateDayInput,
   type EntryInput,
 } from './domain/validate'
+import { periodFor, planWeekChange, WEEK_CHANGE_MESSAGES, weekStartOf } from './domain/weekly'
 import {
   deletePerformanceDay,
   deletePerformanceMaster,
@@ -56,7 +57,9 @@ import {
   listCarriers,
   listDays,
   listSites,
+  listSiteWeekOverrides,
   savePerformanceDay,
+  saveSiteWeekStarts,
   setSubmissionException,
   setSubmissionSchedule,
   setSubmissionSetting,
@@ -1296,4 +1299,88 @@ async function submitCalendarTransport(
     console.error('[performance] カレンダーの交通費の保存に失敗しました', cause)
     return '\n交通費は申請できませんでした。経費 →「交通費」の画面から入れてください。'
   }
+}
+
+// =============================================================================
+// 現場ごとの週の区切り（042・ADR 0029）
+//
+// 【利用者の指示 2026-11-01】
+//   「現場ごとで祝日や休日が週で変わるため週の始まりと終わりの認識が異なります。
+//    そのため現場単位で週の開始と終了を選択できるようにしたいです。
+//    実績が基本的に当日入力なので過去のも自由自在に変更できるようにしたいです。」
+//
+// 1 つの週の開始日・終了日を直すと、その週の初日と、次の週の初日（終了日の翌日）を保存する。
+// 前の週・次の週が 1 日以上残ることは domain/weekly.ts の planWeekChange が確かめる。
+// 過去の週も直せる。週次の数字は読むたびに計算し直すので、保存した時点から変わる。
+// =============================================================================
+
+const WEEKLY_PATH = '/performance/weekly'
+
+export async function saveSiteWeekAction(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+  requireCapability(context, 'master.manage')
+
+  const siteId = requiredText(formData, 'site_id')
+  const weekOf = requiredText(formData, 'week_of')
+  const reset = text(formData, 'intent') === 'reset'
+
+  const site = (await listSites(context.organizationId)).find((item) => item.id === siteId)
+  if (site === undefined) return failure('対象の現場が見つかりません。')
+  if (site.weekStart === null) return failure('この現場は「週のはじまり」の曜日が未設定です。実績のマスタで先に選んでください。')
+  // 基本の週の初日でなければ受け付けない（画面を開いた後に曜日を変えた場合など）
+  if (weekStartOf(weekOf, site.weekStart) !== weekOf) {
+    return failure('この現場の週のはじまりの曜日が変わっています。画面を開き直してください。')
+  }
+
+  const overrides =
+    (await listSiteWeekOverrides(context.organizationId, { from: addDaysIso(weekOf, -14), to: addDaysIso(weekOf, 21) }, siteId)).get(siteId) ??
+    new Map<string, string>()
+  const before = periodFor(weekOf, overrides)
+
+  // 基本に戻す: この週の初日と、次の週の初日を基本の日にする
+  const from = reset ? weekOf : requiredText(formData, 'from')
+  const to = reset ? addDaysIso(weekOf, 6) : requiredText(formData, 'to')
+  const plan = planWeekChange({ weekOf, from, to, overrides })
+  if (!plan.ok) {
+    return failure(WEEK_CHANGE_MESSAGES[plan.error], { [plan.error === 'next_too_short' ? 'to' : 'from']: WEEK_CHANGE_MESSAGES[plan.error] })
+  }
+
+  try {
+    await saveSiteWeekStarts(context.organizationId, context.userId, siteId, plan.rows)
+  } catch (cause) {
+    console.error('[performance] 週の区切りを保存できませんでした', cause)
+    return failure(cause instanceof Error ? cause.message : '週の区切りを保存できませんでした。')
+  }
+
+  await recordAudit(context, {
+    action: 'performance_site_week.changed',
+    targetType: 'performance_site',
+    targetId: siteId,
+    before: { week_of: weekOf, from: before.from, to: before.to },
+    after: { week_of: weekOf, from, to, reset },
+  })
+
+  revalidatePath(WEEKLY_PATH)
+  revalidatePath(`${WEEKLY_PATH}/periods`)
+
+  return success(
+    reset
+      ? `${site.name} の ${formatShortDate(weekOf)} の週を基本（${formatShortDate(weekOf)}〜${formatShortDate(addDaysIso(weekOf, 6))}）に戻しました。`
+      : `${site.name} の週を ${formatShortDate(from)}〜${formatShortDate(to)} にしました。次の週は ${formatShortDate(addDaysIso(to, 1))} からです。`,
+  )
+}
+
+function addDaysIso(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+/** 'YYYY-MM-DD' → '11/3（月）' */
+function formatShortDate(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`)
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${'日月火水木金土'[d.getUTCDay()]}）`
 }

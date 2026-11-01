@@ -24,7 +24,8 @@ const labels = (role: Role, key: string, flags: FeatureFlags = {}) =>
   buildMenu(role, flags).find((section) => section.key === key)?.links.map((link) => link.label) ?? []
 
 /** 実績管理を有効にした会社。 */
-const WITH_PERFORMANCE: FeatureFlags = { performance: true }
+// 集計の区切り（ADR 0029）は既定で月次・週次とも使う
+const WITH_PERFORMANCE: FeatureFlags = { performance: true, performanceMonthly: true, performanceWeekly: true }
 
 describe('上部メニュー', () => {
   it('owner は 5 つすべてが出る', () => {
@@ -91,6 +92,23 @@ describe('実績管理（業種特化機能の出し分け）', () => {
       '全体',
       '内訳',
       '週次',
+    ])
+  })
+
+  it('集計の区切りで使わない方のタブは出さない（ADR 0029）', () => {
+    expect(labels('admin', 'performance', { performance: true, performanceWeekly: true })).toEqual([
+      '自分の実績',
+      'カレンダー',
+      '全体',
+      '週次',
+      '提出設定',
+    ])
+    expect(labels('admin', 'performance', { performance: true, performanceMonthly: true })).toEqual([
+      '自分の実績',
+      'カレンダー',
+      '全体',
+      '内訳',
+      '提出設定',
     ])
   })
 

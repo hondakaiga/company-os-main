@@ -1697,6 +1697,42 @@ export interface Database {
         }
         Relationships: []
       }
+      performance_site_weeks: {
+        Row: {
+          organization_id: string
+          id: string
+          site_id: string
+          week_of: string
+          start_date: string
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          site_id: string
+          week_of: string
+          start_date: string
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          site_id?: string
+          week_of?: string
+          start_date?: string
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       performance_submission_exceptions: {
         Row: {
           organization_id: string

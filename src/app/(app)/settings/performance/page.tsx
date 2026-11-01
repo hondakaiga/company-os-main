@@ -47,6 +47,7 @@ export default async function PerformanceMasterPage({
       adding={adding === '1'}
       carriers={carriers}
       sites={sites.filter((site) => carrierIds.has(site.carrierId))}
+      weeklyView={context.settings.performance_weekly_view}
     />
   )
 }
