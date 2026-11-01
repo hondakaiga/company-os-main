@@ -271,10 +271,11 @@ export async function lineSetWebhook(token: string, endpoint: string): Promise<v
   if (test.success !== true) throw new SetupError(`LINE からの試しの送信が届きませんでした（${test.reason ?? '理由不明'}）`)
 }
 
-export async function lineBasicId(token: string): Promise<string> {
-  const bot = await lineBot<{ basicId?: string }>(token, 'GET', '/v2/bot/info', '公式アカウントの情報の取得')
+/** 公式アカウントの ID（@…）と、トーク一覧に出る名前 */
+export async function lineBotInfo(token: string): Promise<{ basicId: string; displayName: string | null }> {
+  const bot = await lineBot<{ basicId?: string; displayName?: string }>(token, 'GET', '/v2/bot/info', '公式アカウントの情報の取得')
   if (!bot.basicId) throw new SetupError('公式アカウントの ID を読み取れませんでした')
-  return bot.basicId
+  return { basicId: bot.basicId, displayName: bot.displayName ?? null }
 }
 
 /** リッチメニューを作って画像を付け、全員の既定にする。前に作ったものがあれば消す。 */

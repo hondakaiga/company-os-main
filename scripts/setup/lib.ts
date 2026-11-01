@@ -220,6 +220,12 @@ export function parseGithubRemote(url: string): string | null {
 }
 
 /** LINE 公式アカウントの ID（@ から始まる）から、友だち追加の URL を作る。 */
+/**
+ * LINE 公式アカウントの名前（全社共通。2026-11-01 利用者の指示「公式LINEの名前は全て今後も含めてRakumy 実績管理で」）。
+ * 名前は API では変えられないので、構築ツールは違っていたら知らせるだけ（変えるのは公式アカウントマネージャーの画面）。
+ */
+export const LINE_ACCOUNT_NAME = 'Rakumy 実績管理'
+
 export function lineFriendUrl(basicId: string): string {
   return `https://line.me/R/ti/p/${encodeURIComponent(basicId)}`
 }

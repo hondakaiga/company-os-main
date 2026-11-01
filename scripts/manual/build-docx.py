@@ -16,6 +16,7 @@ Word では「左に画像・右に説明」の枠なしの表になる。
 """
 from pathlib import Path
 import os
+import datetime
 import re
 import tempfile
 import subprocess
@@ -388,7 +389,9 @@ r = p.add_run(audience)
 set_font(r, 12, False, MUTED)
 p.paragraph_format.space_after = Pt(150)
 p = new_para()
-r = p.add_run('2026年10月版')
+# 版の年月は作った日（日本時間）から（2026-11-01。以前は固定の文字だった）
+_today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
+r = p.add_run(f'{_today.year}年{_today.month}月版')
 set_font(r, 10.5, False, MUTED)
 p = new_para()
 r = p.add_run('画面や機能が変わったときは、この説明書も合わせて更新します。')

@@ -56,6 +56,7 @@ import {
   inspectBundle,
   isValidEmail,
   isValidSlug,
+  LINE_ACCOUNT_NAME,
   lineFriendUrl,
   liffEndpointUrl,
   parseGithubRemote,
@@ -75,7 +76,7 @@ import {
   ghReady,
   ghRepoExists,
   gitOrigin,
-  lineBasicId,
+  lineBotInfo,
   lineEnsureLiff,
   lineReplaceRichMenu,
   lineSetWebhook,
@@ -640,7 +641,16 @@ async function setUpLine(state: State, tokens: Tokens, optional: Optional, appUr
       state.lineWebhookSet = false
       warn(`Webhook を自動で登録できませんでした（${error instanceof Error ? error.message : String(error)}）。構築手順書 12-2 の手作業で登録してください`)
     }
-    const friendUrl = lineFriendUrl(await lineBasicId(token))
+    const bot = await lineBotInfo(token)
+    if (bot.displayName !== LINE_ACCOUNT_NAME) {
+      warn(
+        `公式アカウントの名前が「${bot.displayName ?? '（読み取れません）'}」です。全社共通で「${LINE_ACCOUNT_NAME}」にそろえます。` +
+          'LINE 公式アカウントマネージャーの「設定」→「アカウント設定」→ アカウント名の「編集」で直してください（構築手順書 12-2。変えると 7 日間は変え直せません）',
+      )
+    } else {
+      ok(`公式アカウントの名前は「${LINE_ACCOUNT_NAME}」です`)
+    }
+    const friendUrl = lineFriendUrl(bot.basicId)
     await runSql(tokens.supabase, ref, upsertSettingSql(state.slug, 'line_add_friend_url', friendUrl), '友だち追加の URL の保存')
     state.lineFriendUrl = friendUrl
     await saveState(state)
