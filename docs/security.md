@@ -85,6 +85,26 @@ organization_members に登録済み
 階層の数値では `viewer < member` ですが、閲覧範囲は逆転します。
 これは要件 4-3 の定義どおりで、意図的なものです。判定は `app.can_view_all()` に集約しています。
 
+### 3-2-2. 役職（有料オプション。043・ADR 0030）
+
+有料オプションの鍵（`custom_roles`）がある会社では、オーナーが会社ごとの**役職**（名前・数は自由）を作り、
+役職ごとに「できること」（Capability。`src/modules/auth/domain/roles.ts` の `CAPABILITIES`）を選べます。
+
+- 判定は DB の `app.has_capability(org, cap)` とアプリの `can(context.access, cap)` に集約しています（同じ規則）
+  - owner → 常に可
+  - 役職があり、鍵がある → 役職の `capabilities`（操作に要る「見る」は操作から引き継ぐ。`app.role_grants`）
+  - それ以外 → ロールの既定（`app.capability_default`。上の表と 3-2 と同じ結果）
+- 役職を付けられるのはロールが `member` の人だけ（DB の check）。**鍵が外れたら役職は使われず member として動く**（広がる方向に倒れない）
+- 会社設定・メンバー・役職（`organization.manage`）は役職に付けられない（オーナーだけ）。役職をどう作っても、誰も設定を直せない状態にならない
+- 自己承認の禁止・給与は本人と担当者だけ・送信した請求書は直せない、などの守りは関数の中の判定で、役職では外せない
+- 画面・処理でロールだけを渡して判定すると役職が無視されるため、`can(context.role, …)`・`canViewAll(…)` を src で使うと単体テストが落ちる（`tests/unit/custom-roles.test.ts`）
+
+**鍵**: `RKY1.<内容>.<署名>`（Ed25519）。会社の番号（organizations.id）に結び付けてあり、別の会社に写しても通りません。
+署名用の秘密の鍵は提供する側の Mac の元本の `.license/`（git 管理外）にだけあり、アプリには公開用の鍵だけを入れています。
+鍵は `organization_licenses` に入れ、`authenticated` には書く権限がありません（画面・API から誰も入れられない）。
+DB の判定（`app.has_feature`）は署名を確かめません（Postgres に手段が無い）。書けるのは DB の管理者だけで、DB の管理者は元々何でもできるためです。
+アプリは署名と会社の番号を確かめてから機能を出します。
+
 ### 3-3. 特に制限する操作
 
 **請求書の送信と経費の精算実行は `admin` 以上に限定**します（要件 4-3）。
@@ -105,6 +125,8 @@ app.is_member(org)              -- 有効なメンバーか
 app.has_role(org, min_role)     -- min_role 以上か
 app.can_view_all(org)           -- 組織の全データを見られるか
 app.current_member_id(org)      -- 自分の member_id
+app.has_capability(org, cap)    -- その操作をしてよいか（043。ポリシーと関数の判定はこれに置き換えた）
+app.has_feature(org, feature)   -- 有料オプションの鍵があるか（043。署名はアプリで確かめる）
 ```
 
 すべて `SECURITY DEFINER` です。`organization_members` 自身の RLS ポリシーから
@@ -149,6 +171,7 @@ grant select, insert, update on public.xxx to authenticated;
 | `RESEND_API_KEY` / AI の API キー | **サーバーのみ** | 同上 |
 | Google サービスアカウント鍵 | **DB に暗号化保存** | Supabase Vault。`integrations.secret_ref` が参照名を持つ |
 | `ENCRYPTION_KEY` | **サーバーのみ** | Vault が使えない環境でのアプリ層暗号化用 |
+| 有料オプションの鍵の**署名用の秘密の鍵** | **提供する側の Mac の元本の `.license/` だけ** | `.gitignore` 済み。GitHub・Vercel・Supabase・Vertex のリポジトリに入れない。失くしたら作り直して全社の鍵を発行し直す（ADR 0030） |
 
 `NEXT_PUBLIC_` で始まらない環境変数は Next.js がクライアントバンドルに含めませんが、
 それに頼らず import 経路でも制限します。

@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
-import { can, canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { formatDate, formatJstDateTime } from '@/modules/invoices/domain/invoice'
 import { listMembers } from '@/modules/members/repository'
 import { PERFORMANCE_ITEMS, ZERO_COUNTS } from '@/modules/performance/domain/performance'
@@ -50,7 +50,7 @@ export default async function PerformanceDayPage({
     listCarriers(context.organizationId),
     listSites(context.organizationId),
     useClients ? listClients(context.organizationId) : Promise.resolve([]),
-    canViewAll(context.role) ? listMembers(context.organizationId) : Promise.resolve([]),
+    can(context.access, 'performance.view_all') ? listMembers(context.organizationId) : Promise.resolve([]),
     loadPerformanceScope(context.organizationId, context.settings, null),
   ])
 
@@ -61,7 +61,7 @@ export default async function PerformanceDayPage({
   const sites = allSites.filter((site) => site.isActive)
 
   const today = todayInJst()
-  const isAdmin = can(context.role, 'performance.manage')
+  const isAdmin = can(context.access, 'performance.manage')
   const isOwnRecord = day.memberId === context.memberId
 
   /**

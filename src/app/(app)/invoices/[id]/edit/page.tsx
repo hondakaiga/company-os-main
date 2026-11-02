@@ -23,7 +23,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
   if (loaded === null) notFound()
 
   const { invoice, items } = loaded
-  if (!canEditInvoice(invoice.status, context.role)) redirect(`/invoices/${id}`)
+  if (!canEditInvoice(invoice.status, context.access)) redirect(`/invoices/${id}`)
 
   const [partners, bankAccounts, newPartnerChoices] = await Promise.all([
     loadPartnerOptions(context.organizationId),

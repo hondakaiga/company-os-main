@@ -16,7 +16,7 @@ import { redirect } from 'next/navigation'
 
 import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
-import { can, canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { WEEKDAY_LABELS } from '@/modules/performance/domain/submission'
 import { periodsInMonth, WEEK_SHIFT_LIMIT_DAYS, weekOverrideRange } from '@/modules/performance/domain/weekly'
 import { listCarriers, listSites, listSiteWeekOverrides } from '@/modules/performance/repository'
@@ -55,13 +55,13 @@ export default async function WeekPeriodsPage({
   const context = await requireMember()
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
   if (!context.settings.performance_weekly_view) redirect('/performance/summary')
-  if (!canViewAll(context.role)) redirect('/settings/no-permission')
+  if (!can(context.access, 'performance.view_all')) redirect('/settings/no-permission')
 
   const { site: siteParam, month } = await searchParams
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
   const selected = parseYearMonth(month) ?? thisMonth
   const monthKey = formatYearMonth(selected)
-  const canEdit = can(context.role, 'master.manage')
+  const canEdit = can(context.access, 'master.manage')
 
   const [sites, carriers] = await Promise.all([listSites(context.organizationId), listCarriers(context.organizationId)])
   const carrierLabel = new Map(carriers.map((carrier) => [carrier.id, carrier.label]))

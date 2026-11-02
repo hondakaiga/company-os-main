@@ -98,6 +98,12 @@
 - 保存は交通費の画面と同じ DB 関数。同じ日は 1 件のまま。申請済み以降は書き換えない
 - 毎日届く交通費の承認のため、承認待ちに「交通費をまとめて承認」を足した（`modules/approvals/domain/bulk.ts`）
 
+### 1-3-3. 有料オプションの鍵と役職（2026-11-02。ADR 0030・migration 043）
+
+- 有料の機能は「鍵」で出し分ける（会社設定のスイッチにはしない）。鍵は提供する側の Mac の `.license/`（git 管理外）の秘密の鍵で `npm run license:issue` が作る
+- 最初の機能は「役職を自由に作る」（`custom_roles`）。Vertex に入れる
+- 権限の判定は `app.has_capability` / `can(context.access, …)` に一本化した。**新しい画面・ポリシーでは `has_role` / `canViewAll` / `can(context.role, …)` を使わない**（単体テストが落ちる）。足す操作は `CAPABILITIES`（roles.ts）と `app.capabilities_all()`（DB）の両方に足す
+
 ### 1-4. まだ終わっていないこと
 
 | # | 項目 | 補足 |

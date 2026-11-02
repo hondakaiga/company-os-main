@@ -476,7 +476,7 @@ export async function saveTransportAction(
   if (memberId === '') return failure('立替える人が指定されていません。')
 
   // 他人の立替を入れられるのは管理者だけ。DB 側でも同じ判定をする
-  if (memberId !== context.memberId && !can(context.role, 'expense.approve')) {
+  if (memberId !== context.memberId && !can(context.access, 'expense.approve')) {
     return failure('ほかの人の交通費を入力する権限がありません。')
   }
 

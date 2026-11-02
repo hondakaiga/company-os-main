@@ -75,7 +75,7 @@ export default async function YearEndMemberPage({
   const { year } = await searchParams
   const context = await requireMember()
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
-  if (!can(context.role, 'payslip.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'payslip.manage')) redirect('/settings/no-permission')
 
   const members = await listMembers(context.organizationId)
   const member = members.find((item) => item.id === memberId)

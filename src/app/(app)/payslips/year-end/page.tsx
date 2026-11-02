@@ -41,7 +41,7 @@ export default async function YearEndListPage({ searchParams }: { searchParams: 
   const { year } = await searchParams
   const context = await requireMember()
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
-  if (!can(context.role, 'payslip.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'payslip.manage')) redirect('/settings/no-permission')
 
   const today = yearMonthOfDate(todayInJst())
   const selectedYear = /^\d{4}$/.test(year ?? '') ? Number(year) : defaultYearEndYear(today)

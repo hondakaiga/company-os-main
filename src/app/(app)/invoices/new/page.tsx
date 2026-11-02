@@ -49,7 +49,7 @@ export default async function NewInvoicePage({
 }) {
   const { from, copy } = await searchParams
   const context = await requireMember()
-  if (!can(context.role, 'invoice.create')) redirect('/invoices')
+  if (!can(context.access, 'invoice.create')) redirect('/invoices')
 
   const [partners, bankAccounts, newPartnerChoices, source, copied, latest] = await Promise.all([
     loadPartnerOptions(context.organizationId),

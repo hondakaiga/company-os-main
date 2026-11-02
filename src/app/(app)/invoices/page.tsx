@@ -57,8 +57,8 @@ export default async function InvoicesPage({
     ...(active.byMonth === true ? { issueFrom: range.from, issueTo: range.to, limit: 2000 } : {}),
   })
 
-  const canCreate = can(context.role, 'invoice.create')
-  const isApprover = can(context.role, 'invoice.send')
+  const canCreate = can(context.access, 'invoice.create')
+  const isApprover = can(context.access, 'invoice.send')
 
   return (
     <main>

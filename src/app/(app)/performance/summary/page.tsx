@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
-import { can, canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { formatDate } from '@/modules/invoices/domain/invoice'
 import { summarizeTransportByMember } from '@/modules/expenses/domain/transport'
 import { listTransportAmounts } from '@/modules/expenses/repository'
@@ -86,7 +86,7 @@ export default async function PerformanceSummaryPage({
 }) {
   const context = await requireMember()
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
-  if (!canViewAll(context.role)) redirect('/settings/no-permission')
+  if (!can(context.access, 'performance.view_all')) redirect('/settings/no-permission')
 
   const { month, mode: modeParam, b } = await searchParams
   const today = todayInJst()
@@ -206,7 +206,7 @@ export default async function PerformanceSummaryPage({
     rows: rowsOf(item),
   }))
 
-  const canManage = can(context.role, 'performance.manage')
+  const canManage = can(context.access, 'performance.manage')
 
   const totals = sumTotals(monthly)
   const transport = summarizeTransportByMember(transportRows)

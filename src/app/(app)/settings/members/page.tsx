@@ -3,9 +3,11 @@ import { redirect } from 'next/navigation'
 
 import { Field, Form, Select, TextInput } from '@/components/form'
 import { requireMember } from '@/modules/auth/context'
-import { can } from '@/modules/auth/domain/roles'
+import { can, ROLE_LABELS } from '@/modules/auth/domain/roles'
 import { inviteMember } from '@/modules/members/actions'
 import { listMembers } from '@/modules/members/repository'
+import { customRoleChoice } from '@/modules/roles/domain/custom-roles'
+import { listCustomRoles } from '@/modules/roles/repository'
 
 import { MemberCard } from './member-card'
 
@@ -30,12 +32,24 @@ export default async function MembersPage({
   searchParams: Promise<{ tab?: string }>
 }) {
   const context = await requireMember()
-  if (!can(context.role, 'organization.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'organization.manage')) redirect('/settings/no-permission')
 
   const { tab: tabParam } = await searchParams
   const tab: MembersTab = tabParam === 'stopped' ? 'stopped' : 'active'
 
-  const allMembers = await listMembers(context.organizationId)
+  // 役職は、有料オプションの鍵のある会社だけ（ADR 0030）
+  const customRolesEnabled = context.licensedFeatures.has('custom_roles')
+  const [allMembers, customRoles] = await Promise.all([
+    listMembers(context.organizationId),
+    customRolesEnabled ? listCustomRoles(context.organizationId) : Promise.resolve([]),
+  ])
+  const roleNameById = new Map(customRoles.map((role) => [role.id, role.name]))
+  const cardRoleOptions = [
+    ...ROLE_OPTIONS,
+    ...customRoles
+      .filter((role) => role.isActive)
+      .map((role) => ({ value: customRoleChoice(role.id), label: role.name, group: '役職' })),
+  ]
   const activeMembers = allMembers.filter((member) => member.isActive)
   const stoppedMembers = allMembers.filter((member) => !member.isActive)
   const members = tab === 'stopped' ? stoppedMembers : activeMembers
@@ -70,7 +84,14 @@ export default async function MembersPage({
             <TextInput name="display_name" hint />
           </Field>
 
-          <Field label="ロール" name="role" required>
+          <Field
+            label="ロール"
+            name="role"
+            required
+            {...(customRolesEnabled
+              ? { hint: '役職は、招待した後に下の一覧の「ロール・役職」で付けます（役職を付ける人は、ここでは「メンバー」のままで構いません）。' }
+              : {})}
+          >
             <Select name="role" defaultValue="member" options={ROLE_OPTIONS} />
           </Field>
 
@@ -134,11 +155,20 @@ export default async function MembersPage({
                 id={member.id}
                 email={member.invitedEmail}
                 displayName={member.displayName}
-                role={member.role}
+                role={
+                  customRolesEnabled && member.customRoleId !== null
+                    ? customRoleChoice(member.customRoleId)
+                    : member.role
+                }
+                roleLabel={
+                  customRolesEnabled && member.customRoleId !== null
+                    ? (roleNameById.get(member.customRoleId) ?? '役職なし')
+                    : ROLE_LABELS[member.role]
+                }
                 isActive={member.isActive}
                 hasSignedIn={member.hasSignedIn}
                 isSelf={member.id === context.memberId}
-                roleOptions={ROLE_OPTIONS}
+                roleOptions={cardRoleOptions}
               />
             ))}
           </div>

@@ -22,7 +22,7 @@
 import Link from 'next/link'
 
 import { requireMember } from '@/modules/auth/context'
-import { canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { formatDate } from '@/modules/invoices/domain/invoice'
 import {
   AGING_BUCKETS,
@@ -48,7 +48,7 @@ export default async function UnpaidInvoicesPage() {
   const context = await requireMember()
 
   // 未入金は会社全体のお金の話なので、自分の分だけを見る人には出さない
-  if (!canViewAll(context.role)) {
+  if (!can(context.access, 'invoice.view_all')) {
     return (
       <main>
         <h1>未入金</h1>

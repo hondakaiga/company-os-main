@@ -27,6 +27,10 @@ import type { AuthContext } from '@/modules/auth/context'
  * 新しい操作を追加するときは、必ずここに定義を足す。
  */
 export const AUDIT_ACTIONS = [
+  // 会社ごとの役職（043・ADR 0030）。誰がいつ、どの役職に何を許したかを追えるようにする
+  'role.created',
+  'role.updated',
+  'member.role_assigned',
   'invoice.created',
   'invoice.updated',
   'invoice.approved',

@@ -647,6 +647,25 @@ DNS の反映が遅れて 1 週間で切り替えられないときは、切り�
    （**SQL を先に実行してから**アプリを更新する。逆の順番だと、更新の直後に画面がエラーになることがあります）
 3. Vercel が自動で作り直します。主な画面を開いて確かめる
 
+### 13-7. 有料オプションの鍵を入れる（契約した会社だけ）
+
+「役職を自由に作る」などの有料オプションは、会社ごとの**鍵**で使えるようにします（ADR 0030）。導入先は自分で入れられません。
+
+1. その会社の Supabase の SQL Editor で `select id, name from public.organizations;` を実行し、会社の番号（id）を控えます。
+2. あなたの Mac の元本のフォルダで、次を実行します（署名用の秘密の鍵は `.license/` にあります。初めてのときだけ `npm run license:keygen`）。
+
+   ```bash
+   npm run license:issue -- --org <会社の番号> --feature custom_roles --note "会社名 役職"
+   ```
+
+3. 表示された SQL（`insert into public.organization_licenses …`）を、**その会社の** SQL Editor に貼って実行します。画面の上のプロジェクト名を必ず確かめてください。
+4. オーナーの画面で、設定に「役職」が出ることを確かめます。
+
+- 鍵は会社の番号に結び付けてあるので、別の会社の SQL Editor に入れても使えません。
+- Supabase の権限を外した後（13-5）は、表示された SQL を導入先に送り、導入先の SQL Editor で実行してもらいます（鍵は秘密の情報ではないので、メールで送って構いません）。
+- 止めるときは `update public.organization_licenses set revoked_at = now() where organization_id = '<会社の番号>';` を実行します（役職の人は「メンバー」として動きます）。
+- **署名用の秘密の鍵（`.license/license-signing-key.pem`）は、ほかの場所に控えを取っておきます。** GitHub・Vercel・Supabase には入れません。失くすと、作り直して全社の鍵を発行し直すことになります。
+
 # 第 3 部 資料
 
 ## 14. 記録シート

@@ -48,7 +48,7 @@ export default async function PayslipTotalsPage({ searchParams }: { searchParams
   const { month } = await searchParams
   const context = await requireMember()
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
-  if (!can(context.role, 'payslip.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'payslip.manage')) redirect('/settings/no-permission')
 
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
   const selected = parseYearMonth(month) ?? thisMonth

@@ -66,7 +66,7 @@ export default async function PayslipsPage({
 
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
 
-  const canManage = can(context.role, 'payslip.manage')
+  const canManage = can(context.access, 'payslip.manage')
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
 
   // 管理者が初めて開いたときは、明細がある最新の対象月。

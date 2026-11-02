@@ -13,7 +13,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { requireMember } from '@/modules/auth/context'
-import { canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { toCsv } from '@/modules/expenses/domain/monthly-summary'
 import { loadMonthlySummary } from '@/modules/expenses/monthly-summary'
 import { formatYearMonth, parseYearMonth } from '@/modules/shared/domain/month'
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   const context = await requireMember()
 
   // 画面と同じ制限。ここを忘れると、画面で隠しているだけの見せかけの制限になる。
-  if (!canViewAll(context.role)) {
+  if (!can(context.access, 'expense.view_all')) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   }
 

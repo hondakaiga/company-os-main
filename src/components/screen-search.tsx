@@ -13,11 +13,11 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 
-import type { MemberRole } from '@/modules/auth/domain/roles'
+import type { Access } from '@/modules/auth/domain/roles'
 import type { FeatureFlags } from '@/modules/navigation/domain/menu'
 import { searchScreens } from '@/modules/navigation/domain/search'
 
-export function ScreenSearch({ role, features }: { role: MemberRole; features?: FeatureFlags }) {
+export function ScreenSearch({ access, features }: { access: Access; features?: FeatureFlags }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -26,7 +26,7 @@ export function ScreenSearch({ role, features }: { role: MemberRole; features?: 
   const boxRef = useRef<HTMLDivElement>(null)
   const listId = useId()
 
-  const hits = useMemo(() => searchScreens(query, role, features ?? {}), [query, role, features])
+  const hits = useMemo(() => searchScreens(query, access, features ?? {}), [query, access, features])
 
   useEffect(() => {
     if (open) inputRef.current?.focus()

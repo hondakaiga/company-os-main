@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
-import { can, canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { summarizeTransportByMember } from '@/modules/expenses/domain/transport'
 import { listTransportAmounts } from '@/modules/expenses/repository'
 import { formatDate } from '@/modules/invoices/domain/invoice'
@@ -69,7 +69,7 @@ export default async function PerformanceMemberPage({
 }) {
   const context = await requireMember()
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
-  if (!canViewAll(context.role)) redirect('/settings/no-permission')
+  if (!can(context.access, 'performance.view_all')) redirect('/settings/no-permission')
 
   const { memberId } = await params
   const { month, mode: modeParam, b } = await searchParams
@@ -219,7 +219,7 @@ export default async function PerformanceMemberPage({
         <h1>{displayName} の実績</h1>
         <div className="button-row">
           {/* 本人が出し忘れた日を、管理者が代わりに登録する（本人は 3 日前までしか登録できない） */}
-          {can(context.role, 'performance.manage') && (
+          {can(context.access, 'performance.manage') && (
             <Link href={`/performance/new?member=${memberId}`} className="button">
               代わりに登録
             </Link>

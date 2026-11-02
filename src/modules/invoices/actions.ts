@@ -291,7 +291,7 @@ export async function approveInvoiceAction(
   const { items } = loaded
   const { invoice } = loaded
 
-  if (!canSendInvoice(invoice.status, context.role)) {
+  if (!canSendInvoice(invoice.status, context.access)) {
     return failure(describeInvoiceReason('not_sendable'))
   }
   if (recipients.length === 0) {
@@ -415,7 +415,7 @@ export async function discardInvoiceAction(
   if (loaded === null) return failure('請求書が見つかりません。')
 
   const { invoice } = loaded
-  if (!canDiscardInvoice(invoice.status, context.role, invoice.createdBy === context.userId)) {
+  if (!canDiscardInvoice(invoice.status, context.access, invoice.createdBy === context.userId)) {
     return failure(describeInvoiceReason('not_discardable'))
   }
 

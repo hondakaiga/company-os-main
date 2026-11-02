@@ -37,7 +37,7 @@ export default async function ApprovalsPage({
 }) {
   const query = await searchParams
   const context = await requireMember()
-  if (!can(context.role, 'expense.approve')) redirect('/settings/no-permission')
+  if (!can(context.access, 'expense.approve')) redirect('/settings/no-permission')
 
   const decidedId = query.decided !== undefined && /^[0-9a-f-]{36}$/.test(query.decided) ? query.decided : null
 

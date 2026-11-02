@@ -1,0 +1,130 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { describe, expect, it } from 'vitest'
+
+import {
+  accessLabel,
+  accessOf,
+  can,
+  CAPABILITIES,
+  MEMBER_ROLES,
+  ROLE_ASSIGNABLE_CAPABILITIES,
+  type Capability,
+} from '@/modules/auth/domain/roles'
+import { buildMenu } from '@/modules/navigation/domain/menu'
+import { canDeactivateRole, customRoleChoice, parseRoleChoice, validateRoleInput } from '@/modules/roles/domain/custom-roles'
+
+const role = (capabilities: Capability[], name = '店長') => ({ id: '00000000-0000-4000-8000-000000000001', name, capabilities })
+
+describe('役職（ADR 0030）: 判定', () => {
+  it('役職のある人は、選んだことだけができる', () => {
+    const access = accessOf('member', role(['performance.create', 'performance.view_all']))
+    expect(can(access, 'performance.view_all')).toBe(true)
+    expect(can(access, 'expense.create')).toBe(false)
+    expect(can(access, 'expense.view_all')).toBe(false)
+    expect(can(access, 'organization.manage')).toBe(false)
+  })
+
+  it('操作に要る「見る」は操作から引き継ぐ（DB の app.role_grants と同じ）', () => {
+    expect(can(accessOf('member', role(['expense.approve'])), 'expense.view_all')).toBe(true)
+    expect(can(accessOf('member', role(['settlement.execute'])), 'expense.view_all')).toBe(true)
+    expect(can(accessOf('member', role(['performance.manage'])), 'performance.view_all')).toBe(true)
+    expect(can(accessOf('member', role(['invoice.send'])), 'invoice.view_all')).toBe(true)
+    expect(can(accessOf('member', role(['expense.create'])), 'expense.view_all')).toBe(false)
+  })
+
+  it('承認・代理入力・送信できる人は、その分野の「作る」もできる（DB の関数が先に「作る」を確かめるため）', () => {
+    expect(can(accessOf('member', role(['expense.approve'])), 'expense.create')).toBe(true)
+    expect(can(accessOf('member', role(['performance.manage'])), 'performance.create')).toBe(true)
+    expect(can(accessOf('member', role(['invoice.send'])), 'invoice.create')).toBe(true)
+    expect(can(accessOf('member', role(['settlement.execute'])), 'expense.create')).toBe(false)
+  })
+
+  it('役職は member にしか効かない（owner は常に何でもでき、admin に役職は付かない）', () => {
+    expect(can(accessOf('owner', role([])), 'payslip.manage')).toBe(true)
+    expect(accessOf('admin', role([])).customRole).toBeNull()
+    expect(can(accessOf('admin', role([])), 'expense.approve')).toBe(true)
+  })
+
+  it('役職の無い人は、ロールだけで渡したときと同じ結果になる（これまでの判定と同じ）', () => {
+    for (const memberRole of MEMBER_ROLES) {
+      for (const capability of CAPABILITIES) {
+        expect(can(accessOf(memberRole), capability)).toBe(can(memberRole, capability))
+      }
+    }
+  })
+
+  it('画面に出す名前は、役職があれば役職の名前', () => {
+    expect(accessLabel(accessOf('member', role([], 'エリア長')))).toBe('エリア長')
+    expect(accessLabel(accessOf('admin'))).toBe('管理者')
+  })
+
+  it('メニューも役職に従う（実績の全員分を見られる店長には「全体」が出て、「月次集計」は出ない）', () => {
+    const access = accessOf('member', role(['performance.create', 'performance.view_all']))
+    const links = buildMenu(access, { performance: true, performanceMonthly: true, performanceWeekly: true })
+      .flatMap((section) => section.links.map((link) => link.href))
+    expect(links).toContain('/performance/summary')
+    expect(links).not.toContain('/expenses/monthly')
+    expect(links).not.toContain('/settings/roles')
+  })
+
+  it('役職の画面のメニューは、鍵のある会社のオーナーだけ', () => {
+    const hrefs = (flags: { customRoles?: boolean }, who: Parameters<typeof buildMenu>[0]) =>
+      buildMenu(who, flags).flatMap((section) => section.links.map((link) => link.href))
+    expect(hrefs({ customRoles: true }, 'owner')).toContain('/settings/roles')
+    expect(hrefs({ customRoles: false }, 'owner')).not.toContain('/settings/roles')
+    expect(hrefs({ customRoles: true }, 'admin')).not.toContain('/settings/roles')
+  })
+})
+
+describe('役職（ADR 0030）: 入力', () => {
+  it('会社設定は役職に付けられない', () => {
+    expect(ROLE_ASSIGNABLE_CAPABILITIES).not.toContain('organization.manage')
+    const result = validateRoleInput('副社長', ['organization.manage'])
+    expect(result.ok).toBe(false)
+  })
+
+  it('名前は 1〜30 文字。できることは一覧の順にそろえる', () => {
+    expect(validateRoleInput('  ', []).ok).toBe(false)
+    expect(validateRoleInput('あ'.repeat(31), []).ok).toBe(false)
+    const result = validateRoleInput(' 店長 ', ['performance.view_all', 'expense.create'])
+    expect(result).toEqual({ ok: true, name: '店長', capabilities: ['expense.create', 'performance.view_all'] })
+  })
+
+  it('一覧に無い値は断る', () => {
+    expect(validateRoleInput('店長', ['expense.delete_everything']).ok).toBe(false)
+  })
+
+  it('メンバーの選択欄: 役職を選ぶとロールは member', () => {
+    const id = '00000000-0000-4000-8000-000000000009'
+    expect(parseRoleChoice(customRoleChoice(id))).toEqual({ ok: true, role: 'member', customRoleId: id })
+    expect(parseRoleChoice('admin')).toEqual({ ok: true, role: 'admin', customRoleId: null })
+    expect(parseRoleChoice('custom:../../x')).toEqual({ ok: false })
+    expect(parseRoleChoice('superuser')).toEqual({ ok: false })
+  })
+
+  it('役職の人が残っている間は、役職を使わないようにできない', () => {
+    expect(canDeactivateRole(0)).toBe(true)
+    expect(canDeactivateRole(1)).toBe(false)
+  })
+})
+
+describe('役職（ADR 0030）: 判定の書き方の検査', () => {
+  // 画面・処理でロールだけを渡して判定すると、役職が無視される。必ず context.access を渡す
+  it('src では can(context.role, …) と canViewAll(…) を使っていない', () => {
+    const offenders: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir)) {
+        const path = join(dir, entry)
+        if (statSync(path).isDirectory()) walk(path)
+        else if (/\.(ts|tsx)$/.test(entry) && !path.endsWith(join('auth', 'domain', 'roles.ts'))) {
+          const source = readFileSync(path, 'utf8')
+          if (/can\(\s*context\.role\b|canViewAll\(|hasRole\(\s*context\.role\b/.test(source)) offenders.push(path)
+        }
+      }
+    }
+    walk(join(process.cwd(), 'src'))
+    expect(offenders).toEqual([])
+  })
+})

@@ -26,7 +26,7 @@ export default async function PerformanceMasterPage({
 
   // 実績管理を使わない会社ではこの画面を開かせない
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
-  if (!can(context.role, 'master.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'master.manage')) redirect('/settings/no-permission')
 
   const businesses = await listBusinesses(context.organizationId)
   const business = pickBusiness(businesses, b)

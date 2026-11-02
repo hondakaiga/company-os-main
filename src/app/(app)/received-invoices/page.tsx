@@ -52,7 +52,7 @@ export default async function ReceivedInvoicesPage({
   const { tab, month } = await searchParams
   const context = await requireMember()
 
-  const canManage = can(context.role, 'received_invoice.manage')
+  const canManage = can(context.access, 'received_invoice.manage')
   const visibleTabs = TABS.filter((item) => item.adminOnly !== true || canManage)
 
   const active = visibleTabs.find((item) => item.key === tab) ?? visibleTabs[0]!
@@ -78,7 +78,7 @@ export default async function ReceivedInvoicesPage({
     <main>
       <div className="page-head">
         <h1>受領請求書</h1>
-        {can(context.role, 'received_invoice.create') && (
+        {can(context.access, 'received_invoice.create') && (
           <Link href="/received-invoices/new" className="button">
             請求書を登録
           </Link>

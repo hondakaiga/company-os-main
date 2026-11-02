@@ -26,7 +26,7 @@
  *   ただし表示を隠すのは親切のためであり、実際の遮断は各ページと RLS が行う。
  */
 
-import { can, canViewAll, type Capability, type MemberRole } from '@/modules/auth/domain/roles'
+import { can, type Access, type Capability, type MemberRole } from '@/modules/auth/domain/roles'
 
 export interface MenuLink {
   href: string
@@ -47,8 +47,6 @@ export interface LinkDefinition {
   label: string
   /** この操作ができる人にだけ見せる。 */
   capability?: Capability
-  /** 組織全体を見られる人にだけ見せる（viewer / admin / owner）。 */
-  viewAllOnly?: true
   /** 会社設定で無効なら出さない（設定タブの中のリンクに使う）。複数なら、すべて有効なときだけ出す */
   featureFlag?: FeatureFlag | readonly FeatureFlag[]
 }
@@ -82,6 +80,8 @@ export type FeatureFlag =
   /** 実績の月ごとの集計（内訳）・週ごとの集計（週次）を使うか（ADR 0029） */
   | 'performanceMonthly'
   | 'performanceWeekly'
+  /** 有料オプションの鍵「役職を自由に作る」（ADR 0030） */
+  | 'customRoles'
 
 export type FeatureFlags = Partial<Record<FeatureFlag, boolean>>
 
@@ -106,11 +106,11 @@ const SECTIONS: SectionDefinition[] = [
       // 実績を登録しない閲覧者には予定も無いので、member 以上に出す。
       { href: '/performance/schedule', label: 'カレンダー', capability: 'performance.create' },
       // 全体サマリーと提出状況。組織全体を見られる人だけ
-      { href: '/performance/summary', label: '全体', viewAllOnly: true },
+      { href: '/performance/summary', label: '全体', capability: 'performance.view_all' },
       // 月ごとの集計。会社設定で月次を使わない会社には出さない（ADR 0029）
-      { href: '/performance/carriers', label: '内訳', viewAllOnly: true, featureFlag: 'performanceMonthly' },
+      { href: '/performance/carriers', label: '内訳', capability: 'performance.view_all', featureFlag: 'performanceMonthly' },
       // 週次の集計（029）。キャリアごと・会社ごと・現場ごとのタブ。週次を使わない会社には出さない（ADR 0029）
-      { href: '/performance/weekly', label: '週次', viewAllOnly: true, featureFlag: 'performanceWeekly' },
+      { href: '/performance/weekly', label: '週次', capability: 'performance.view_all', featureFlag: 'performanceWeekly' },
       // 誰がどの曜日に提出するかを管理者が決める画面
       { href: '/performance/submission-settings', label: '提出設定', capability: 'performance.manage' },
     ],
@@ -126,7 +126,7 @@ const SECTIONS: SectionDefinition[] = [
       // 交通費は出勤日ごとに 1 行。入れ方だけが違い、行は通常の経費として扱う（024）
       { href: '/expenses/transport', label: '交通費', capability: 'expense.create' },
       // 会社全体の金額を並べる画面なので、全件を見られる人だけ
-      { href: '/expenses/monthly', label: '月次集計', viewAllOnly: true },
+      { href: '/expenses/monthly', label: '月次集計', capability: 'expense.view_all' },
     ],
   },
   {
@@ -136,7 +136,7 @@ const SECTIONS: SectionDefinition[] = [
     links: [
       { href: '/invoices', label: '発行' },
       // 会社全体の回収状況を並べる画面なので、全件を見られる人だけ
-      { href: '/invoices/unpaid', label: '未入金', viewAllOnly: true },
+      { href: '/invoices/unpaid', label: '未入金', capability: 'invoice.view_all' },
       { href: '/received-invoices', label: '受領' },
       // 給与明細／支払明細書。会社設定で有効にした会社だけに出す（025）
       {
@@ -174,6 +174,8 @@ const SECTIONS: SectionDefinition[] = [
       // member だけの人にも設定タブがこの 1 つだけで出る（それでよい）。
       { href: '/settings/line', label: 'LINE 連携', featureFlag: 'line' },
       { href: '/settings/members', label: 'メンバー', capability: 'organization.manage' },
+      // 役職（有料オプションの鍵 custom_roles のある会社のオーナーだけ。ADR 0030）
+      { href: '/settings/roles', label: '役職', capability: 'organization.manage', featureFlag: 'customRoles' },
       { href: '/settings/integrations', label: '外部連携', capability: 'organization.manage' },
     ],
   },
@@ -187,10 +189,9 @@ function enabled(flag: FeatureFlag | readonly FeatureFlag[] | undefined, flags: 
 }
 
 /** その人に見せてよい画面か（検索でも同じ規則を使う）。 */
-export function isLinkVisible(link: LinkDefinition, role: MemberRole, flags: FeatureFlags): boolean {
+export function isLinkVisible(link: LinkDefinition, access: MemberRole | Access, flags: FeatureFlags): boolean {
   if (!enabled(link.featureFlag, flags)) return false
-  if (link.viewAllOnly === true && !canViewAll(role)) return false
-  if (link.capability !== undefined && !can(role, link.capability)) return false
+  if (link.capability !== undefined && !can(access, link.capability)) return false
   return true
 }
 
@@ -203,10 +204,10 @@ export function isLinkVisible(link: LinkDefinition, role: MemberRole, flags: Fea
  *
  * @param flags 会社設定による機能の有効・無効。省略すると業種特化の機能は出ない
  */
-export function buildMenu(role: MemberRole, flags: FeatureFlags = {}): MenuSection[] {
+export function buildMenu(access: MemberRole | Access, flags: FeatureFlags = {}): MenuSection[] {
   return SECTIONS.filter((section) => enabled(section.featureFlag, flags))
     .map((section) => {
-      const links = section.links.filter((link) => isLinkVisible(link, role, flags))
+      const links = section.links.filter((link) => isLinkVisible(link, access, flags))
       return {
         key: section.key,
         label: section.label,

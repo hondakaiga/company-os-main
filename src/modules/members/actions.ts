@@ -13,8 +13,10 @@ import { revalidatePath } from 'next/cache'
 
 import { recordAudit } from '@/modules/audit/record'
 import { requireCapability, requireMember } from '@/modules/auth/context'
-import { isMemberRole } from '@/modules/auth/domain/roles'
+import { ROLE_LABELS } from '@/modules/auth/domain/roles'
 import { unlinkLineAccount } from '@/modules/line/repository'
+import { parseRoleChoice } from '@/modules/roles/domain/custom-roles'
+import { listCustomRoles } from '@/modules/roles/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { checkbox, requiredText, text } from '@/modules/shared/form-data'
 
@@ -90,9 +92,22 @@ export async function changeMemberRole(
   requireCapability(context, 'organization.manage')
 
   const memberId = requiredText(formData, 'member_id')
-  const role = requiredText(formData, 'role')
+  // ロール（member / admin / viewer / owner）か、役職（custom:<役職の番号>。鍵のある会社だけ。ADR 0030）
+  const choice = parseRoleChoice(requiredText(formData, 'role'))
+  if (!choice.ok) return failure('ロールを選択してください。')
+  const { role, customRoleId } = choice
 
-  if (!isMemberRole(role)) return failure('ロールを選択してください。')
+  let roleName: string = ROLE_LABELS[role]
+  if (customRoleId !== null) {
+    if (!context.licensedFeatures.has('custom_roles')) {
+      return failure('この会社では役職を使えません（有料オプションの契約が要ります）。')
+    }
+    const customRole = (await listCustomRoles(context.organizationId)).find((item) => item.id === customRoleId)
+    if (customRole === undefined || !customRole.isActive) {
+      return failure('その役職は使えません。画面を開き直してください。')
+    }
+    roleName = customRole.name
+  }
 
   const members = await listMembers(context.organizationId)
   const target = members.find((member) => member.id === memberId)
@@ -105,19 +120,24 @@ export async function changeMemberRole(
 
   if (!validation.ok) return failure(validation.message)
 
-  await updateMember(context.organizationId, memberId, context.userId, { role })
+  // 役職の列は、鍵のある会社か、役職を外すときだけ書く（043 を流す前の DB に無い列を書かないため）
+  const touchesCustomRole = customRoleId !== null || (target?.customRoleId ?? null) !== null
+  await updateMember(context.organizationId, memberId, context.userId, {
+    role,
+    ...(touchesCustomRole ? { custom_role_id: customRoleId } : {}),
+  })
 
   await recordAudit(context, {
-    action: 'member.role_changed',
+    action: touchesCustomRole ? 'member.role_assigned' : 'member.role_changed',
     targetType: 'organization_member',
     targetId: memberId,
-    before: { role: target?.role ?? null },
-    after: { role },
+    before: { role: target?.role ?? null, custom_role_id: target?.customRoleId ?? null },
+    after: { role, custom_role_id: customRoleId },
   })
 
   revalidatePath(MEMBERS_PATH)
 
-  return success(`${target?.invitedEmail ?? 'メンバー'} のロールを ${role} に変更しました。`)
+  return success(`${target?.displayName ?? target?.invitedEmail ?? 'メンバー'} を「${roleName}」にしました。`)
 }
 
 /** 表示名を変える（オーナーのみ。空欄にするとメールアドレスで表示される）。 */

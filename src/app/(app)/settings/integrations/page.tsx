@@ -24,7 +24,7 @@ export const metadata = { title: '外部連携' }
 export default async function IntegrationsPage() {
   const context = await requireMember()
 
-  if (!can(context.role, 'organization.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'organization.manage')) redirect('/settings/no-permission')
 
   const integrations = await getIntegrations(context.organizationId)
   const hasCredentials = hasGoogleCredentials()

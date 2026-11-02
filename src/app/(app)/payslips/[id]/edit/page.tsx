@@ -17,7 +17,7 @@ export default async function EditPayslipPage({ params }: { params: Promise<{ id
   const context = await requireMember()
 
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
-  if (!can(context.role, 'payslip.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'payslip.manage')) redirect('/settings/no-permission')
 
   const loaded = await getPayslip(context.organizationId, id)
   if (loaded === null) notFound()

@@ -2,7 +2,7 @@ import Link from 'next/link'
 
 import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
-import { canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { listCategories, type ExpenseCategory } from '@/modules/expenses/categories/repository'
 import {
   EXPENSE_STATUS_LABELS,
@@ -43,7 +43,7 @@ export default async function ExpensesPage({
 
   // 全件を見られるロールは組織全体、member は自分の分だけ。
   // RLS でも同じ絞り込みが効くが、明示しておく。
-  const showAll = canViewAll(context.role)
+  const showAll = can(context.access, 'expense.view_all')
 
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
   const selected = parseYearMonth(month) ?? thisMonth

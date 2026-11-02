@@ -12,6 +12,8 @@ const memberRowSchema = z.object({
   display_name: z.string().nullable(),
   role: z.string().refine(isMemberRole, 'unknown role'),
   employee_code: z.string().nullable(),
+  // 役職（043）。043 を流す前の DB では無い
+  custom_role_id: z.string().nullable().optional(),
   is_active: z.boolean(),
   deleted_at: z.string().nullable(),
   created_at: z.string(),
@@ -23,6 +25,8 @@ export interface Member {
   invitedEmail: string
   displayName: string | null
   role: MemberRole
+  /** 役職（鍵のある会社だけで使う。ADR 0030） */
+  customRoleId: string | null
   employeeCode: string | null
   isActive: boolean
   createdAt: string
@@ -33,12 +37,18 @@ export interface Member {
 export async function listMembers(organizationId: string): Promise<Member[]> {
   const supabase = await createClient()
 
-  const { data, error } = await supabase
-    .from('organization_members')
-    .select('id, user_id, invited_email, display_name, role, employee_code, is_active, deleted_at, created_at')
-    .eq('organization_id', organizationId)
-    .is('deleted_at', null)
-    .order('created_at', { ascending: true })
+  const columns = 'id, user_id, invited_email, display_name, role, employee_code, is_active, deleted_at, created_at'
+  const read = (select: string) =>
+    supabase
+      .from('organization_members')
+      .select(select)
+      .eq('organization_id', organizationId)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: true })
+
+  let { data, error } = await read(`${columns}, custom_role_id`)
+  // 043 を流す前の DB（役職の列が無い）でも一覧は出す
+  if (error?.code === '42703') ({ data, error } = await read(columns))
 
   if (error) throw new Error(`メンバーの取得に失敗しました: ${error.message}`)
 
@@ -51,6 +61,7 @@ export async function listMembers(organizationId: string): Promise<Member[]> {
       invitedEmail: row.invited_email,
       displayName: row.display_name,
       role: row.role,
+      customRoleId: row.custom_role_id ?? null,
       employeeCode: row.employee_code,
       isActive: row.is_active,
       createdAt: row.created_at,
@@ -87,7 +98,13 @@ export async function updateMember(
   organizationId: string,
   memberId: string,
   updatedBy: string,
-  patch: { role?: MemberRole; is_active?: boolean; display_name?: string | null; employee_code?: string | null },
+  patch: {
+    role?: MemberRole
+    custom_role_id?: string | null
+    is_active?: boolean
+    display_name?: string | null
+    employee_code?: string | null
+  },
 ): Promise<void> {
   const supabase = await createClient()
 

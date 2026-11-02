@@ -21,7 +21,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
-import { can, canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import { EXPENSE_STATUS_LABELS } from '@/modules/expenses/domain/expense'
 import { getTransportForPerformance, listTransportExpenses } from '@/modules/expenses/repository'
@@ -57,7 +57,7 @@ export default async function SchedulePage({
   const context = await requireMember()
 
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
-  if (!can(context.role, 'performance.create')) redirect('/settings/no-permission')
+  if (!can(context.access, 'performance.create')) redirect('/settings/no-permission')
 
   const today = todayInJst()
   const thisMonth = yearMonthOfDate(today) ?? { year: 2026, month: 1 }
@@ -66,7 +66,7 @@ export default async function SchedulePage({
   // 先月・今月・来月。予定は前もって入れるものなので来月を必ず出す
   const months: YearMonth[] = [previousYearMonth(thisMonth), thisMonth, nextYearMonth(thisMonth)]
 
-  const canManage = can(context.role, 'performance.manage')
+  const canManage = can(context.access, 'performance.manage')
   const members = await listMembers(context.organizationId)
   const activeMembers = members.filter((item) => item.isActive)
 
@@ -97,7 +97,7 @@ export default async function SchedulePage({
 
   // 交通費もカレンダーで入れる（会社設定で有効、かつ交通費を申請できるロールのとき）
   const withTransport =
-    context.settings.performance_transport_input && can(context.role, 'expense.create')
+    context.settings.performance_transport_input && can(context.access, 'expense.create')
   const targetRangeForData = monthRange(target)
 
   const [exceptions, settings, days, transportRows, latestTransport] = await Promise.all([
@@ -175,7 +175,7 @@ export default async function SchedulePage({
     <main>
       <div className="page-head">
         <h1>カレンダー</h1>
-        {canViewAll(context.role) && (
+        {can(context.access, 'performance.view_all') && (
           <Link href="/performance/summary" className="button secondary">
             提出状況を見る
           </Link>

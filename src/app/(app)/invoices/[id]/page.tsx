@@ -69,7 +69,7 @@ export default async function InvoiceDetailPage({
   if (loaded === null) notFound()
 
   const { invoice, items } = loaded
-  const isApprover = can(context.role, 'invoice.send')
+  const isApprover = can(context.access, 'invoice.send')
 
   // 入金は送信済みの請求書にしか付かない。送信前は問い合わせそのものを省く
   const tracksPayment = invoice.status === 'sent'
@@ -85,11 +85,11 @@ export default async function InvoiceDetailPage({
   const mailReady = resolveMailConfig(profile.settings.mail_from_address, profile.settings.mail_from_name) !== null
   const safeMode = process.env['MAIL_SAFE_MODE'] === 'true'
 
-  const editable = canEditInvoice(invoice.status, context.role)
-  const sendable = canSendInvoice(invoice.status, context.role)
+  const editable = canEditInvoice(invoice.status, context.access)
+  const sendable = canSendInvoice(invoice.status, context.access)
   const requested = invoice.requestedSendMode === 'schedule' ? isoToJstParts(invoice.requestedSendAt) : null
   const stuck = isStuckSending(invoice.status, invoice.lastSendAttemptAt, new Date())
-  const discardable = canDiscardInvoice(invoice.status, context.role, invoice.createdBy === context.userId)
+  const discardable = canDiscardInvoice(invoice.status, context.access, invoice.createdBy === context.userId)
 
   return (
     <main>
@@ -434,7 +434,7 @@ export default async function InvoiceDetailPage({
         </section>
       )}
 
-      {(editable || discardable || invoice.status === 'sent' || can(context.role, 'invoice.create')) && (
+      {(editable || discardable || invoice.status === 'sent' || can(context.access, 'invoice.create')) && (
         <section className="panel">
           <h2>そのほかの操作</h2>
           <div className="button-row">
@@ -443,12 +443,12 @@ export default async function InvoiceDetailPage({
                 修正する
               </Link>
             )}
-            {invoice.status === 'sent' && can(context.role, 'invoice.create') && (
+            {invoice.status === 'sent' && can(context.access, 'invoice.create') && (
               <Link href={`/invoices/new?from=${invoice.id}`} className="button secondary">
                 訂正して再発行
               </Link>
             )}
-            {can(context.role, 'invoice.create') && invoice.status !== 'discarded' && (
+            {can(context.access, 'invoice.create') && invoice.status !== 'discarded' && (
               <Link href={`/invoices/new?copy=${invoice.id}`} className="button secondary">
                 この内容で次の月の分を作る
               </Link>

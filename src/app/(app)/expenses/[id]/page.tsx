@@ -72,7 +72,7 @@ export default async function ExpenseDetailPage({
 
   // 承認できるのは admin 以上、かつ承認待ちのときだけ。
   // 自己承認の可否は最終的に DB 関数が判定するが、画面でも先に伝える。
-  const canDecide = can(context.role, 'expense.approve') && expense.status === 'submitted'
+  const canDecide = can(context.access, 'expense.approve') && expense.status === 'submitted'
 
   const payerName =
     payer?.displayName ?? payer?.invitedEmail ?? expense.payerNameOther ?? '不明'

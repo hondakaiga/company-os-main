@@ -140,7 +140,7 @@ export async function savePerformanceDayAction(
 
   const dayId = text(formData, 'day_id')
   const requestedMemberId = text(formData, 'member_id')
-  const isAdmin = can(context.role, 'performance.manage')
+  const isAdmin = can(context.access, 'performance.manage')
 
   // 代理入力は管理者のみ。指定が無ければ自分の分として扱う。
   const memberId = requestedMemberId ?? context.memberId
@@ -278,7 +278,7 @@ function readPerformanceTransport(
   const none = { amount: null, route: '', error: null }
   if (!worked) return none
   if (!context.settings.performance_transport_input) return none
-  if (!can(context.role, 'expense.create')) return none
+  if (!can(context.access, 'expense.create')) return none
 
   const amount = integer(formData, 'transport_amount')
   if (amount === null || amount <= 0) return none
@@ -1133,7 +1133,7 @@ export async function saveSubmissionScheduleAction(
 
   // 他人の分を保存できるのは管理者だけ。DB でも同じ判定をする
   const isSelf = memberId === context.memberId
-  if (!isSelf && !can(context.role, 'performance.manage')) {
+  if (!isSelf && !can(context.access, 'performance.manage')) {
     return failure('ほかの人の出勤予定を変更する権限がありません。')
   }
 
@@ -1143,7 +1143,7 @@ export async function saveSubmissionScheduleAction(
   const transportPick =
     transportCells.length > 0 &&
     context.settings.performance_transport_input &&
-    can(context.role, 'expense.create')
+    can(context.access, 'expense.create')
       ? pickCalendarTransport(transportCells, todayInJst())
       : { rows: [], errors: [] }
   // 交通費は「実績（稼働あり）を登録した日」だけ（利用者の運用、2026-10-13）。

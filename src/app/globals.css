@@ -2655,3 +2655,15 @@ td.gap-cell .badge { margin: 2px 4px 2px 0; }
   .week-table tbody tr.week-changed td:first-child { box-shadow: none; }
   .week-table tbody tr.week-changed { box-shadow: inset 3px 0 0 var(--accent); }
 }
+
+/* 役職の画面（ADR 0030）: できることは押して選ぶ札。分野ごとに見出しを付けて並べる */
+.role-caps { display: flex; flex-wrap: wrap; gap: 8px; }
+.role-panel-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.role-panel-head h2 { margin: 0; }
+.role-panel.is-stopped { opacity: 0.72; }
+.role-panel-foot { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; }
+.role-order { margin: 0; max-width: 120px; }
+@media (max-width: 640px) {
+  /* スマホでは札を 1 列に（文言が長いので 2 列にすると折り返しが崩れる） */
+  .role-caps .choice { width: 100%; }
+}

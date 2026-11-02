@@ -17,7 +17,7 @@ export async function transportFieldFor(
   workDate: string,
 ): Promise<TransportFieldProps | undefined> {
   if (!context.settings.performance_transport_input) return undefined
-  if (!can(context.role, 'expense.create')) return undefined
+  if (!can(context.access, 'expense.create')) return undefined
 
   const { today, previous } = await getTransportForPerformance(
     context.organizationId,

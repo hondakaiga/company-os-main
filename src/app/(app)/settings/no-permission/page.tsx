@@ -1,7 +1,7 @@
 import Link from 'next/link'
 
 import { requireMember } from '@/modules/auth/context'
-import { ROLE_LABELS } from '@/modules/auth/domain/roles'
+import { accessLabel } from '@/modules/auth/domain/roles'
 
 export const metadata = { title: '権限がありません' }
 
@@ -18,7 +18,7 @@ export default async function NoPermissionPage() {
 
       <dl className="kv">
         <dt>あなたのロール</dt>
-        <dd>{ROLE_LABELS[context.role]}</dd>
+        <dd>{accessLabel(context.access)}</dd>
       </dl>
 
       <p className="muted">

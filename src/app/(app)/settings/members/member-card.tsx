@@ -34,11 +34,15 @@ export interface MemberCardProps {
   id: string
   email: string
   displayName: string | null
+  /** 選択欄の値（ロール、または役職の custom:<番号>） */
   role: string
+  /** カードの札に出す名前（役職があれば役職の名前） */
+  roleLabel: string
   isActive: boolean
   hasSignedIn: boolean
   isSelf: boolean
-  roleOptions: ReadonlyArray<{ value: string; label: string }>
+  /** group が付いたもの（役職）は、選択欄の中で見出しの下にまとめる */
+  roleOptions: ReadonlyArray<{ value: string; label: string; group?: string }>
 }
 
 const ROLE_SHORT: Record<string, string> = ROLE_LABELS
@@ -52,6 +56,9 @@ export function MemberCard(props: MemberCardProps) {
   const roleId = useId()
 
   const title = props.displayName ?? props.email
+  const baseOptions = props.roleOptions.filter((option) => option.group === undefined)
+  const customOptions = props.roleOptions.filter((option) => option.group !== undefined)
+  const hasCustomRoles = customOptions.length > 0
   const status = !props.isActive
     ? { label: '停止中', tone: 'muted' }
     : props.hasSignedIn
@@ -69,7 +76,7 @@ export function MemberCard(props: MemberCardProps) {
           {props.displayName !== null && <span className="member-card-email">{props.email}</span>}
         </div>
         <div className="member-card-badges">
-          <span className="badge">{ROLE_SHORT[props.role] ?? props.role}</span>
+          <span className="badge">{props.roleLabel}</span>
           <span className={`badge member-status-${status.tone}`}>{status.label}</span>
         </div>
       </header>
@@ -100,22 +107,32 @@ export function MemberCard(props: MemberCardProps) {
       {/* ロール（選ぶ欄だけをここに置き、ボタンは最下段にまとめる） */}
       <div className="member-card-row">
         <label htmlFor={roleId} className="member-card-label">
-          ロール
+          {hasCustomRoles ? 'ロール・役職' : 'ロール'}
         </label>
         <select id={roleId} name="role" form={roleFormId} defaultValue={props.role}>
           {/* カードの中では短い名前にする（スマホで切れないように）。何ができるかは招待欄の選択肢と説明書 0 章 */}
-          {props.roleOptions.map((option) => (
+          {baseOptions.map((option) => (
             <option key={option.value} value={option.value}>
-              {ROLE_SHORT[option.value] ?? option.value}
+              {ROLE_SHORT[option.value] ?? option.label}
             </option>
           ))}
+          {/* 役職（有料オプションの鍵のある会社だけ。ADR 0030） */}
+          {hasCustomRoles && (
+            <optgroup label="役職">
+              {customOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </div>
 
       <div className="member-card-actions">
         <form data-action-status={roleState.status} id={roleFormId} action={roleAction}>
           <input type="hidden" name="member_id" value={props.id} />
-          <SmallSubmit label="ロール変更" />
+          <SmallSubmit label={hasCustomRoles ? '変更' : 'ロール変更'} />
         </form>
         <form data-action-status={activeState.status} action={activeAction}>
           <input type="hidden" name="member_id" value={props.id} />

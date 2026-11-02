@@ -6,7 +6,7 @@ import { MainNav, SubNav } from '@/components/nav'
 import { ScreenSearch } from '@/components/screen-search'
 import { resolveAuth } from '@/modules/auth/context'
 import { PRODUCT_LOGO_ON_DARK_SRC, PRODUCT_LOGO_RATIO, PRODUCT_NAME } from '@/modules/shared/product'
-import { ROLE_LABELS } from '@/modules/auth/domain/roles'
+import { accessLabel } from '@/modules/auth/domain/roles'
 
 /**
  * 業務画面の共通レイアウト。
@@ -34,13 +34,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ここで渡しても DB への問い合わせは増えない。
   */
   const navProps = {
-    role: context.role,
+    access: context.access,
     features: {
       performance: context.settings.performance_enabled,
       payslip: context.settings.payslip_enabled,
       line: context.settings.line_enabled,
       performanceMonthly: context.settings.performance_monthly_view,
       performanceWeekly: context.settings.performance_weekly_view,
+      customRoles: context.licensedFeatures.has('custom_roles'),
     },
   }
   const userName = context.displayName ?? context.email
@@ -64,7 +65,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           />
           <span className="app-org">
             <strong>{context.organizationName || '（会社名未設定）'}</strong>
-            <span className="badge app-role">{roleLabel(context.role)}</span>
+            <span className="badge app-role">{accessLabel(context.access)}</span>
           </span>
         </div>
 
@@ -95,7 +96,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </summary>
           <div className="app-user-menu-body">
             <strong>{userName}</strong>
-            <span className="badge">{roleLabel(context.role)}</span>
+            <span className="badge">{accessLabel(context.access)}</span>
             <SignOutButton />
           </div>
         </details>
@@ -107,8 +108,4 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <MobileTables />
     </div>
   )
-}
-
-function roleLabel(role: string): string {
-  return (ROLE_LABELS as Record<string, string>)[role] ?? role
 }

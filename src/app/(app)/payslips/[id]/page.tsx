@@ -56,7 +56,7 @@ export default async function PayslipDetailPage({
   if (loaded === null) notFound()
 
   const { payslip, items } = loaded
-  const canManage = can(context.role, 'payslip.manage')
+  const canManage = can(context.access, 'payslip.manage')
 
   const profile = canManage ? await loadOrganizationProfile(context.organizationId) : null
   const mailReady =

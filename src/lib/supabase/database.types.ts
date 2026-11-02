@@ -1010,6 +1010,45 @@ export interface Database {
         }
         Relationships: []
       }
+      organization_licenses: {
+        Row: {
+          organization_id: string
+          id: string
+          license_key: string
+          features: string[]
+          note: string | null
+          revoked_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          license_key: string
+          features: string[]
+          note?: string | null
+          revoked_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          license_key?: string
+          features?: string[]
+          note?: string | null
+          revoked_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       organization_members: {
         Row: {
           organization_id: string
@@ -1020,6 +1059,7 @@ export interface Database {
           role: Database['app']['Enums']['member_role']
           department_id: string | null
           employee_code: string | null
+          custom_role_id: string | null
           is_active: boolean
           deleted_at: string | null
           created_at: string
@@ -1036,6 +1076,7 @@ export interface Database {
           role?: Database['app']['Enums']['member_role']
           department_id?: string | null
           employee_code?: string | null
+          custom_role_id?: string | null
           is_active?: boolean
           deleted_at?: string | null
           created_at?: string
@@ -1052,8 +1093,48 @@ export interface Database {
           role?: Database['app']['Enums']['member_role']
           department_id?: string | null
           employee_code?: string | null
+          custom_role_id?: string | null
           is_active?: boolean
           deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      organization_roles: {
+        Row: {
+          organization_id: string
+          id: string
+          name: string
+          capabilities: string[]
+          sort_order: number
+          is_active: boolean
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          name: string
+          capabilities?: string[]
+          sort_order?: number
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          name?: string
+          capabilities?: string[]
+          sort_order?: number
+          is_active?: boolean
           created_at?: string
           updated_at?: string
           created_by?: string | null

@@ -21,7 +21,18 @@ import {
   type AccessDeniedReason,
   type MembershipRecord,
 } from '@/modules/auth/domain/access'
-import { can, isMemberRole, type Capability, type MemberRole } from '@/modules/auth/domain/roles'
+import { licensedFeatures, type LicenseFeature } from '@/lib/license/license'
+import { LICENSE_PUBLIC_KEY_PEM } from '@/lib/license/public-key'
+import {
+  accessOf,
+  can,
+  isCapability,
+  isMemberRole,
+  type Access,
+  type Capability,
+  type CustomRoleAccess,
+  type MemberRole,
+} from '@/modules/auth/domain/roles'
 import {
   parseOrganizationSettings,
   type OrganizationSettings,
@@ -34,7 +45,12 @@ export interface AuthContext {
   organizationId: string
   organizationName: string
   memberId: string
+  /** ロール（オーナー・管理者・メンバー・閲覧のみ）。権限の判定には access を使う */
   role: MemberRole
+  /** 権限（ロールと、鍵のある会社では役職）。判定は can(context.access, ...)（ADR 0030） */
+  access: Access
+  /** 有料オプションの鍵で開いている機能（署名と会社の番号を確かめたもの） */
+  licensedFeatures: ReadonlySet<LicenseFeature>
   settings: OrganizationSettings
 }
 
@@ -49,15 +65,33 @@ const membershipRowSchema = z.object({
   is_active: z.boolean(),
   deleted_at: z.string().nullable(),
   display_name: z.string().nullable().optional(),
+  // 役職（043）。043 を流す前の DB では取らない（下の MEMBERSHIP_COLUMNS_BEFORE_043）
+  custom_role_id: z.string().nullable().optional(),
   organizations: z
     .object({
       name: z.string(),
       is_active: z.boolean(),
       // 会社設定も同じ問い合わせで取る（往復を 1 回減らすため）
       organization_settings: z.array(z.object({ key: z.string(), value: z.unknown() })).nullish(),
+      organization_licenses: z
+        .array(z.object({ license_key: z.string(), revoked_at: z.string().nullable() }))
+        .nullish(),
     })
     .nullable(),
 })
+
+const MEMBERSHIP_COLUMNS: string =
+  'id, organization_id, role, is_active, deleted_at, display_name, custom_role_id, ' +
+  'organizations(name, is_active, organization_settings(key, value), organization_licenses(license_key, revoked_at))'
+
+// 043（役職・鍵）を流す前の DB でもログインできるように、無い列・表を読まない形も持つ
+const MEMBERSHIP_COLUMNS_BEFORE_043: string =
+  'id, organization_id, role, is_active, deleted_at, display_name, organizations(name, is_active, organization_settings(key, value))'
+
+/** 043 の列・表・関係がまだ無い DB で出る誤り（列が無い・表が無い・関係が無い） */
+function isMissingSchemaError(error: { code?: string } | null): boolean {
+  return error !== null && ['42703', '42P01', 'PGRST200', 'PGRST204', 'PGRST205'].includes(error.code ?? '')
+}
 
 const settingRowSchema = z.object({ key: z.string(), value: z.unknown() })
 
@@ -87,14 +121,20 @@ export const resolveAuth = cache(async (): Promise<AuthResult> => {
 
   const metadata = (claims.user_metadata ?? {}) as Record<string, unknown>
 
-  const { data: rows, error: membershipError } = await supabase
+  // 会社設定・役職・鍵は organizations 経由でまとめて取る。
+  // 別々に問い合わせると往復が 1 回増え、画面表示が目に見えて遅くなる。
+  let { data: rows, error: membershipError } = await supabase
     .from('organization_members')
-    // 会社設定は organizations 経由でまとめて取る。
-    // 別々に問い合わせると往復が 1 回増え、画面表示が目に見えて遅くなる。
-    .select(
-      'id, organization_id, role, is_active, deleted_at, display_name, organizations(name, is_active, organization_settings(key, value))',
-    )
+    .select(MEMBERSHIP_COLUMNS)
     .eq('user_id', userId)
+  if (isMissingSchemaError(membershipError)) {
+    // ここに来るのは 043 を流す前の DB だけのはず。流した後に来たら、鍵・役職が効かない（ロールで動く）ので知らせる
+    console.warn('[auth] 役職・鍵の列を読めませんでした。043 を流したか確かめてください:', membershipError?.code)
+    ;({ data: rows, error: membershipError } = await supabase
+      .from('organization_members')
+      .select(MEMBERSHIP_COLUMNS_BEFORE_043)
+      .eq('user_id', userId))
+  }
 
   if (membershipError) {
     throw new Error(`所属の取得に失敗しました: ${membershipError.message}`)
@@ -139,8 +179,36 @@ export const resolveAuth = cache(async (): Promise<AuthResult> => {
 
   if (!decision.allowed) return { ok: false, reason: decision.reason }
 
-  const organizationName =
-    usable.find((row) => row.id === decision.membership.memberId)?.organizations?.name ?? ''
+  const memberRow = usable.find((row) => row.id === decision.membership.memberId)
+  const organizationName = memberRow?.organizations?.name ?? ''
+
+  // 鍵は署名と会社の番号を確かめてから使う（DB に行があるだけでは開けない。ADR 0030）
+  const features = licensedFeatures(
+    (memberRow?.organizations?.organization_licenses ?? []).map((row) => ({
+      licenseKey: row.license_key,
+      revokedAt: row.revoked_at,
+    })),
+    decision.membership.organizationId,
+    LICENSE_PUBLIC_KEY_PEM,
+  )
+  // 役職は、鍵があって役職が付いている人だけ読む（ほとんどの人は往復が増えない）
+  let customRole: CustomRoleAccess | null = null
+  const customRoleId = memberRow?.custom_role_id ?? null
+  if (features.has('custom_roles') && customRoleId !== null && decision.membership.role === 'member') {
+    const { data: roleRow, error: roleError } = await supabase
+      .from('organization_roles')
+      .select('id, name, capabilities, is_active')
+      .eq('organization_id', decision.membership.organizationId)
+      .eq('id', customRoleId)
+      .maybeSingle()
+    if (roleError) throw new Error(`役職の取得に失敗しました: ${roleError.message}`)
+    // 無効にした役職の人は何もできない（DB の app.has_capability() と同じ。ロールの既定には戻さない）
+    customRole = {
+      id: customRoleId,
+      name: roleRow?.name ?? '役職なし',
+      capabilities: roleRow !== null && roleRow.is_active ? roleRow.capabilities.filter(isCapability) : [],
+    }
+  }
 
   return {
     ok: true,
@@ -149,7 +217,7 @@ export const resolveAuth = cache(async (): Promise<AuthResult> => {
       email,
       // 会社で付けた表示名（メンバー画面で変えられる）を優先し、無ければ Google の氏名
       displayName:
-        usable.find((row) => row.id === decision.membership.memberId)?.display_name ??
+        memberRow?.display_name ??
         (metadata['full_name'] as string | undefined) ??
         (metadata['name'] as string | undefined) ??
         null,
@@ -157,6 +225,8 @@ export const resolveAuth = cache(async (): Promise<AuthResult> => {
       organizationName,
       memberId: decision.membership.memberId,
       role: decision.membership.role,
+      access: accessOf(decision.membership.role, customRole),
+      licensedFeatures: features,
       settings,
     },
   }
@@ -176,7 +246,7 @@ export async function requireMember(): Promise<AuthContext> {
 
 /** 特定の操作権限を要求する。 */
 export function requireCapability(context: AuthContext, capability: Capability): void {
-  if (!can(context.role, capability)) {
+  if (!can(context.access, capability)) {
     throw new AuthorizationError(`この操作を行う権限がありません（${capability}）`, 'insufficient_role')
   }
 }

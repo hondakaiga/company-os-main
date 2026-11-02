@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef } from 'react'
 
-import type { MemberRole } from '@/modules/auth/domain/roles'
+import type { Access } from '@/modules/auth/domain/roles'
 import {
   activeLink,
   activeSection,
@@ -30,17 +30,17 @@ import {
  */
 
 interface NavProps {
-  role: MemberRole
+  access: Access
   features?: FeatureFlags
 }
 
-function useMenu({ role, features }: NavProps) {
+function useMenu({ access, features }: NavProps) {
   const pathname = usePathname()
   const router = useRouter()
   // 同じリンクを何度も先読みしないように、済んだものを覚えておく
   const prefetched = useRef<Set<string>>(new Set())
 
-  const sections = buildMenu(role, features ?? {})
+  const sections = buildMenu(access, features ?? {})
   const current = activeSection(sections, pathname)
   const currentLink = current === null ? null : activeLink(current, pathname)
 

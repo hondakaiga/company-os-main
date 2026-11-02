@@ -28,7 +28,7 @@ export default async function MemberSettlementPage({
   const { memberId } = await params
   const { settled, count } = await searchParams
   const context = await requireMember()
-  if (!can(context.role, 'settlement.execute')) redirect('/settings/no-permission')
+  if (!can(context.access, 'settlement.execute')) redirect('/settings/no-permission')
 
   const [members, expenses, history] = await Promise.all([
     listMembers(context.organizationId),

@@ -14,7 +14,7 @@
  *   ただし隠すのは親切のためで、実際の遮断は各ページと RLS が行う。
  */
 
-import type { MemberRole } from '@/modules/auth/domain/roles'
+import type { Access, MemberRole } from '@/modules/auth/domain/roles'
 
 import { isLinkVisible, type FeatureFlags, type LinkDefinition } from './menu'
 
@@ -38,9 +38,9 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/performance/new', label: '実績を登録', place: '実績', featureFlag: 'performance', capability: 'performance.create', keywords: ['じっせきをとうろく', 'じっせき', 'にっぽう', 'けんすう', '実績入力', '件数', '日報', '稼働', '交通費'] },
   { href: '/performance', label: '自分の実績', place: '実績', featureFlag: 'performance', keywords: ['じぶんのじっせき', 'じっせき', '実績一覧', '件数', '成績'] },
   { href: '/performance/schedule', label: 'カレンダー', place: '実績', featureFlag: 'performance', capability: 'performance.create', keywords: ['かれんだー', 'しゅっきんよてい', 'しふと', 'よてい', '出勤予定', 'シフト', '予定', '入れ忘れ'] },
-  { href: '/performance/summary', label: '実績の全体', place: '実績', featureFlag: 'performance', viewAllOnly: true, keywords: ['じっせきのぜんたい', 'ぜんたい', 'ていしゅつ', 'みていしゅつ', '全体', 'サマリー', '提出状況', '未提出', '生産性'] },
-  { href: '/performance/carriers', label: '実績の内訳', place: '実績', featureFlag: ['performance', 'performanceMonthly'], viewAllOnly: true, keywords: ['うちわけ', 'きゃりあべつ', 'きゃりあ', 'キャリア別', 'キャリア', '会社別', '現場別'] },
-  { href: '/performance/weekly', label: '週次の集計', place: '実績', featureFlag: ['performance', 'performanceWeekly'], viewAllOnly: true, keywords: ['しゅうじのしゅうけい', 'しゅうじ', '週次', '週', '週報'] },
+  { href: '/performance/summary', label: '実績の全体', place: '実績', featureFlag: 'performance', capability: 'performance.view_all', keywords: ['じっせきのぜんたい', 'ぜんたい', 'ていしゅつ', 'みていしゅつ', '全体', 'サマリー', '提出状況', '未提出', '生産性'] },
+  { href: '/performance/carriers', label: '実績の内訳', place: '実績', featureFlag: ['performance', 'performanceMonthly'], capability: 'performance.view_all', keywords: ['うちわけ', 'きゃりあべつ', 'きゃりあ', 'キャリア別', 'キャリア', '会社別', '現場別'] },
+  { href: '/performance/weekly', label: '週次の集計', place: '実績', featureFlag: ['performance', 'performanceWeekly'], capability: 'performance.view_all', keywords: ['しゅうじのしゅうけい', 'しゅうじ', '週次', '週', '週報'] },
   { href: '/performance/submission-settings', label: '提出設定', place: '実績', featureFlag: 'performance', capability: 'performance.manage', keywords: ['ていしゅつせってい', 'ていしゅつ', '提出', '曜日', '締め'] },
 
   // 経費
@@ -48,12 +48,12 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/expenses', label: '経費の一覧', place: '経費', keywords: ['けいひのいちらん', 'けいひ', '経費', '申請一覧', '差し戻し'] },
   { href: '/approvals', label: '承認待ち', place: '経費', capability: 'expense.approve', keywords: ['しょうにんまち', 'しょうにん', '承認', '却下', '差し戻し', 'まとめて承認'] },
   { href: '/expenses/transport', label: '交通費', place: '経費', capability: 'expense.create', keywords: ['こうつうひ', 'でんしゃ', 'ばす', '電車', 'バス', '区間', '通勤'] },
-  { href: '/expenses/monthly', label: '月次集計', place: '経費', viewAllOnly: true, keywords: ['げつじしゅうけい', 'しゅうけい', '集計', '月次', '経費の合計'] },
+  { href: '/expenses/monthly', label: '月次集計', place: '経費', capability: 'expense.view_all', keywords: ['げつじしゅうけい', 'しゅうけい', '集計', '月次', '経費の合計'] },
 
   // 請求書
   { href: '/invoices/new', label: '請求書を作る', place: '請求書', capability: 'invoice.create', keywords: ['せいきゅうしょをつくる', 'せいきゅう', 'みつもり', '請求', '見積', 'インボイス', '新規請求'] },
   { href: '/invoices', label: '請求書の一覧', place: '請求書', keywords: ['せいきゅうしょのいちらん', 'せいきゅうしょ', '請求書', '発行', '送信', '予約'] },
-  { href: '/invoices/unpaid', label: '未入金', place: '請求書', viewAllOnly: true, keywords: ['みにゅうきん', 'にゅうきん', 'かいしゅう', '入金', '回収', '売掛', '催促'] },
+  { href: '/invoices/unpaid', label: '未入金', place: '請求書', capability: 'invoice.view_all', keywords: ['みにゅうきん', 'にゅうきん', 'かいしゅう', '入金', '回収', '売掛', '催促'] },
   { href: '/received-invoices', label: '受け取った請求書', place: '請求書', keywords: ['うけとったせいきゅうしょ', 'じゅりょう', 'しはらい', '受領', '仕入', '支払', '届いた請求書'] },
   { href: '/payslips', label: '給与明細', place: '請求書', featureFlag: 'payslip', keywords: ['きゅうよめいさい', 'きゅうよ', 'きゅうりょう', 'めいさい', '給与', '給料', '明細', '支払明細書', '源泉', '月ごと'] },
   { href: '/payslips/new', label: '給与明細を作る', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよめいさいをつくる', 'きゅうよけいさん', 'こうじょ', 'しゃかいほけん', 'じゅうみんぜい', '給与計算', '給料', '控除', '社会保険', '所得税', '住民税'] },
@@ -72,6 +72,7 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/settings/performance', label: '実績のマスタ', place: '設定', featureFlag: 'performance', capability: 'master.manage', keywords: ['事業', 'じぎょう', 'じっせきのますた', 'きゃりあ', 'かいしゃめい', 'げんば', 'じっせきこうもく', 'キャリア', '会社名', '現場', '実績項目', 'マスタ'] },
   { href: '/settings/line', label: 'LINE 連携', place: '設定', featureFlag: 'line', keywords: ['らいん', 'らいんれんけい', 'つうち', 'ライン', 'LINE', '通知', '連携'] },
   { href: '/settings/members', label: 'メンバー', place: '設定', capability: 'organization.manage', keywords: ['めんばー', 'しゃいん', 'しょうたい', 'けんげん', '社員', '招待', '権限', 'ロール', 'オーナー', '管理者', '停止'] },
+  { href: '/settings/roles', label: '役職', place: '設定', capability: 'organization.manage', featureFlag: 'customRoles', keywords: ['やくしょく', 'けんげん', 'てんちょう', '役職', '権限', '店長', 'できること'] },
   { href: '/settings/integrations', label: '外部連携', place: '設定', capability: 'organization.manage', keywords: ['がいぶれんけい', 'ぐーぐる', 'どらいぶ', 'すぷれっどしーと', 'Google', 'グーグル', 'ドライブ', 'スプレッドシート'] },
   { href: '/settings?tab=invoice', label: '請求書・メールの設定', place: '会社設定', capability: 'organization.manage', keywords: ['せいきゅうしょばんごう', 'せっとうじ', 'はすう', 'しょうひぜい', 'さしだしにん', 'てんぷれーと', 'ふぁいるくぶん', '請求書番号', '接頭辞', '端数処理', '消費税', '差出人', 'BCC', 'テンプレート', '件名', '転送先', '障害の通知先', 'ファイル区分', 'フォルダ'] },
   { href: '/settings?tab=expense', label: '経費の設定', place: '会社設定', capability: 'organization.manage', keywords: ['じこしょうにん', 'げつじしゅうけい', 'にゅうりょくきげん', '自己承認', '月次集計メール', '入力期限', '申請時に必須'] },
@@ -95,7 +96,7 @@ export function normaliseForSearch(value: string): string {
  */
 export function searchScreens(
   query: string,
-  role: MemberRole,
+  access: MemberRole | Access,
   flags: FeatureFlags,
   limit = 8,
 ): ScreenHit[] {
@@ -104,7 +105,7 @@ export function searchScreens(
 
   const scored: Array<{ hit: ScreenHit; score: number; order: number }> = []
   SCREENS.forEach((screen, order) => {
-    if (!isLinkVisible(screen, role, flags)) return
+    if (!isLinkVisible(screen, access, flags)) return
     const label = normaliseForSearch(screen.label)
     const keywords = screen.keywords.map(normaliseForSearch)
     const place = normaliseForSearch(screen.place)

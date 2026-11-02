@@ -52,3 +52,7 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/028_assert_perf
 echo "== LINE 連携 =="
 # 連携コードの取り違え・閲覧範囲・直接書き換えの禁止を確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/030_assert_line.sql
+
+echo "== 有料オプションの鍵と役職（043） =="
+# 鍵が無いと役職を作れない・役職のできることだけが許される・鍵を取り消すと member に戻ることを確かめる。
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/034_assert_custom_roles.sql

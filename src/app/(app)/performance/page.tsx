@@ -64,7 +64,7 @@ export default async function PerformancePage({
   const selected = parseYearMonth(month) ?? thisMonth
   const range = monthRange(selected)
 
-  const canCreate = can(context.role, 'performance.create')
+  const canCreate = can(context.access, 'performance.create')
 
   // 本人がいま登録できる日（今日〜3 日前）。月の初めでも前の月の分まで見るため、月の一覧とは別に読む
   const windowFrom = new Date(Date.parse(`${today}T00:00:00Z`) - SUBMIT_WINDOW_DAYS * 86_400_000)

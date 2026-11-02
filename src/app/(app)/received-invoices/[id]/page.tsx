@@ -38,7 +38,7 @@ export default async function ReceivedInvoiceDetailPage({
   const row = await getReceivedInvoice(context.organizationId, id)
   if (row === null) notFound()
 
-  const canManage = can(context.role, 'received_invoice.manage')
+  const canManage = can(context.access, 'received_invoice.manage')
   const dismissed = row.dismissedAt !== null
   // 対象外にしたものは内容を編集させない（戻してから直す）
   const editable = canManage && row.status === 'unconfirmed' && !dismissed

@@ -69,7 +69,7 @@ export default async function LinePage({
   const context = await requireMember()
   if (!context.settings.line_enabled) redirect('/settings/no-permission')
 
-  const isAdmin = can(context.role, 'organization.manage')
+  const isAdmin = can(context.access, 'organization.manage')
 
   const mine = await getMyLineAccount(context.organizationId, context.memberId)
   const addFriendUrl = context.settings.line_add_friend_url.trim()

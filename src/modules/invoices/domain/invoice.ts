@@ -11,8 +11,7 @@
  *   会社名・差出人・テンプレートはすべて引数で受け取る。
  */
 
-import type { MemberRole } from '@/modules/auth/domain/roles'
-import { hasRole } from '@/modules/auth/domain/roles'
+import { can, type Access, type MemberRole } from '@/modules/auth/domain/roles'
 
 export const INVOICE_STATUSES = [
   'draft',
@@ -60,25 +59,25 @@ export function invoiceStatusTone(status: InvoiceStatus): 'gray' | 'blue' | 'gre
 }
 
 /** 内容を修正できるか。承認後の修正は承認者だけ（承認を取り消すことになるため）。 */
-export function canEditInvoice(status: InvoiceStatus, role: MemberRole): boolean {
-  if (status === 'pending_approval') return hasRole(role, 'member')
-  if (status === 'approved' || status === 'scheduled') return hasRole(role, 'admin')
+export function canEditInvoice(status: InvoiceStatus, access: MemberRole | Access): boolean {
+  if (status === 'pending_approval') return can(access, 'invoice.create')
+  if (status === 'approved' || status === 'scheduled') return can(access, 'invoice.send')
   return false
 }
 
 /** 送信・予約承認ができるか。 */
-export function canSendInvoice(status: InvoiceStatus, role: MemberRole): boolean {
-  return hasRole(role, 'admin') && (status === 'pending_approval' || status === 'approved')
+export function canSendInvoice(status: InvoiceStatus, access: MemberRole | Access): boolean {
+  return can(access, 'invoice.send') && (status === 'pending_approval' || status === 'approved')
 }
 
 /** 破棄できるか。承認前の請求書は作成者本人も破棄できる。 */
 export function canDiscardInvoice(
   status: InvoiceStatus,
-  role: MemberRole,
+  access: MemberRole | Access,
   isCreator: boolean,
 ): boolean {
   if (status === 'sent' || status === 'sending' || status === 'discarded') return false
-  if (hasRole(role, 'admin')) return true
+  if (can(access, 'invoice.send')) return true
   return status === 'pending_approval' && isCreator
 }
 

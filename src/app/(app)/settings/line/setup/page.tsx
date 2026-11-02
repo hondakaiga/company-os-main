@@ -21,7 +21,7 @@ export const metadata = { title: 'LINE ログインの導入設定' }
 
 export default async function LineSetupPage() {
   const context = await requireMember()
-  if (!can(context.role, 'organization.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'organization.manage')) redirect('/settings/no-permission')
 
   const requestHeaders = await headers()
   const host = requestHeaders.get('x-forwarded-host') ?? requestHeaders.get('host') ?? ''

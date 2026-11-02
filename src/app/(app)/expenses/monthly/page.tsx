@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 
 import { MonthSwitch } from '@/components/month-switch'
 import { requireMember } from '@/modules/auth/context'
-import { canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { EXPENSE_STATUS_LABELS } from '@/modules/expenses/domain/expense'
 import type { SummaryGroup } from '@/modules/expenses/domain/monthly-summary'
 import { groupTransportByPerson } from '@/modules/expenses/domain/transport'
@@ -67,7 +67,7 @@ export default async function MonthlySummaryPage({
 
   // 会社全体の金額を並べる画面なので、全件を見られるロールに限る。
   // 申請者（member）は自分の経費一覧と未精算額を /expenses で確認する。
-  if (!canViewAll(context.role)) redirect('/settings/no-permission')
+  if (!can(context.access, 'expense.view_all')) redirect('/settings/no-permission')
 
   const today = todayInJst()
   const thisMonth: YearMonth = yearMonthOfDate(today) ?? { year: 2000, month: 1 }

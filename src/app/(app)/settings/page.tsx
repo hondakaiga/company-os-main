@@ -33,7 +33,7 @@ export default async function SettingsPage({
   const context = await requireMember()
 
   // 組織設定は owner のみ。RLS でも守られるが、画面に出さないほうが親切。
-  if (!can(context.role, 'organization.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'organization.manage')) redirect('/settings/no-permission')
 
   const tab = resolveSettingsTab((await searchParams).tab)
 

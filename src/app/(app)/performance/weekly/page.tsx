@@ -8,7 +8,7 @@
 import { redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
-import { can, canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { BusinessTabs } from '@/components/business-tabs'
 import {
   aggregateWeekly,
@@ -44,7 +44,7 @@ export default async function WeeklyPage({
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
   // 会社設定の「集計の区切り」で使わないことにした集計（ADR 0029）
   if (!context.settings.performance_weekly_view) redirect('/performance/summary')
-  if (!canViewAll(context.role)) redirect('/settings/no-permission')
+  if (!can(context.access, 'performance.view_all')) redirect('/settings/no-permission')
 
   const { month, by, b } = await searchParams
   const scope = await loadPerformanceScope(context.organizationId, context.settings, b)
@@ -92,7 +92,7 @@ export default async function WeeklyPage({
       itemSet={business.itemSet}
       levels={business.levels}
       businessId={scope.multiple ? business.id : null}
-      canEditWeeks={can(context.role, 'master.manage')}
+      canEditWeeks={can(context.access, 'master.manage')}
       businessTabs={
         <BusinessTabs
           businesses={scope.businesses}

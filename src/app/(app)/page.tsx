@@ -4,7 +4,7 @@ import { Suspense } from 'react'
 import { SkeletonPanel } from '@/components/skeleton'
 
 import { requireMember } from '@/modules/auth/context'
-import { can, canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { getDashboard } from '@/modules/expenses/dashboard'
 import { getUnsettledTotal, listExpenses } from '@/modules/expenses/repository'
 import { listMembers } from '@/modules/members/repository'
@@ -23,7 +23,7 @@ const YEN = new Intl.NumberFormat('ja-JP')
  */
 export default async function HomePage() {
   const context = await requireMember()
-  const showAll = canViewAll(context.role)
+  const showAll = can(context.access, 'expense.view_all')
 
   /**
    * 【金額の集計は待たずに画面を出す】
@@ -43,14 +43,14 @@ export default async function HomePage() {
 
       {showAll && (
         <Suspense fallback={<SkeletonPanel lines={5} />}>
-          <OrganizationSummary organizationId={context.organizationId} role={context.role} />
+          <OrganizationSummary organizationId={context.organizationId} role={context.access} />
         </Suspense>
       )}
 
       <section className="panel">
         <h2>よく使う操作</h2>
         <ul>
-          {context.settings.performance_enabled && can(context.role, 'performance.create') && (
+          {context.settings.performance_enabled && can(context.access, 'performance.create') && (
             <li>
               <Link href="/performance">実績を登録する</Link>
             </li>
@@ -58,17 +58,17 @@ export default async function HomePage() {
           <li>
             <Link href="/expenses/new">経費を申請する</Link>
           </li>
-          {can(context.role, 'expense.create') && (
+          {can(context.access, 'expense.create') && (
             <li>
               <Link href="/expenses/transport">交通費を入れる</Link>
             </li>
           )}
-          {can(context.role, 'expense.approve') && (
+          {can(context.access, 'expense.approve') && (
             <li>
               <Link href="/approvals">承認待ちを確認する</Link>
             </li>
           )}
-          {can(context.role, 'settlement.execute') && (
+          {can(context.access, 'settlement.execute') && (
             <li>
               <Link href="/settlements">精算する</Link>
             </li>

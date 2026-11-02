@@ -17,7 +17,7 @@
 import 'server-only'
 
 import { loadOrganizationProfileForSystem } from '@/modules/invoices/send/system-repository'
-import type { MemberRole } from '@/modules/auth/domain/roles'
+import type { Capability } from '@/modules/auth/domain/roles'
 
 import {
   LINE_EVENT_SPECS,
@@ -32,14 +32,23 @@ import {
   countSentThisMonthForSystem,
   getLineTarget,
   getLineTargetsByMembers,
-  getLineTargetsByRole,
+  getLineTargetsByCapability,
   recordLineMessage,
   type LineTarget,
 } from './system-repository'
 import { resolveAppUrl } from '@/modules/shared/domain/app-url'
 
-/** 承認者・管理者として通知を受け取るロール。 */
-const MANAGER_ROLES: readonly MemberRole[] = ['admin', 'owner']
+/**
+ * 承認者・管理者宛の出来事を、誰に送るか（その操作ができる人。ADR 0030）。
+ * 役職の無い会社では admin / owner 全員（これまでと同じ）。
+ * ここに無い管理者宛の出来事は、オーナーだけに送る（広げる方向に倒さない）。
+ */
+const MANAGER_CAPABILITY: Partial<Record<LineEvent, Capability>> = {
+  expense_submitted: 'expense.approve',
+  invoice_sent: 'invoice.send',
+  // 閲覧のみ（viewer）には送らない（これまでどおり admin / owner。LINE の通数を使うため）
+  performance_daily_summary: 'performance.manage',
+}
 
 export interface NotifyInput {
   organizationId: string
@@ -140,7 +149,7 @@ async function send(input: NotifyInput): Promise<number> {
  * 給与や精算の通知を他人へ回せる余地を作らないためである。
  *
  * 管理者宛の出来事は、会社設定で指名があればその人たちだけに送る。
- * 指名が無ければ admin / owner 全員に送る（設定しなくても届く状態を既定にする）。
+ * 指名が無ければ、その操作ができる人全員に送る（役職の無い会社では admin / owner 全員。設定しなくても届く状態を既定にする）。
  */
 async function resolveTargets(
   input: NotifyInput,
@@ -162,7 +171,7 @@ async function resolveTargets(
     return getLineTargetsByMembers(input.organizationId, named)
   }
 
-  return getLineTargetsByRole(input.organizationId, MANAGER_ROLES)
+  return getLineTargetsByCapability(input.organizationId, MANAGER_CAPABILITY[input.event] ?? 'organization.manage')
 }
 
 // =============================================================================

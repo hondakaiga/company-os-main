@@ -13,7 +13,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { requireMember } from '@/modules/auth/context'
-import { canViewAll } from '@/modules/auth/domain/roles'
+import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import { toPerformanceCsv, type CsvDayOnlyRow, type CsvEntryRow } from '@/modules/performance/csv'
 import { listCarriers, listClients, listDays, listSites } from '@/modules/performance/repository'
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   const scope = request.nextUrl.searchParams.get('scope') === 'all' ? 'all' : 'mine'
 
   // 画面で隠しているだけの見せかけの制限にしないため、ここでも確認する
-  if (scope === 'all' && !canViewAll(context.role)) {
+  if (scope === 'all' && !can(context.access, 'performance.view_all')) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   }
 

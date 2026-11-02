@@ -183,7 +183,7 @@ export async function approveTransportBulk(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  if (!can(context.role, 'expense.approve')) return failure('経費を承認できるのは管理者以上です。')
+  if (!can(context.access, 'expense.approve')) return failure('経費を承認できるのは管理者以上です。')
 
   const requestedIds = formData
     .getAll('expense_id')

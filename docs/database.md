@@ -460,6 +460,17 @@ LINE のユーザー ID は**公式アカウント（チャネル）ごとに違
 その時点で LINE でのログインもできなくなります。
 LINE ログインのチャネルを公式アカウントと同じプロバイダーに作る前提です（ユーザー ID が一致するため）。
 
+### 4-16. 有料オプションの鍵と役職（043・ADR 0030）
+
+- `organization_licenses`: 有料オプションの鍵（`license_key`）と、その機能の写し（`features`）。`revoked_at` で止める（消さない）。
+  `authenticated` には select しか与えない（画面・API から鍵を入れさせない）。入れるのは SQL Editor（`npm run license:issue` が SQL を出す）
+- `organization_roles`: 会社ごとの役職（`name`・`capabilities text[]`・`sort_order`・`is_active`）。作る・直すのは鍵のある会社のオーナーだけ（RLS）。
+  `capabilities` は `app.capabilities_for_roles()`（`organization.manage` を除く一覧）の中だけ（check）
+- `organization_members.custom_role_id`: その人の役職。`(organization_id, custom_role_id)` で役職に外部キー（他社の役職を付けられない）。
+  役職を付けられるのはロールが `member` の人だけ（check）
+- 判定は `app.has_capability(org, cap)`。043 で、ポリシー 75 本・関数 27 本の `has_role` / `can_view_all` / `role_rank` の判定をこれに置き換えた
+  （すべての migration を流した状態の定義から機械的に作った。対応は 043 のそれぞれの直前のコメント）。役職の無い人・鍵の無い会社の結果はこれまでと同じ
+
 ### 4-15. ビューには必ず `security_invoker = true`
 
 指定しないと、ビュー作成者の権限で下位テーブルの RLS が評価され、

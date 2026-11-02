@@ -34,7 +34,7 @@ export default async function NewPayslipPage({
   const context = await requireMember()
 
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
-  if (!can(context.role, 'payslip.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'payslip.manage')) redirect('/settings/no-permission')
 
   const { member, kind: kindParam, month } = await searchParams
   const [members, latest, profiles] = await Promise.all([

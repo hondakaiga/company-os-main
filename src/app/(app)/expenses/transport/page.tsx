@@ -57,7 +57,7 @@ export default async function TransportPage({
   const { member, ym } = await searchParams
   const context = await requireMember()
 
-  if (!can(context.role, 'expense.create')) redirect('/settings/no-permission')
+  if (!can(context.access, 'expense.create')) redirect('/settings/no-permission')
 
   const today = todayInJst()
   const thisMonth = yearMonthOfDate(today) ?? { year: 2026, month: 1 }
@@ -65,7 +65,7 @@ export default async function TransportPage({
   const months = recentYearMonths(thisMonth, 3)
 
   // 立替を代理で入れられるのは承認者（管理者）だけ
-  const canEnterForOthers = can(context.role, 'expense.approve')
+  const canEnterForOthers = can(context.access, 'expense.approve')
   const members = await listMembers(context.organizationId)
   const activeMembers = members.filter((item) => item.isActive)
 

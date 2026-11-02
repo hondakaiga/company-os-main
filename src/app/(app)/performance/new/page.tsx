@@ -32,11 +32,11 @@ export default async function NewPerformancePage({
   const context = await requireMember()
 
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
-  if (!can(context.role, 'performance.create')) redirect('/settings/no-permission')
+  if (!can(context.access, 'performance.create')) redirect('/settings/no-permission')
 
   const { date, member } = await searchParams
   const today = todayInJst()
-  const isAdmin = can(context.role, 'performance.manage')
+  const isAdmin = can(context.access, 'performance.manage')
 
   // 代理入力は管理者のみ。URL を直接書き換えられても自分の分として扱う。
   const memberId = isAdmin && member !== undefined && member !== '' ? member : context.memberId

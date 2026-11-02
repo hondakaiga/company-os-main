@@ -31,7 +31,7 @@ export default async function SettlementsPage({
 }) {
   const { month } = await searchParams
   const context = await requireMember()
-  if (!can(context.role, 'settlement.execute')) redirect('/settings/no-permission')
+  if (!can(context.access, 'settlement.execute')) redirect('/settings/no-permission')
 
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
   const selected = parseYearMonth(month) ?? thisMonth
