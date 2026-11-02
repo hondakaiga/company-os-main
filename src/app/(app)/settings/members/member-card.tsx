@@ -109,7 +109,11 @@ export function MemberCard(props: MemberCardProps) {
         <label htmlFor={roleId} className="member-card-label">
           {hasCustomRoles ? 'ロール・役職' : 'ロール'}
         </label>
-        <select id={roleId} name="role" form={roleFormId} defaultValue={props.role}>
+        {/*
+          key を今のロール・役職にする: 変えた後に画面が更新されても、選択欄は最初に選ばれていた値のまま残る
+          （選んだ値で作り直さないと、続けて「変更」を押したときに前の値へ戻してしまう）
+        */}
+        <select key={props.role} id={roleId} name="role" form={roleFormId} defaultValue={props.role}>
           {/* カードの中では短い名前にする（スマホで切れないように）。何ができるかは招待欄の選択肢と説明書 0 章 */}
           {baseOptions.map((option) => (
             <option key={option.value} value={option.value}>
