@@ -6,13 +6,11 @@
  *
  * 鍵と、その会社の Supabase の SQL Editor に貼る SQL を表示する（鍵は秘密の情報ではない）。
  * 会社の番号は、その会社の SQL Editor で `select id, name from public.organizations;` を流して確かめる。
+ * 新しく構築する会社は、構築ツール（npm run setup:company）がご記入シートの「役職の変更」に合わせて自動で入れる。
  */
-import { createPublicKey } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { LICENSE_FEATURES, isLicenseFeature, type LicenseFeature } from '../../src/lib/license/license'
 
-import { LICENSE_FEATURES, isLicenseFeature, issueLicense, verifyLicense, type LicenseFeature } from '../../src/lib/license/license'
-import { LICENSE_PUBLIC_KEY_PEM } from '../../src/lib/license/public-key'
+import { licenseInsertSql, signLicense } from './sign'
 
 function argValues(name: string): string[] {
   const values: string[] = []
@@ -36,29 +34,13 @@ if (features.length === 0 || !features.every(isLicenseFeature)) {
   process.exit(2)
 }
 
-const file = join(process.cwd(), '.license', 'license-signing-key.pem')
-if (!existsSync(file)) {
-  console.error(`署名用の秘密の鍵がありません: ${file}（npm run license:keygen で作ります）`)
-  process.exit(2)
-}
-const privatePem = readFileSync(file, 'utf8')
-
-// 手元の秘密の鍵と、アプリに入っている公開用の鍵が組になっているかを先に確かめる
-createPublicKey(LICENSE_PUBLIC_KEY_PEM)
-
-const issued = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
-const key = issueLicense(
-  { v: 1, org: org.toLowerCase(), features: features as LicenseFeature[], issued, ...(note ? { note } : {}) },
-  privatePem,
-)
-if (verifyLicense(key, org, LICENSE_PUBLIC_KEY_PEM) === null) {
-  console.error('発行した鍵が、アプリの公開用の鍵で通りません。秘密の鍵と public-key.ts が組になっていません。')
+try {
+  const key = signLicense(org, features as LicenseFeature[], note)
+  console.log('鍵:')
+  console.log(key)
+  console.log('\nその会社の Supabase の SQL Editor に貼る SQL:')
+  console.log(licenseInsertSql(org, key, features as LicenseFeature[], note))
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error)
   process.exit(1)
 }
-
-const quote = (text: string) => `'${text.replaceAll("'", "''")}'`
-console.log('鍵:')
-console.log(key)
-console.log('\nその会社の Supabase の SQL Editor に貼る SQL:')
-console.log(`insert into public.organization_licenses (organization_id, license_key, features, note)
-values (${quote(org.toLowerCase())}, ${quote(key)}, array[${features.map(quote).join(', ')}]::text[], ${note ? quote(note) : 'null'});`)

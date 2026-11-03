@@ -94,6 +94,7 @@ import {
   vercelTeams,
   type State,
 } from './services'
+import { hasSigningKey, licenseInsertSql, signLicense, SIGNING_KEY_PATH } from '../license/sign'
 
 const REGION = 'ap-northeast-1' // 東京。あとから変えられない
 
@@ -116,6 +117,9 @@ interface Tokens {
 }
 
 const emailCheck = (v: string) => (isValidEmail(v) ? null : 'メールアドレスの形にしてください')
+
+/** ご記入シート 1 の「役職の変更（有料オプション）」 */
+const CUSTOM_ROLES_QUESTION = '役職を自由に作る（有料オプション）を使いますか（ご記入シートの「役職の変更」が「あり」のとき）'
 
 async function main(): Promise<void> {
   if (!existsSync(path.join(ROOT, 'supabase/deploy/all-migrations.sql'))) {
@@ -157,6 +161,7 @@ async function main(): Promise<void> {
         mail: true,
         line: await yesNo('LINE 通知を使いますか', f.line),
       }
+      state.customRoles = await yesNo(CUSTOM_ROLES_QUESTION, state.customRoles === true)
       await saveState(state)
     }
   } else {
@@ -170,6 +175,7 @@ async function main(): Promise<void> {
     // メール送信（Resend）は必須。請求書・給与明細はメールで届ける前提のため、聞かずに「使う」にする
     const mail = true
     const line = await yesNo('LINE 通知を使いますか', false)
+    const customRoles = await yesNo(CUSTOM_ROLES_QUESTION, false)
     state = {
       slug,
       companyName,
@@ -178,6 +184,7 @@ async function main(): Promise<void> {
       alertEmail,
       builderEmail,
       features: { performance, payslip, line, mail },
+      customRoles,
     }
     await saveState(state)
   }
@@ -468,6 +475,28 @@ async function buildEverything(
   await save()
   ok('障害の通知先・使う機能・メールの差出人を設定しました')
 
+  // 有料オプション「役職を自由に作る」（ご記入シートの「役職の変更」があり。ADR 0030）
+  if (state.customRoles === true) {
+    step('有料オプション: 役職を自由に作る（鍵を入れる）')
+    const [licensed] = await runSql<{ n: number }>(
+      tokens.supabase,
+      ref,
+      `select count(*)::int as n from public.organization_licenses where organization_id = '${org.id}' and revoked_at is null and 'custom_roles' = any (features)`,
+      '鍵の確認',
+    )
+    if ((licensed?.n ?? 0) > 0) ok('鍵は入っています')
+    else if (!hasSigningKey()) {
+      warn(`署名用の秘密の鍵がこの Mac にありません（${SIGNING_KEY_PATH}）。鍵を入れずに進めます。あとで構築手順書 13-7 の手順で入れてください`)
+    } else {
+      const note = `${state.companyName} 役職`
+      const key = signLicense(org.id, ['custom_roles'], note)
+      await runSql(tokens.supabase, ref, licenseInsertSql(org.id, key, ['custom_roles'], note), '鍵の登録')
+      state.customRolesLicensedAt = new Date().toISOString()
+      await save()
+      ok('鍵を入れました。オーナーの画面の 設定 →「役職」で、役職を作れます')
+    }
+  }
+
   step('Supabase: キーを取り出す')
   let apiKeys = await supa<ApiKey[]>(tokens.supabase, 'GET', `/projects/${ref}/api-keys?reveal=true`, 'キーの取得')
   let keys = pickSupabaseKeys(apiKeys)
@@ -726,6 +755,7 @@ async function writeRecord(state: State, appUrl: string): Promise<string> {
       `| GitHub | ${state.githubRepo ?? ''} |`,
       `| 元本の VERSION | ${version} |`,
       `| 使う機能 | 実績管理: ${yes(state.features.performance)} ／ 給与明細: ${yes(state.features.payslip)} ／ メール: ${yes(state.features.mail)} ／ LINE: ${yes(state.features.line)} |`,
+      `| 有料オプション | 役職を自由に作る: ${yes(state.customRoles)}${state.customRolesLicensedAt ? `（鍵 ${new Date(state.customRolesLicensedAt).toLocaleDateString('ja-JP')}）` : ''} |`,
       `| メールの送信元 | ${state.mailDomain ?? ''}${state.mailLive === true ? '（本番の送信）' : ''} |`,
       `| LINE 友だち追加 | ${state.lineFriendUrl ?? ''} |`,
       `| LIFF ID | ${state.lineLiffId ?? ''} |`,
