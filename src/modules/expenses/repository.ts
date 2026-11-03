@@ -337,6 +337,7 @@ const transportRowSchema = z.object({
   transport_destination: z.string().nullable(),
   transport_route: z.string().nullable(),
   transport_round_trip: z.boolean().nullable(),
+  note: z.string().nullable(),
 })
 
 export interface TransportExpense {
@@ -348,6 +349,8 @@ export interface TransportExpense {
   destination: string | null
   route: string | null
   roundTrip: boolean
+  /** 備考（いつもと違う日の事情） */
+  note: string | null
 }
 
 /**
@@ -368,7 +371,7 @@ export async function listTransportExpenses(
   const { data, error } = await supabase
     .from('expenses')
     .select(
-      'id, used_on, amount, status, transport_site_id, transport_destination, transport_route, transport_round_trip',
+      'id, used_on, amount, status, transport_site_id, transport_destination, transport_route, transport_round_trip, note',
     )
     .eq('organization_id', organizationId)
     .eq('payer_member_id', memberId)
@@ -389,6 +392,7 @@ export async function listTransportExpenses(
     destination: row.transport_destination,
     route: row.transport_route,
     roundTrip: row.transport_round_trip ?? false,
+    note: row.note,
   }))
 }
 
@@ -413,6 +417,8 @@ export async function saveTransportExpenses(input: {
     destination: string | null
     route: string | null
     round_trip: boolean
+    /** 備考。渡さない（undefined）ときは、入っている備考を変えない（実績の登録から保存するとき） */
+    note?: string | null
   }>
   submit: boolean
 }): Promise<TransportRpcResult> {
@@ -482,6 +488,7 @@ const transportDetailRowSchema = z.object({
   status: z.enum(EXPENSE_STATUSES),
   description: z.string(),
   transport_route: z.string().nullable(),
+  note: z.string().nullable(),
 })
 
 /** 月次集計で社員ごとに並べる交通費の 1 行。 */
@@ -493,6 +500,8 @@ export interface TransportDetail {
   /** 内容（現場名）。 */
   place: string
   route: string | null
+  /** 備考（いつもと違う日の事情） */
+  note: string | null
 }
 
 /**
@@ -509,7 +518,7 @@ export async function listTransportDetails(
 
   const { data, error } = await supabase
     .from('expenses')
-    .select('payer_member_id, used_on, amount, status, description, transport_route')
+    .select('payer_member_id, used_on, amount, status, description, transport_route, note')
     .eq('organization_id', organizationId)
     .eq('is_transport', true)
     .is('deleted_at', null)
@@ -535,6 +544,7 @@ export async function listTransportDetails(
               status: row.status,
               place: row.description,
               route: row.transport_route,
+              note: row.note,
             },
           ],
     )

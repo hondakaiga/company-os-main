@@ -34,12 +34,12 @@ export const MAX_BULK_APPROVALS = 200
  * @param actorMemberId 承認する人のメンバー ID
  * @param allowSelfApproval 会社設定の自己承認の可否
  */
-export function pickBulkTransportApprovals(
-  pending: readonly BulkCandidate[],
+export function pickBulkTransportApprovals<T extends BulkCandidate>(
+  pending: readonly T[],
   requestedIds: readonly string[] | null,
   actorMemberId: string,
   allowSelfApproval: boolean,
-): BulkCandidate[] {
+): T[] {
   const requested = requestedIds === null ? null : new Set(requestedIds)
   return pending
     .filter((expense) => expense.isTransport && expense.status === 'submitted')

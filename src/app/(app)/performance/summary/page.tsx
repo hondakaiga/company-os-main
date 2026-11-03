@@ -25,6 +25,13 @@ import {
   productivityModeLabel,
   sumTotals,
 } from '@/modules/performance/domain/productivity'
+import {
+  MEMBER_SORT_LABELS,
+  MEMBER_SORTS,
+  DEFAULT_MEMBER_SORT,
+  parseMemberSort,
+  sortMembers,
+} from '@/modules/performance/domain/member-sort'
 import { loadPerformanceScope, withBusiness } from '@/modules/performance/scope'
 import {
   SUBMISSION_STATE_LABELS,
@@ -82,13 +89,13 @@ function previousDay(date: string): string {
 export default async function PerformanceSummaryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; mode?: string; b?: string }>
+  searchParams: Promise<{ month?: string; mode?: string; b?: string; sort?: string }>
 }) {
   const context = await requireMember()
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
   if (!can(context.access, 'performance.view_all')) redirect('/settings/no-permission')
 
-  const { month, mode: modeParam, b } = await searchParams
+  const { month, mode: modeParam, b, sort: sortParam } = await searchParams
   const today = todayInJst()
   const scope = await loadPerformanceScope(context.organizationId, context.settings, b)
   const { business } = scope
@@ -100,6 +107,9 @@ export default async function PerformanceSummaryPage({
     scope.multiple && (b === undefined || b === OVERVIEW || !scope.businesses.some((item) => item.id === b))
   const businessId = overview ? undefined : scope.filterBusinessId
   const bParam = scope.multiple ? `&b=${overview ? OVERVIEW : business.id}` : ''
+  // 社員別の表の並べ方（既定は生産性の高い順）。月・表示を切り替えても並べ方を保つ
+  const sort = parseMemberSort(sortParam)
+  const sortQuery = sort === DEFAULT_MEMBER_SORT ? '' : `&sort=${sort}`
 
   const thisMonth = yearMonthOfDate(today) ?? { year: 2026, month: 1 }
   const selected = parseYearMonth(month) ?? thisMonth
@@ -216,6 +226,11 @@ export default async function PerformanceSummaryPage({
   const memberName = (memberId: string): string => {
     const member = members.find((item) => item.id === memberId)
     return member?.displayName ?? member?.invitedEmail ?? '（不明）'
+  }
+  // あいうえお順に使うよみ。よみがなが無い人は表示名で並べる（メンバーの画面で入れられる。044）
+  const memberReading = (memberId: string): string => {
+    const member = members.find((item) => item.id === memberId)
+    return member?.displayNameKana ?? member?.displayName ?? member?.invitedEmail ?? ''
   }
 
   const currentProductivity = productivity(currentRange.counts, currentRange.workedDays, mode, rule)
@@ -436,7 +451,13 @@ export default async function PerformanceSummaryPage({
       <BusinessTabs
         businesses={scope.businesses}
         selectedId={business.id}
-        hrefFor={(id) => withBusiness('/performance/summary', { month: formatYearMonth(selected), mode }, id)}
+        hrefFor={(id) =>
+          withBusiness(
+            '/performance/summary',
+            { month: formatYearMonth(selected), mode, sort: sort === DEFAULT_MEMBER_SORT ? undefined : sort },
+            id,
+          )
+        }
         lead={{
           href: withBusiness('/performance/summary', { month: formatYearMonth(selected) }, OVERVIEW),
           label: context.settings.performance_overview_label,
@@ -449,7 +470,7 @@ export default async function PerformanceSummaryPage({
           {availableModes(rule).map((item) => (
             <Link
               key={item}
-              href={`/performance/summary?month=${formatYearMonth(selected)}&mode=${item}${bParam}`}
+              href={`/performance/summary?month=${formatYearMonth(selected)}&mode=${item}${bParam}${sortQuery}`}
               className={item === mode ? 'button' : 'button secondary'}
               aria-current={item === mode ? 'page' : undefined}
             >
@@ -463,7 +484,7 @@ export default async function PerformanceSummaryPage({
         {recentYearMonths(thisMonth, 6).map((item) => (
           <Link
             key={formatYearMonth(item)}
-            href={`/performance/summary?month=${formatYearMonth(item)}&mode=${mode}${bParam}`}
+            href={`/performance/summary?month=${formatYearMonth(item)}&mode=${mode}${bParam}${sortQuery}`}
             className={
               formatYearMonth(item) === formatYearMonth(selected) ? 'button' : 'button secondary'
             }
@@ -637,8 +658,26 @@ export default async function PerformanceSummaryPage({
       </section>
 
       {/* ── 社員別 ───────────────────────────────────────── */}
-      <section className="panel">
+      <section className="panel" id="members">
         <h2>社員別（{monthly.length} 名）</h2>
+
+        {monthly.length > 1 && (
+          <nav className="button-row filter-row member-sort" aria-label="社員の並べ方">
+            {MEMBER_SORTS.map((item) => (
+              <Link
+                key={item}
+                href={`/performance/summary?month=${formatYearMonth(selected)}&mode=${mode}${bParam}${
+                  item === DEFAULT_MEMBER_SORT ? '' : `&sort=${item}`
+                }#members`}
+                className={item === sort ? 'button' : 'button secondary'}
+                aria-current={item === sort ? 'page' : undefined}
+                scroll={false}
+              >
+                {MEMBER_SORT_LABELS[item]}
+              </Link>
+            ))}
+          </nav>
+        )}
 
         {monthly.length === 0 ? (
           <p className="muted">この月の実績はまだありません。</p>
@@ -662,13 +701,12 @@ export default async function PerformanceSummaryPage({
                 </tr>
               </thead>
               <tbody>
-                {[...monthly]
-                  .sort(
-                    (a, b) =>
-                      (productivity(b.counts, b.workedDays, mode, rule) ?? -1) -
-                      (productivity(a.counts, a.workedDays, mode, rule) ?? -1),
-                  )
-                  .map((row) => (
+                {sortMembers(monthly, sort, (row) => ({
+                  reading: memberReading(row.memberId),
+                  productivity: productivity(row.counts, row.workedDays, mode, rule),
+                  cases: caseCount(row.counts, rule),
+                  workedDays: row.workedDays,
+                })).map((row) => (
                     <tr key={row.memberId}>
                       <td>
                         <Link href={`/performance/members/${row.memberId}`}>
@@ -732,7 +770,7 @@ export default async function PerformanceSummaryPage({
             </table>
             <p className="hint">
               交通費は、その月に申請済み・承認済み・精算済みの合計です（下書き・差戻し・却下は数えません）。
-              日ごとの交通費は各自の「カレンダー」で入れて確かめます。
+              日ごとの交通費は、各自が 経費 →「交通費」で入れます。
             </p>
           </div>
         )}

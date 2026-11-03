@@ -34,6 +34,8 @@ export interface MemberCardProps {
   id: string
   email: string
   displayName: string | null
+  /** よみがな（あいうえお順に並べるため。044） */
+  displayNameKana: string | null
   /** 選択欄の値（ロール、または役職の custom:<番号>） */
   role: string
   /** カードの札に出す名前（役職があれば役職の名前） */
@@ -85,21 +87,31 @@ export function MemberCard(props: MemberCardProps) {
       <Message state={roleState} />
       <Message state={activeState} />
 
-      {/* 表示名（いつでも変えられる。経費・実績・給与明細などに出る名前） */}
+      {/* 表示名（いつでも変えられる。経費・実績・給与明細などに出る名前）とよみがな（あいうえお順に並べるため） */}
       <form data-action-status={nameState.status} action={nameAction} className="member-card-row">
         <input type="hidden" name="member_id" value={props.id} />
         <label htmlFor={nameId} className="member-card-label">
-          表示名
+          表示名・よみがな
         </label>
         <div className="member-card-inline">
-          <input
-            id={nameId}
-            type="text"
-            name="display_name"
-            defaultValue={props.displayName ?? ''}
-            placeholder="例: 山田 太郎"
-            maxLength={50}
-          />
+          <div className="member-card-names">
+            <input
+              id={nameId}
+              type="text"
+              name="display_name"
+              defaultValue={props.displayName ?? ''}
+              placeholder="例: 山田 太郎"
+              maxLength={50}
+            />
+            <input
+              type="text"
+              name="display_name_kana"
+              defaultValue={props.displayNameKana ?? ''}
+              placeholder="よみがな（例: やまだ たろう）"
+              maxLength={50}
+              aria-label="よみがな"
+            />
+          </div>
           <SmallSubmit label="変更" secondary />
         </div>
       </form>

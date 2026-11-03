@@ -113,6 +113,12 @@ export default async function ApprovalsPage({
             交通費は出勤日ごとに 1 件ずつ届きます。立替者ごとの件数と合計を確かめて、まとめて承認できます。
             気になるものは、先に下の一覧から 1 件ずつ差し戻してください。
           </p>
+          {bulkTransport.some((expense) => (expense.note ?? '') !== '') && (
+            <p className="notice">
+              備考（いつもと違う日の事情）が書かれた交通費が{' '}
+              {bulkTransport.filter((expense) => (expense.note ?? '') !== '').length} 件あります。下の一覧の「備考」を確かめてから承認してください。
+            </p>
+          )}
           <BulkTransportForm
             expenseIds={bulkTransport.map((expense) => expense.id)}
             total={bulkTotal}
@@ -170,6 +176,12 @@ export default async function ApprovalsPage({
                   <dt>使用日</dt>
                   <dd>{formatDate(expense.usedOn)}</dd>
                 </div>
+                {expense.note !== null && expense.note !== '' && (
+                  <div className="approval-note">
+                    <dt>備考</dt>
+                    <dd>{expense.note}</dd>
+                  </div>
+                )}
                 <div>
                   <dt>勘定科目</dt>
                   <dd>{category?.name ?? '—'}</dd>

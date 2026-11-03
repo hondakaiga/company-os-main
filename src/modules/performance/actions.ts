@@ -20,11 +20,7 @@ import { redirect } from 'next/navigation'
 import { recordAudit } from '@/modules/audit/record'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
-import {
-  MAX_TRANSPORT_AMOUNT,
-  pickCalendarTransport,
-  type CalendarTransportCell,
-} from '@/modules/expenses/domain/transport'
+import { MAX_TRANSPORT_AMOUNT } from '@/modules/expenses/domain/transport'
 import { saveTransportExpenses } from '@/modules/expenses/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { checkbox, integer, requiredText, text } from '@/modules/shared/form-data'
@@ -55,7 +51,6 @@ import {
   insertSite,
   listBusinesses,
   listCarriers,
-  listDays,
   listSites,
   listSiteWeekOverrides,
   savePerformanceDay,
@@ -342,7 +337,7 @@ async function saveTransportFromPerformance(
     if (!result.ok) {
       return result.reason === 'transport_category_missing'
         ? '\n交通費は申請できませんでした（交通費を入れる勘定科目が見つかりません。管理者に伝えてください）。'
-        : '\n交通費は申請できませんでした。カレンダーから入れ直してください。'
+        : '\n交通費は申請できませんでした。経費 →「交通費」から入れ直してください。'
     }
     if (typeof result['skipped'] === 'number' && result['skipped'] > 0) {
       return '\nこの日の交通費はすでに申請済みのため、変えていません。'
@@ -366,7 +361,7 @@ async function saveTransportFromPerformance(
     return `\n交通費 ${target.amount.toLocaleString('ja-JP')} 円を申請しました。`
   } catch (cause) {
     console.error('[performance] 交通費の保存に失敗しました', cause)
-    return '\n交通費は申請できませんでした。カレンダーから入れ直してください。'
+    return '\n交通費は申請できませんでした。経費 →「交通費」から入れ直してください。'
   }
 }
 
@@ -1137,36 +1132,8 @@ export async function saveSubmissionScheduleAction(
     return failure('ほかの人の出勤予定を変更する権限がありません。')
   }
 
-  // カレンダーで入れた交通費（会社設定で有効なときだけ）。
-  // 先に検査して、誤りがあれば予定も保存しない（直してから 1 回で保存できるように）
-  const transportCells = readCalendarTransport(formData)
-  const transportPick =
-    transportCells.length > 0 &&
-    context.settings.performance_transport_input &&
-    can(context.access, 'expense.create')
-      ? pickCalendarTransport(transportCells, todayInJst())
-      : { rows: [], errors: [] }
-  // 交通費は「実績（稼働あり）を登録した日」だけ（利用者の運用、2026-10-13）。
-  // 内容をその日の現場名にするためでもある。画面でも欄を出さないが、ここでも確かめる
-  if (transportPick.rows.length > 0) {
-    const dates = transportPick.rows.map((row) => row.date).sort()
-    const workedDays = await listDays(context.organizationId, {
-      memberId,
-      from: dates[0],
-      to: dates[dates.length - 1],
-    })
-    const worked = new Set(workedDays.filter((day) => day.worked).map((day) => day.workDate))
-    for (const row of transportPick.rows) {
-      if (!worked.has(row.date)) {
-        transportPick.errors.push(
-          `${Number(row.date.slice(5, 7))}月${Number(row.date.slice(8, 10))}日: 実績（稼働あり）を登録した日だけ交通費を入れられます。先にその日の実績を登録してください。`,
-        )
-      }
-    }
-  }
-  if (transportPick.errors.length > 0) {
-    return failure(`交通費を確認してください。\n${transportPick.errors.join('\n')}`)
-  }
+  // 交通費はカレンダーでは受け付けない（2026-11-03 利用者の指示。経費 →「交通費」の 1 か所で入れる）。
+  // 古い画面から transport.<日付> が送られてきても読まない
 
   // 画面から送られるのは、選んだ日のチェックボックスだけ
   const dates = formData
@@ -1201,104 +1168,12 @@ export async function saveSubmissionScheduleAction(
   revalidatePath(SUMMARY_PATH)
   revalidatePath(PERFORMANCE_PATH)
 
-  const transportNote =
-    transportPick.rows.length === 0
-      ? ''
-      : await submitCalendarTransport(context, memberId, transportPick.rows)
-
   const saved = typeof result['required_days'] === 'number' ? result['required_days'] : dates.length
   return success(
     (saved === 0
       ? `${year}年${month}月の出勤予定を空にしました。この月は提出対象の日がありません。`
-      : `${year}年${month}月の出勤予定を ${saved} 日で保存しました。`) + transportNote,
+      : `${year}年${month}月の出勤予定を ${saved} 日で保存しました。`),
   )
-}
-
-/** カレンダーの交通費の欄を読む（`transport.<日付>` / `transport_route.<日付>` と、それぞれの開いたときの値）。 */
-function readCalendarTransport(formData: FormData): CalendarTransportCell[] {
-  return formData
-    .getAll('transport_dates')
-    .filter(
-      (value): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value),
-    )
-    .map((date) => ({
-      date,
-      amount: text(formData, `transport.${date}`) ?? '',
-      initial: text(formData, `transport_initial.${date}`) ?? '',
-      route: text(formData, `transport_route.${date}`) ?? '',
-      initialRoute: text(formData, `transport_route_initial.${date}`) ?? '',
-      // 申請済み以降の日は画面から送らない。万一送られても DB が書き換えない（skipped）
-      locked: false,
-    }))
-}
-
-/**
- * カレンダーで入れた交通費を申請する（入れた時点で申請。過ぎた日だけ）。
- *
- * 現場はその日の実績の最初の明細から取る（行き先の名前として残すため）。実績が無い日は空。
- * 保存と権限・状態の判定は交通費の画面と同じ DB 関数が行う。申請済み以降の日は変えない。
- *
- * @returns 結果の文の後ろに付ける一文（先頭に改行）
- */
-async function submitCalendarTransport(
-  context: Awaited<ReturnType<typeof requireMember>>,
-  memberId: string,
-  rows: ReadonlyArray<{ date: string; amount: number; route: string | null }>,
-): Promise<string> {
-  try {
-    // 交通費の「内容」はその日の現場名にする（利用者の指示 2026-10-13。区間は記録として残すが内容には使わない）。
-    // 交通費は実績を登録した日だけ入れられるので、その日の現場が必ずある
-    const dates = rows.map((row) => row.date).sort()
-    const days = await listDays(context.organizationId, {
-      memberId,
-      from: dates[0],
-      to: dates[dates.length - 1],
-    })
-    const siteOf = (date: string): string | null =>
-      days.find((day) => day.workDate === date)?.entries[0]?.siteId ?? null
-
-    const result = await saveTransportExpenses({
-      memberId,
-      rows: rows.map((row) => ({
-        used_on: row.date,
-        amount: row.amount,
-        site_id: siteOf(row.date),
-        // 現場が分からない日は、区間が内容に入らないよう「交通費」を行き先にする
-        destination: siteOf(row.date) === null ? '交通費' : null,
-        route: row.route,
-        round_trip: false,
-      })),
-      submit: true,
-    })
-
-    if (!result.ok) {
-      return result.reason === 'transport_category_missing'
-        ? '\n交通費は申請できませんでした（交通費を入れる勘定科目が見つかりません。管理者に伝えてください）。'
-        : '\n交通費は申請できませんでした。経費 →「交通費」の画面から入れてください。'
-    }
-
-    const skipped = typeof result['skipped'] === 'number' ? result['skipped'] : 0
-    const total = rows.reduce((sum, row) => sum + row.amount, 0)
-
-    await recordAudit(context, {
-      action: 'expense.transport_saved',
-      targetType: 'organization_member',
-      targetId: memberId,
-      after: { from: 'calendar', days: rows.length, total, submitted: true, skipped },
-    })
-    revalidatePath('/expenses')
-    revalidatePath('/expenses/transport')
-    revalidatePath('/approvals')
-
-    const applied = rows.length - skipped
-    return (
-      `\n交通費 ${applied} 日分を申請しました。` +
-      (skipped > 0 ? `（${skipped} 日はすでに申請済みのため変えていません）` : '')
-    )
-  } catch (cause) {
-    console.error('[performance] カレンダーの交通費の保存に失敗しました', cause)
-    return '\n交通費は申請できませんでした。経費 →「交通費」の画面から入れてください。'
-  }
 }
 
 // =============================================================================

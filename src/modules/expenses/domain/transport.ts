@@ -29,7 +29,12 @@ export interface TransportRow {
   /** 区間（例: 新宿〜町田）。 */
   route: string | null
   roundTrip: boolean
+  /** 備考（いつもと違う日の事情。例: 終電を逃しタクシー）。2026-11-03 利用者の指示 */
+  note?: string | null
 }
+
+/** 備考の長さの上限（DB の app.save_transport_expenses と同じ） */
+export const TRANSPORT_NOTE_MAX = 200
 
 /** 1 日の上限。桁の打ち間違いを止めるための値で、法律上の上限ではない。 */
 export const MAX_TRANSPORT_AMOUNT = 100_000
@@ -44,7 +49,7 @@ export const RECEIPT_REQUIRED_OVER = 30_000
 
 export interface TransportIssue {
   usedOn: string
-  field: 'amount' | 'destination' | 'route'
+  field: 'amount' | 'destination' | 'route' | 'note'
   message: string
 }
 
@@ -95,7 +100,17 @@ export function checkTransportRows(rows: readonly TransportRow[]): TransportChec
     const hasDetail =
       row.siteId !== null ||
       (row.destination !== null && row.destination !== '') ||
-      (row.route !== null && row.route !== '')
+      (row.route !== null && row.route !== '') ||
+      (row.note != null && row.note.trim() !== '')
+
+    if (row.note != null && row.note.trim().length > TRANSPORT_NOTE_MAX) {
+      issues.push({
+        usedOn: row.usedOn,
+        field: 'note',
+        message: `備考は ${TRANSPORT_NOTE_MAX} 文字までにしてください。`,
+      })
+      continue
+    }
 
     if (row.amount <= 0) {
       // 行き先だけ書いて金額を忘れた日は、入れ忘れとして拾う
@@ -103,7 +118,7 @@ export function checkTransportRows(rows: readonly TransportRow[]): TransportChec
         issues.push({
           usedOn: row.usedOn,
           field: 'amount',
-          message: '行き先を入れた日は、金額も入れてください。',
+          message: '行き先・区間・備考を入れた日は、金額も入れてください。',
         })
         continue
       }
@@ -231,81 +246,6 @@ export function isReceiptMissing(expense: {
   return true
 }
 
-/** カレンダーの 1 日ぶんの交通費の欄。 */
-export interface CalendarTransportCell {
-  date: string
-  /** 入力された値（全角数字・カンマを含みうる）。 */
-  amount: string
-  /** 画面を開いたときの値。変わっていない日は保存しない。 */
-  initial: string
-  /** 区間（日ごと）。 */
-  route: string
-  /** 画面を開いたときの区間。 */
-  initialRoute: string
-  /** 申請済み以降で書き換えられない日。 */
-  locked: boolean
-}
-
-export interface CalendarTransportPick {
-  rows: Array<{ date: string; amount: number; route: string | null }>
-  errors: string[]
-}
-
-/**
- * カレンダーで入れた交通費のうち、申請するものを選ぶ。
- *
- * - 申請できるのは今日までの日だけ（使っていない交通費を先に申請させない）
- * - 空欄・金額も区間も変わっていない日・申請済み以降の日は何もしない
- *   （空欄にしても消さない。消すときは交通費の画面で行う。誤って消える事故を防ぐため）
- * - 金額は 1 〜 100,000 円の整数。区間は必須
- */
-export function pickCalendarTransport(
-  cells: readonly CalendarTransportCell[],
-  today: string,
-): CalendarTransportPick {
-  const rows: Array<{ date: string; amount: number; route: string | null }> = []
-  const errors: string[] = []
-
-  for (const cell of cells) {
-    if (cell.locked) continue
-    const raw = normalizeAmount(cell.amount)
-    const route = cell.route.trim()
-    const unchanged =
-      raw === normalizeAmount(cell.initial) && route === cell.initialRoute.trim()
-    if (raw === '' || unchanged) continue
-
-    const label = `${Number(cell.date.slice(5, 7))}月${Number(cell.date.slice(8, 10))}日`
-    if (cell.date > today) {
-      errors.push(`${label}: まだ来ていない日の交通費は入れられません。`)
-      continue
-    }
-    if (!/^\d+$/.test(raw)) {
-      errors.push(`${label}: 交通費は数字で入れてください。`)
-      continue
-    }
-    // 区間は金額とセットで必須（金額の根拠。月末の集計で確かめるため）
-    if (route === '') {
-      errors.push(`${label}: 区間を入れてください（例: 新宿〜町田）。`)
-      continue
-    }
-    const amount = Number(raw)
-    if (amount <= 0 || amount > MAX_TRANSPORT_AMOUNT) {
-      errors.push(`${label}: 交通費は 1 〜 ${MAX_TRANSPORT_AMOUNT.toLocaleString('ja-JP')} 円で入れてください。`)
-      continue
-    }
-    rows.push({ date: cell.date, amount, route: route === '' ? null : route })
-  }
-
-  return { rows, errors }
-}
-
-/** 全角数字を半角にし、カンマ・空白・「円」を取り除く。 */
-function normalizeAmount(value: string): string {
-  return value
-    .replace(/[０-９]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0))
-    .replace(/[,，\s円]/g, '')
-}
-
 /** 月次集計の「交通費（社員別）」の 1 人ぶん。 */
 export interface TransportPerson<T extends { amount: number; usedOn: string; route: string | null }> {
   payerMemberId: string | null
@@ -361,7 +301,7 @@ export type PerformanceTransportField =
  *
  * - その日の交通費がまだ無い、または下書き・差戻しなら入力できる
  *   （初期値はその日の分、無ければ前回の分。毎日ほぼ同じ金額・区間のため）
- * - 申請済み・承認済みなどなら、金額と区間と状態を見せるだけ（直すのはカレンダー・管理者の差し戻し）
+ * - 申請済み・承認済みなどなら、金額と区間と状態を見せるだけ（直すのは経費 →「交通費」の画面・管理者の差し戻し）
  */
 export function performanceTransportField(
   today: TransportDayInput | null,

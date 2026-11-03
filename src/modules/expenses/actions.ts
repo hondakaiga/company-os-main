@@ -491,6 +491,7 @@ export async function saveTransportAction(
     destination: text(formData, `destination_${date}`),
     route: text(formData, `route_${date}`),
     roundTrip: formData.get(`round_trip_${date}`) === 'on',
+    note: text(formData, `note_${date}`),
   }))
 
   const checked = checkTransportRows(rows)
@@ -515,6 +516,7 @@ export async function saveTransportAction(
       destination: row.siteId === null && (row.destination ?? '') === '' ? '交通費' : row.destination,
       route: row.route,
       round_trip: row.roundTrip,
+      note: (row.note ?? '').trim() === '' ? null : (row.note ?? '').trim(),
     })),
     submit,
   })
@@ -528,6 +530,9 @@ export async function saveTransportAction(
     }
     if (result.reason === 'not_own_record') {
       return failure('ほかの人の交通費を入力する権限がありません。')
+    }
+    if (result.reason === 'note_too_long') {
+      return failure('備考は 200 文字までにしてください。')
     }
     if (result.reason === 'site_not_found') {
       return failure('選んだ現場が見つかりません。画面を再読み込みしてください。')

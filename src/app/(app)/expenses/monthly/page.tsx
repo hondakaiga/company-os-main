@@ -160,7 +160,7 @@ export default async function MonthlySummaryPage({
       <section className="panel">
         <div className="section-head">
           <h2>交通費（社員別）</h2>
-          <span className="muted">開くと日ごとの現場・区間が出ます</span>
+          <span className="muted">開くと日ごとの現場・区間・備考が出ます</span>
         </div>
 
         {transport.length === 0 ? (
@@ -193,6 +193,9 @@ export default async function MonthlySummaryPage({
                         >
                           {row.route === null || row.route === '' ? '区間なし' : row.route}
                         </span>
+                        {row.note !== null && row.note !== '' && (
+                          <span className="transport-note">備考: {row.note}</span>
+                        )}
                       </span>
                       <span className="transport-status">{EXPENSE_STATUS_LABELS[row.status]}</span>
                       <span className="transport-amount">{YEN.format(row.amount)} 円</span>

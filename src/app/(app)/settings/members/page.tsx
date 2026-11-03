@@ -155,6 +155,7 @@ export default async function MembersPage({
                 id={member.id}
                 email={member.invitedEmail}
                 displayName={member.displayName}
+                displayNameKana={member.displayNameKana}
                 role={
                   customRolesEnabled && member.customRoleId !== null
                     ? customRoleChoice(member.customRoleId)

@@ -1056,6 +1056,7 @@ export interface Database {
           user_id: string | null
           invited_email: string
           display_name: string | null
+          display_name_kana: string | null
           role: Database['app']['Enums']['member_role']
           department_id: string | null
           employee_code: string | null
@@ -1073,6 +1074,7 @@ export interface Database {
           user_id?: string | null
           invited_email: string
           display_name?: string | null
+          display_name_kana?: string | null
           role?: Database['app']['Enums']['member_role']
           department_id?: string | null
           employee_code?: string | null
@@ -1090,6 +1092,7 @@ export interface Database {
           user_id?: string | null
           invited_email?: string
           display_name?: string | null
+          display_name_kana?: string | null
           role?: Database['app']['Enums']['member_role']
           department_id?: string | null
           employee_code?: string | null

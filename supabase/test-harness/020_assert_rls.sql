@@ -1492,6 +1492,59 @@ begin
         and deleted_at is null) = 980,
     '金額が置き換わる');
 
+  raise notice '--- 交通費: 備考（044） ---';
+
+  r := public.save_transport_expenses(staff, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-02','amount',980,'route','新宿〜町田','round_trip',true,
+                            'note','  終電を逃しタクシー  ')
+       ), false);
+  perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false)
+      and (select note from public.expenses
+            where payer_member_id = staff and is_transport and used_on = '2026-11-02'
+              and deleted_at is null) = '終電を逃しタクシー',
+    '交通費の行に備考を入れられる（前後の空白は除く）');
+
+  -- 実績の登録画面からの保存は note のキーを送らない。入っている備考を消さない
+  r := public.save_transport_expenses(staff, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-02','amount',980,'route','新宿〜町田','round_trip',true)
+       ), false);
+  perform pg_temp.assert(
+    (select note from public.expenses
+      where payer_member_id = staff and is_transport and used_on = '2026-11-02'
+        and deleted_at is null) = '終電を逃しタクシー',
+    'note のキーが無い保存では、備考は変わらない');
+
+  r := public.save_transport_expenses(staff, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-02','amount',1500,'route','新宿〜町田','round_trip',true,
+                            'note','先の行'),
+         jsonb_build_object('used_on','2026-11-09','amount',980,'route','新宿〜町田','round_trip',true,
+                            'note', repeat('あ', 201))
+       ), false);
+  perform pg_temp.assert(coalesce(r ->> 'reason', '') = 'note_too_long'
+      and (select note from public.expenses
+            where payer_member_id = staff and is_transport and used_on = '2026-11-02'
+              and deleted_at is null) = '終電を逃しタクシー',
+    '備考は 200 文字まで（超えた行があれば、先の行も含めて何も変えない）');
+
+  r := public.save_transport_expenses(staff, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-02','amount',980,'route','新宿〜町田','round_trip',true,
+                            'note','')
+       ), false);
+  perform pg_temp.assert(
+    (select note is null from public.expenses
+      where payer_member_id = staff and is_transport and used_on = '2026-11-02'
+        and deleted_at is null),
+    '備考を空にして保存すると消える');
+
+  r := public.save_transport_expenses(staff, jsonb_build_array(
+         jsonb_build_object('used_on','2026-11-08','amount',0,'note','金額なしの備考')
+       ), false);
+  perform pg_temp.assert(
+    not exists (select 1 from public.expenses
+                 where payer_member_id = staff and is_transport and used_on = '2026-11-08'
+                   and deleted_at is null),
+    '金額の無い日は、備考だけでは行を作らない');
+
   raise notice '--- 交通費: 申請したら触らせない ---';
 
   r := public.save_transport_expenses(staff, jsonb_build_array(

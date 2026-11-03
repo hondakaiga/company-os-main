@@ -140,7 +140,10 @@ export async function changeMemberRole(
   return success(`${target?.displayName ?? target?.invitedEmail ?? 'メンバー'} を「${roleName}」にしました。`)
 }
 
-/** 表示名を変える（オーナーのみ。空欄にするとメールアドレスで表示される）。 */
+/**
+ * 表示名とよみがなを変える（オーナーのみ。表示名を空欄にするとメールアドレスで表示される）。
+ * よみがなは、実績の社員別などをあいうえお順に並べるために使う（044。2026-11-03）。
+ */
 export async function changeMemberDisplayName(
   _previous: ActionResult,
   formData: FormData,
@@ -151,9 +154,15 @@ export async function changeMemberDisplayName(
   const memberId = requiredText(formData, 'member_id')
   const raw = text(formData, 'display_name')
   const displayName = raw === null ? null : raw.trim()
+  // よみがなの欄が無いフォーム（044 より前の画面）から来たときは、よみがなを変えない
+  const hasKana = formData.has('display_name_kana')
+  const kanaRaw = (text(formData, 'display_name_kana') ?? '').trim()
 
   if (displayName !== null && displayName.length > 50) {
     return failure('表示名は 50 文字までです。', { display_name: '50 文字までにしてください。' })
+  }
+  if (kanaRaw.length > 50) {
+    return failure('よみがなは 50 文字までです。', { display_name_kana: '50 文字までにしてください。' })
   }
 
   const members = await listMembers(context.organizationId)
@@ -161,21 +170,28 @@ export async function changeMemberDisplayName(
   if (target === undefined) return failure('対象のメンバーが見つかりません。')
 
   const next = displayName === '' ? null : displayName
-  if ((target.displayName ?? null) === next) return success('表示名は変わっていません。')
+  const nextKana = hasKana ? (kanaRaw === '' ? null : kanaRaw) : target.displayNameKana
+  const nameChanged = (target.displayName ?? null) !== next
+  const kanaChanged = (target.displayNameKana ?? null) !== nextKana
+  if (!nameChanged && !kanaChanged) return success('表示名・よみがなは変わっていません。')
 
-  await updateMember(context.organizationId, memberId, context.userId, { display_name: next })
+  await updateMember(context.organizationId, memberId, context.userId, {
+    ...(nameChanged ? { display_name: next } : {}),
+    ...(kanaChanged ? { display_name_kana: nextKana } : {}),
+  })
 
   await recordAudit(context, {
     action: 'member.display_name_changed',
     targetType: 'organization_member',
     targetId: memberId,
-    before: { display_name: target.displayName },
-    after: { display_name: next },
+    before: { display_name: target.displayName, display_name_kana: target.displayNameKana },
+    after: { display_name: next, display_name_kana: nextKana },
   })
 
   // 表示名は多くの画面に出るため、レイアウトごと読み直させる
   revalidatePath('/', 'layout')
 
+  if (!nameChanged) return success(`${target.displayName ?? target.invitedEmail} のよみがなを${nextKana === null ? '消しました' : `「${nextKana}」にしました`}。`)
   return success(
     next === null
       ? `${target.invitedEmail} の表示名を消しました（メールアドレスで表示されます）。`

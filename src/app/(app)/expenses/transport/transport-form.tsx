@@ -22,6 +22,7 @@ import { useFormStatus } from 'react-dom'
 
 import { saveTransportAction } from '@/modules/expenses/actions'
 import { EXPENSE_STATUS_LABELS, type ExpenseStatus } from '@/modules/expenses/domain/expense'
+import { TRANSPORT_NOTE_MAX } from '@/modules/expenses/domain/transport'
 import { IDLE, type ActionResult } from '@/modules/shared/action-result'
 
 const YEN = new Intl.NumberFormat('ja-JP')
@@ -42,6 +43,8 @@ export interface TransportDay {
     destination: string | null
     route: string | null
     roundTrip: boolean
+    /** 備考（いつもと違う日の事情。2026-11-03） */
+    note: string | null
   } | null
 }
 
@@ -138,6 +141,8 @@ export function TransportForm({
   const [siteIds, setSiteIds] = useState<Record<string, string>>(() => fromSaved((saved) => saved.siteId))
   const [destinations, setDestinations] = useState<Record<string, string>>(() => fromSaved((saved) => saved.destination))
   const [roundTrips, setRoundTrips] = useState<Record<string, boolean>>(() => fromSaved((saved) => saved.roundTrip))
+  // 備考は日ごとの事情なので、「出勤日すべてに入れる」では写さない
+  const [notes, setNotes] = useState<Record<string, string>>(() => fromSaved((saved) => saved.note))
 
   /**
    * 同じ金額・行き先・区間・往復を、まだ入れていない出勤日すべてに入れる。
@@ -191,6 +196,7 @@ export function TransportForm({
                 区間<span className="required"> ※必須</span>
               </th>
               <th>往復</th>
+              <th>備考</th>
               <th>状態</th>
             </tr>
           </thead>
@@ -295,6 +301,21 @@ export function TransportForm({
                   </td>
 
                   <td>
+                    {editable ? (
+                      <input
+                        name={`note_${day.date}`}
+                        value={notes[day.date] ?? ''}
+                        onChange={(event) => setNotes((current) => ({ ...current, [day.date]: event.target.value }))}
+                        placeholder="例: 終電を逃しタクシー"
+                        maxLength={TRANSPORT_NOTE_MAX}
+                        aria-label={`${day.day} 日の備考`}
+                      />
+                    ) : (
+                      (saved?.note ?? '—')
+                    )}
+                  </td>
+
+                  <td>
                     {saved === null ? (
                       <span className="muted">—</span>
                     ) : (
@@ -311,7 +332,7 @@ export function TransportForm({
               <td className="amount">
                 <strong>{YEN.format(total)} 円</strong>
               </td>
-              <td colSpan={4} />
+              <td colSpan={5} />
             </tr>
           </tfoot>
         </table>

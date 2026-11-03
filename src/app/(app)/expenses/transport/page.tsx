@@ -131,6 +131,7 @@ export default async function TransportPage({
               destination: saved.destination,
               route: saved.route,
               roundTrip: saved.roundTrip,
+              note: saved.note,
             },
     })
   }

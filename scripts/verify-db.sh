@@ -56,3 +56,7 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/030_assert_line
 echo "== 有料オプションの鍵と役職（043） =="
 # 鍵が無いと役職を作れない・役職のできることだけが許される・鍵を取り消すと member に戻ることを確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/034_assert_custom_roles.sql
+
+echo "== メンバーのよみがな（044） =="
+# よみがなを直せるのはオーナーだけ・50 文字まで・他社から直せないことを確かめる。
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/035_assert_member_kana.sql

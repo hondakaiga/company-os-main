@@ -14,6 +14,8 @@ const memberRowSchema = z.object({
   employee_code: z.string().nullable(),
   // 役職（043）。043 を流す前の DB では無い
   custom_role_id: z.string().nullable().optional(),
+  // よみがな（044）。044 を流す前の DB では無い
+  display_name_kana: z.string().nullable().optional(),
   is_active: z.boolean(),
   deleted_at: z.string().nullable(),
   created_at: z.string(),
@@ -24,6 +26,8 @@ export interface Member {
   userId: string | null
   invitedEmail: string
   displayName: string | null
+  /** よみがな（あいうえお順に並べるため。044） */
+  displayNameKana: string | null
   role: MemberRole
   /** 役職（鍵のある会社だけで使う。ADR 0030） */
   customRoleId: string | null
@@ -46,8 +50,9 @@ export async function listMembers(organizationId: string): Promise<Member[]> {
       .is('deleted_at', null)
       .order('created_at', { ascending: true })
 
-  let { data, error } = await read(`${columns}, custom_role_id`)
-  // 043 を流す前の DB（役職の列が無い）でも一覧は出す
+  let { data, error } = await read(`${columns}, custom_role_id, display_name_kana`)
+  // 043・044 を流す前の DB（役職・よみがなの列が無い）でも一覧は出す
+  if (error?.code === '42703') ({ data, error } = await read(`${columns}, custom_role_id`))
   if (error?.code === '42703') ({ data, error } = await read(columns))
 
   if (error) throw new Error(`メンバーの取得に失敗しました: ${error.message}`)
@@ -60,6 +65,7 @@ export async function listMembers(organizationId: string): Promise<Member[]> {
       userId: row.user_id,
       invitedEmail: row.invited_email,
       displayName: row.display_name,
+      displayNameKana: row.display_name_kana ?? null,
       role: row.role,
       customRoleId: row.custom_role_id ?? null,
       employeeCode: row.employee_code,
@@ -101,6 +107,7 @@ export async function updateMember(
   patch: {
     role?: MemberRole
     custom_role_id?: string | null
+    display_name_kana?: string | null
     is_active?: boolean
     display_name?: string | null
     employee_code?: string | null
