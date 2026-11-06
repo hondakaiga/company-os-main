@@ -184,6 +184,8 @@ export function ScheduleEditor({
       const date = (event.target as Element | null)?.closest<HTMLElement>('[data-date]')?.dataset.date
       if (date === undefined) return
       end()
+      // 新しく触った = 前のなぞりのクリックはもう来ない。すぐ次の日を押したときに、そのタップを捨てないように戻す
+      suppressClickUntil.current = 0
       const trace: Trace = {
         pointerId: event.pointerId,
         pointerType: event.pointerType,
