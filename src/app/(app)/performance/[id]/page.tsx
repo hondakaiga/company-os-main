@@ -164,7 +164,7 @@ export default async function PerformanceDayPage({
           <dt>備考</dt>
           <dd>{day.note ?? '—'}</dd>
 
-          <dt>登録</dt>
+          <dt>提出</dt>
           <dd>{formatJstDateTime(day.createdAt)}</dd>
 
           <dt>最終更新</dt>

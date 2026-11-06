@@ -22,12 +22,22 @@
  *   「月〜金」「土日」「全部」「前月と同じ」をひと押しで入れられるようにする。
  *   入れたあとで個別に直せるので、合わない日があっても困らない。
  *
+ * 【なぞって選ぶ】（2026-11-06 利用者の指示「シフト（カレンダー）が手打ちがめんどい」）
+ *   変則シフトは曜日のボタンでは入らないため、指（マウス）でなぞった日をまとめて付ける／外す。
+ *   - スマホ: 日付を少し長押し（0.25 秒）してから、指を離さずになぞる。
+ *     すぐ動かしたときは、いつもどおり画面のスクロールになる（縦にスクロールする画面なので、
+ *     触っただけで選び始めると、カレンダーの上でスクロールできなくなる）
+ *   - パソコン: 押したまま別の日へ動かす
+ *   - なぞり始めた日が外れていれば「付ける」、付いていれば「外す」（domain の paintDates）
+ *   - 1 日だけ押すのは今までどおり（チェックボックスの切り替え）
+ *   「1 週目の曜日をくり返す」も足した（1 週だけなぞって、毎週同じ形にする）。
+ *
  * 【保存するまで変わらない】
  *   押しただけでは何も起きない。最後に 1 回保存する。
  *   押すたびに保存すると、途中で離れたときに中途半端な予定が残る。
  */
 
-import { useActionState, useMemo, useState } from 'react'
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { saveSubmissionScheduleAction } from '@/modules/performance/actions'
@@ -36,6 +46,9 @@ import {
   copyDaysToMonth,
   datesOfWeekdays,
   datesInMonth,
+  firstFullWeek,
+  paintDates,
+  repeatWeekPattern,
 } from '@/modules/performance/domain/schedule'
 import { WEEKDAYS, WEEKDAY_LABELS } from '@/modules/performance/domain/submission'
 import { IDLE } from '@/modules/shared/action-result'
@@ -48,6 +61,23 @@ function SaveButton({ count }: { count: number }) {
       {pending ? '保存しています…' : `この月の出勤予定を保存する（${count} 日）`}
     </button>
   )
+}
+
+/** スマホで、なぞり始めるまでの長押しの時間（ミリ秒）。短すぎるとスクロールと区別できない */
+const LONG_PRESS_MS = 250
+/** 長押しの前にこれ以上動いたらスクロールとみなす（px） */
+const SCROLL_SLOP_PX = 10
+
+interface Trace {
+  pointerId: number
+  pointerType: string
+  anchor: string
+  mode: 'add' | 'remove'
+  active: boolean
+  startX: number
+  startY: number
+  timer: ReturnType<typeof setTimeout> | null
+  visited: Set<string>
 }
 
 /** 過ぎた日（今日を含む）の実績の状態。カレンダーのマスに出す。 */
@@ -100,6 +130,130 @@ export function ScheduleEditor({
   }
 
   const replaceWith = (dates: readonly string[]): void => setSelected(new Set(dates))
+
+  // ── なぞって選ぶ ─────────────────────────────────────
+  const tableRef = useRef<HTMLTableElement>(null)
+  const selectedRef = useRef(selected)
+  useEffect(() => {
+    selectedRef.current = selected
+  }, [selected])
+  const traceRef = useRef<Trace | null>(null)
+  // なぞり終えた直後のクリックで、最初の日が元に戻らないようにする
+  const suppressClickUntil = useRef(0)
+  const [tracing, setTracing] = useState(false)
+
+  useEffect(() => {
+    const table = tableRef.current
+    if (table === null) return undefined
+
+    const dateAt = (x: number, y: number): string | null => {
+      const element = document.elementFromPoint(x, y)
+      if (element === null || !table.contains(element)) return null
+      return element.closest<HTMLElement>('[data-date]')?.dataset.date ?? null
+    }
+
+    const paint = (date: string | null): void => {
+      const trace = traceRef.current
+      if (trace === null || date === null || trace.visited.has(date)) return
+      trace.visited.add(date)
+      setSelected((current) => paintDates(current, [date], trace.mode))
+    }
+
+    const begin = (): void => {
+      const trace = traceRef.current
+      if (trace === null || trace.active) return
+      trace.active = true
+      trace.timer = null
+      setTracing(true)
+      paint(trace.anchor)
+      // 対応している端末では、なぞり始めを短い振動で知らせる
+      if (trace.pointerType !== 'mouse') navigator.vibrate?.(10)
+    }
+
+    const end = (): void => {
+      const trace = traceRef.current
+      if (trace === null) return
+      if (trace.timer !== null) clearTimeout(trace.timer)
+      if (trace.active) suppressClickUntil.current = performance.now() + 500
+      traceRef.current = null
+      setTracing(false)
+    }
+
+    const onPointerDown = (event: PointerEvent): void => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return
+      const date = (event.target as Element | null)?.closest<HTMLElement>('[data-date]')?.dataset.date
+      if (date === undefined) return
+      end()
+      const trace: Trace = {
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        anchor: date,
+        mode: selectedRef.current.has(date) ? 'remove' : 'add',
+        active: false,
+        startX: event.clientX,
+        startY: event.clientY,
+        timer: null,
+        visited: new Set(),
+      }
+      traceRef.current = trace
+      if (event.pointerType !== 'mouse') trace.timer = setTimeout(begin, LONG_PRESS_MS)
+    }
+
+    const onPointerMove = (event: PointerEvent): void => {
+      const trace = traceRef.current
+      if (trace === null || event.pointerId !== trace.pointerId) return
+      if (!trace.active) {
+        if (trace.pointerType === 'mouse') {
+          const date = dateAt(event.clientX, event.clientY)
+          if (date !== null && date !== trace.anchor) {
+            begin()
+            paint(date)
+          }
+        } else if (Math.hypot(event.clientX - trace.startX, event.clientY - trace.startY) > SCROLL_SLOP_PX) {
+          // 長押しの前に動いた = スクロールしたい。なぞるのはやめる
+          end()
+        }
+        return
+      }
+      paint(dateAt(event.clientX, event.clientY))
+    }
+
+    // なぞっている間だけ、画面のスクロールを止める（passive: false でないと止められない）
+    const onTouchMove = (event: TouchEvent): void => {
+      if (traceRef.current?.active === true) event.preventDefault()
+    }
+    const onContextMenu = (event: Event): void => {
+      if (traceRef.current !== null) event.preventDefault()
+    }
+    const onClickCapture = (event: MouseEvent): void => {
+      if (performance.now() < suppressClickUntil.current) {
+        event.preventDefault()
+        event.stopPropagation()
+        suppressClickUntil.current = 0
+      }
+    }
+
+    table.addEventListener('pointerdown', onPointerDown)
+    table.addEventListener('touchmove', onTouchMove, { passive: false })
+    table.addEventListener('contextmenu', onContextMenu)
+    table.addEventListener('click', onClickCapture, true)
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    return () => {
+      end()
+      table.removeEventListener('pointerdown', onPointerDown)
+      table.removeEventListener('touchmove', onTouchMove)
+      table.removeEventListener('contextmenu', onContextMenu)
+      table.removeEventListener('click', onClickCapture, true)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+    }
+  }, [])
+
+  const sampleWeek = useMemo(() => firstFullWeek(year, month), [year, month])
+  const repeated = repeatWeekPattern(selected, sampleWeek, year, month)
 
   /**
    * マスに出す実績の状態（今日までの日だけ）。
@@ -174,13 +328,26 @@ export function ScheduleEditor({
         >
           前月と同じにする（{previousDates.length} 日）
         </button>
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => replaceWith(repeated)}
+          disabled={repeated.length === 0}
+        >
+          1 週目（{Number(sampleWeek[0]?.slice(8, 10))}〜{Number(sampleWeek[6]?.slice(8, 10))} 日）の曜日をくり返す
+        </button>
         <button type="button" className="button secondary" onClick={() => replaceWith([])}>
           全部外す
         </button>
       </div>
 
+      <p className="hint">
+        日付は押すたびに付く／外れます。まとめて選ぶときは、日付を少し長押ししてから、指を離さずになぞってください
+        （パソコンは押したまま動かす）。外れている日から始めると付き、付いている日から始めると外れます。
+      </p>
+
       <div className="table-scroll">
-        <table className="calendar schedule">
+        <table ref={tableRef} className={tracing ? 'calendar schedule is-tracing' : 'calendar schedule'}>
           <caption className="visually-hidden">
             {memberName}の{year}年{month}月の出勤予定
           </caption>
@@ -202,6 +369,7 @@ export function ScheduleEditor({
                   ) : (
                     <td
                       key={cell.date}
+                      data-date={cell.date}
                       className={[
                         'cal-cell',
                         'sched-cell',

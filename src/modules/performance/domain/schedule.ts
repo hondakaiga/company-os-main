@@ -110,6 +110,61 @@ export function copyDaysToMonth(
   return [...days].sort((a, b) => a - b).map((day) => formatDate(year, month, day))
 }
 
+/**
+ * その月の最初の「月曜〜日曜がそろった週」の 7 日（2026-11-06）。
+ *
+ * 「1 週目の曜日をくり返す」に使う。月の初めの欠けた週を使うと、
+ * 前の月にはみ出した曜日の分が分からないため、そろった最初の週を見本にする。
+ * どの月も 28 日以上あるので、そろった週は必ず 1 つはある。
+ */
+export function firstFullWeek(year: number, month: number): string[] {
+  const dates = datesInMonth(year, month)
+  const start = dates.findIndex((date) => weekdayIndex(date) === 0)
+  return dates.slice(start, start + 7)
+}
+
+/**
+ * 見本の週で選んだ曜日を、その月の全部の週にくり返した日（置き換える）。
+ *
+ * 見本の週で 1 日も選んでいなければ空を返す（画面ではボタンを押せなくする）。
+ */
+export function repeatWeekPattern(
+  selected: ReadonlySet<string>,
+  weekDates: readonly string[],
+  year: number,
+  month: number,
+): string[] {
+  const weekdays = weekDates
+    .filter((date) => selected.has(date))
+    .map((date) => WEEKDAYS[weekdayIndex(date)])
+    .filter((weekday): weekday is Weekday => weekday !== undefined)
+  if (weekdays.length === 0) return []
+  return datesOfWeekdays(year, month, weekdays)
+}
+
+/**
+ * なぞった日をまとめて付ける／外す（2026-11-06 利用者の指示
+ * 「シフト（カレンダー）が手打ちがめんどい」→ なぞって選ぶ）。
+ *
+ * なぞり始めた日が外れていれば「付ける」、付いていれば「外す」。途中の日はすべて同じ向きにそろえる
+ * （1 日ずつ反転させると、なぞった道すじが市松模様になって使えない）。
+ * 変わらないときは同じ集まりを返す（画面を描き直さないため）。
+ */
+export function paintDates(
+  selected: ReadonlySet<string>,
+  dates: readonly string[],
+  mode: 'add' | 'remove',
+): ReadonlySet<string> {
+  const changes = dates.filter((date) => (mode === 'add' ? !selected.has(date) : selected.has(date)))
+  if (changes.length === 0) return selected
+  const next = new Set(selected)
+  for (const date of changes) {
+    if (mode === 'add') next.add(date)
+    else next.delete(date)
+  }
+  return next
+}
+
 export function buildScheduleMonth(input: ScheduleInput): ScheduleMonth {
   const total = daysInMonth(input.year, input.month)
   const cells: ScheduleCell[] = []

@@ -52,6 +52,7 @@ import {
 import { BusinessTabs } from '@/components/business-tabs'
 import { LineChart } from '@/components/line-chart'
 import { MonthCalendarTable } from '@/components/month-calendar'
+import { formatJstShortMinute } from '@/modules/shared/domain/date-time'
 
 export const metadata = { title: '登録者別の実績' }
 
@@ -427,6 +428,7 @@ export default async function PerformanceMemberPage({
                 <tr>
                   <th>使用日</th>
                   <th>稼働</th>
+                  <th>提出</th>
                   <th>内訳</th>
                   {itemSet.visible.map((item) => (
                     <th key={item} className="amount">
@@ -460,6 +462,8 @@ export default async function PerformanceMemberPage({
                           <span className="badge">稼働なし</span>
                         )}
                       </td>
+                      {/* 提出した時刻（分まで。2026-11-06 利用者の指示） */}
+                      <td className="nowrap">{formatJstShortMinute(day.createdAt)}</td>
                       <td>
                         {day.entries.length === 0 ? (
                           <span className="muted">—</span>

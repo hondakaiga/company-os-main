@@ -473,12 +473,13 @@ export async function getDay(
 export async function listDayRecordsInRange(
   organizationId: string,
   range: { from: string; to: string },
-): Promise<Array<{ memberId: string; worked: boolean; workDate: string }>> {
+): Promise<Array<{ memberId: string; worked: boolean; workDate: string; submittedAt: string }>> {
   const supabase = await createClient()
 
+  // created_at は提出した時刻（本日の提出状況に分まで出す。2026-11-06）
   const { data, error } = await supabase
     .from('performance_days')
-    .select('member_id, worked, work_date')
+    .select('member_id, worked, work_date, created_at')
     .eq('organization_id', organizationId)
     .gte('work_date', range.from)
     .lte('work_date', range.to)
@@ -487,9 +488,16 @@ export async function listDayRecordsInRange(
   if (error) throw new Error(`提出状況の取得に失敗しました: ${error.message}`)
 
   return z
-    .array(z.object({ member_id: z.string(), worked: z.boolean(), work_date: z.string() }))
+    .array(
+      z.object({ member_id: z.string(), worked: z.boolean(), work_date: z.string(), created_at: z.string() }),
+    )
     .parse(data ?? [])
-    .map((row) => ({ memberId: row.member_id, worked: row.worked, workDate: row.work_date }))
+    .map((row) => ({
+      memberId: row.member_id,
+      worked: row.worked,
+      workDate: row.work_date,
+      submittedAt: row.created_at,
+    }))
 }
 
 /** その日に登録がある人（提出状況の突合に使う）。 */

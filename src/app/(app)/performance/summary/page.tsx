@@ -61,6 +61,7 @@ import { BusinessTabs } from '@/components/business-tabs'
 import { LineChart, Sparkline } from '@/components/line-chart'
 
 import { DayDecisionButton } from './day-decision'
+import { formatJstTime } from '@/modules/shared/domain/date-time'
 
 export const metadata = { title: '実績の全体' }
 
@@ -198,6 +199,9 @@ export default async function PerformanceSummaryPage({
     exceptions.filter((row) => row.workDate === date)
 
   const todayRecords = recordsOn(today)
+  // 本日提出した時刻（分まで）。提出状況の表で、状態の下に出す
+  const submittedAtToday = (memberId: string): string | null =>
+    dayRecords.find((row) => row.workDate === today && row.memberId === memberId)?.submittedAt ?? null
   const yesterdayRecords = recordsOn(yesterday)
   const todayExceptions = exceptionsOn(today)
   const yesterdayExceptions = exceptionsOn(yesterday)
@@ -343,6 +347,11 @@ export default async function PerformanceSummaryPage({
                           <span className={tone === 'none' ? 'badge' : `badge tone-${tone}`}>
                             {SUBMISSION_STATE_LABELS[row.state]}
                           </span>
+                          {submittedAtToday(row.memberId) !== null && (
+                            <span className="submitted-time">
+                              {formatJstTime(submittedAtToday(row.memberId))} 提出
+                            </span>
+                          )}
                         </td>
                         <td className="amount">{own?.workedDays ?? 0}</td>
                         {!overview && (

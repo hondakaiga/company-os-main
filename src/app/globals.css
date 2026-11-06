@@ -2654,3 +2654,13 @@ td.gap-cell .badge { margin: 2px 4px 2px 0; }
 /* 実績の集計: 社員別の表の並べ方（表の見出しのすぐ下。小さめのボタンで並べる） */
 .member-sort { margin-bottom: 12px; }
 .member-sort .button { font-size: 0.85rem; padding: 6px 12px; }
+
+/* 時刻など、折り返すと読みにくい短い値 */
+.nowrap { white-space: nowrap; }
+/* 本日の提出状況: 状態の下に提出した時刻 */
+.submitted-time { display: block; margin-top: 2px; font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; }
+
+/* 出勤予定のカレンダー: なぞって選ぶ（2026-11-06）。長押しで文字の選択・メニューが出ないようにする */
+table.calendar.schedule { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+table.calendar.schedule.is-tracing .sched-cell { cursor: crosshair; }
+table.calendar.schedule.is-tracing { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; border-radius: 6px; }
