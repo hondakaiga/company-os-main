@@ -2755,4 +2755,5 @@ a.history-cell:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .history-swatch.is-not-submitted { background: var(--warning-tint); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
 .history-swatch.is-late { background: var(--surface); }
 .history-swatch.is-excluded { background: transparent; }
+.history-swatch.is-extra { border: 1px dashed color-mix(in srgb, var(--success) 50%, transparent); }
 .history-quiet { margin-top: 12px; }

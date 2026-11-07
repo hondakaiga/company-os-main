@@ -194,6 +194,7 @@ export default async function SubmissionHistoryPage({
     exceptions,
   })
 
+  const unsetIds = new Set(unset.map((member) => member.memberId))
   const readingOf = (memberId: string): string => {
     const member = members.find((item) => item.id === memberId)
     return member?.displayNameKana ?? member?.displayName ?? member?.invitedEmail ?? ''
@@ -316,6 +317,10 @@ export default async function SubmissionHistoryPage({
             <span className="history-swatch is-excluded" />
             対象外
           </li>
+          <li>
+            <span className="history-swatch is-submitted-worked is-extra" />
+            点線: 対象外の日に提出
+          </li>
         </ul>
 
         {shown.length === 0 ? (
@@ -332,15 +337,23 @@ export default async function SubmissionHistoryPage({
                     {history.rate === null ? '—' : `${history.rate}%`}
                   </span>
                 </header>
-                <p className="history-counts">
-                  <span className={history.notSubmittedDays > 0 ? 'is-missing' : undefined}>
-                    未提出 {history.notSubmittedDays} 日
-                  </span>
-                  <span>遅れ {history.lateDays} 日</span>
-                  <span>
-                    提出 {history.submittedDays} / {history.targetDays} 日
-                  </span>
-                </p>
+                {unsetIds.has(history.memberId) ? (
+                  <p className="history-counts">
+                    <span>提出設定がまだ</span>
+                    <span>出した日 {history.cells.filter((cell) => cell.dayId !== null).length} 日</span>
+                    <span>遅れ {history.lateDays} 日</span>
+                  </p>
+                ) : (
+                  <p className="history-counts">
+                    <span className={history.notSubmittedDays > 0 ? 'is-missing' : undefined}>
+                      未提出 {history.notSubmittedDays} 日
+                    </span>
+                    <span>遅れ {history.lateDays} 日</span>
+                    <span>
+                      提出 {history.submittedDays} / {history.targetDays} 日
+                    </span>
+                  </p>
+                )}
                 <MiniCalendar history={history} canManage={canManage} today={today} />
               </article>
             ))}
