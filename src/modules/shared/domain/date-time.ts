@@ -48,3 +48,10 @@ export function formatJstTime(iso: string | null): string {
   if (p === null) return '—'
   return `${p.hour}:${p.minute}`
 }
+
+/** 2026-11-06T15:05:00Z → 2026-11-07（日本時間の日付。遅れて提出したかを見るのに使う） */
+export function jstDateOf(iso: string): string | null {
+  const p = jstParts(iso)
+  if (p === null) return null
+  return `${p.year}-${p.month}-${p.day}`
+}

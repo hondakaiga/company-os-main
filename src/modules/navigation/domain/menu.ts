@@ -107,6 +107,8 @@ const SECTIONS: SectionDefinition[] = [
       { href: '/performance/schedule', label: 'カレンダー', capability: 'performance.create' },
       // 全体サマリーと提出状況。組織全体を見られる人だけ
       { href: '/performance/summary', label: '全体', capability: 'performance.view_all' },
+      // 過去の提出の見える化（2026-11-07）。日ごとの提出・未提出・遅れを社員ごとのカレンダーで見る
+      { href: '/performance/submissions', label: '提出履歴', capability: 'performance.view_all' },
       // 月ごとの集計。会社設定で月次を使わない会社には出さない（ADR 0029）
       { href: '/performance/carriers', label: '内訳', capability: 'performance.view_all', featureFlag: 'performanceMonthly' },
       // 週次の集計（029）。キャリアごと・会社ごと・現場ごとのタブ。週次を使わない会社には出さない（ADR 0029）

@@ -451,6 +451,9 @@ export default async function PerformanceSummaryPage({
             )}
           </>
         )}
+        <p className="muted">
+          過去の日の提出・未提出・遅れは <Link href="/performance/submissions">提出履歴</Link> で月ごとに見られます。
+        </p>
       </section>
 
       {/* 月ごとの集計を使わない会社では、ここから下（月の数字・推移・社員別）を出さない（ADR 0029） */}

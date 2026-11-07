@@ -2664,3 +2664,95 @@ td.gap-cell .badge { margin: 2px 4px 2px 0; }
 table.calendar.schedule { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 table.calendar.schedule.is-tracing .sched-cell { cursor: crosshair; }
 table.calendar.schedule.is-tracing { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; border-radius: 6px; }
+
+/* ── 提出履歴（2026-11-07）。社員ごとに 7 列の小さなカレンダーを並べる ───────── */
+.history-head-row { flex-wrap: wrap; gap: 8px 16px; }
+.history-head-row .member-sort { margin-bottom: 0; }
+.history-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 4px 0 16px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.history-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.history-swatch {
+  position: relative;
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+.history-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  gap: 12px;
+}
+.history-card {
+  padding: 14px 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.history-card.has-missing { box-shadow: inset 3px 0 0 var(--warning); }
+.history-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.history-name { font-weight: 700; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.history-name:hover { color: var(--accent); }
+.history-rate { font-family: var(--font-display); font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.history-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 2px 0 10px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.history-counts .is-missing { color: var(--warning); font-weight: 700; }
+.history-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.history-head { text-align: center; font-size: 0.68rem; color: var(--text-faint); padding-bottom: 2px; }
+.history-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+  text-decoration: none;
+}
+.history-cell.is-blank { visibility: hidden; }
+.history-cell.is-submitted-worked { background: var(--success-tint); color: var(--success); font-weight: 700; }
+.history-cell.is-submitted-not-worked { background: var(--surface-head); color: var(--text-muted); }
+.history-cell.is-not-submitted { background: var(--warning-tint); color: var(--warning); font-weight: 700; border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
+.history-cell.is-excluded { color: var(--text-faint); }
+.history-cell.is-pending { border: 1px dashed var(--border-strong); color: var(--text-muted); }
+.history-cell.is-future { opacity: 0.45; }
+.history-cell.is-extra { border: 1px dashed color-mix(in srgb, var(--success) 50%, transparent); }
+.history-cell.is-today { box-shadow: 0 0 0 2px var(--accent); }
+/* 遅れて提出: 右上の小さな点 */
+.history-cell.is-late::after,
+.history-swatch.is-late::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+a.history-cell:hover { filter: brightness(0.96); box-shadow: 0 0 0 1px var(--border-strong); }
+a.history-cell:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.history-swatch.is-submitted-worked { background: var(--success-tint); border-color: color-mix(in srgb, var(--success) 35%, transparent); }
+.history-swatch.is-submitted-not-worked { background: var(--surface-head); }
+.history-swatch.is-not-submitted { background: var(--warning-tint); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
+.history-swatch.is-late { background: var(--surface); }
+.history-swatch.is-excluded { background: transparent; }
+.history-quiet { margin-top: 12px; }

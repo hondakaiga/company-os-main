@@ -1010,23 +1010,85 @@ export async function listSubmissionExceptionRange(
 ): Promise<DatedSubmissionException[]> {
   const supabase = await createClient()
 
-  const { data, error } = await supabase
-    .from('performance_submission_exceptions')
-    .select('member_id, work_date, is_required, note')
-    .eq('organization_id', organizationId)
-    .gte('work_date', range.from)
-    .lte('work_date', range.to)
-    .is('deleted_at', null)
-    .order('work_date', { ascending: false })
+  // 提出履歴（1 か月ぶん）は出勤予定を含めて 1,000 行を超えることがある。
+  // 1 回に返るのは 1,000 行までなので、id の順に区切って全部読む（2026-11-07）
+  const PAGE = 1000
+  const rows: DatedSubmissionException[] = []
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await supabase
+      .from('performance_submission_exceptions')
+      .select('member_id, work_date, is_required, note')
+      .eq('organization_id', organizationId)
+      .gte('work_date', range.from)
+      .lte('work_date', range.to)
+      .is('deleted_at', null)
+      .order('work_date', { ascending: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE - 1)
 
-  if (error) throw new Error(`提出の例外の取得に失敗しました: ${error.message}`)
+    if (error) throw new Error(`提出の例外の取得に失敗しました: ${error.message}`)
 
-  return z.array(exceptionRowSchema).parse(data ?? []).map((row) => ({
-    memberId: row.member_id,
-    workDate: row.work_date,
-    isRequired: row.is_required,
-    note: row.note,
-  }))
+    const page = z.array(exceptionRowSchema).parse(data ?? [])
+    for (const row of page) {
+      rows.push({
+        memberId: row.member_id,
+        workDate: row.work_date,
+        isRequired: row.is_required,
+        note: row.note,
+      })
+    }
+    if (page.length < PAGE) return rows
+  }
+}
+
+/**
+ * 提出履歴に使う、期間内の実績の日（2026-11-07）。
+ *
+ * id はマスから実績の画面へ進むため、created_at は提出した時刻（遅れて出したかを見る）。
+ * 1 か月 × 全員で 1,000 行を超えるため、区切って全部読む。
+ */
+export async function listDayHistory(
+  organizationId: string,
+  range: { from: string; to: string },
+): Promise<Array<{ id: string; memberId: string; workDate: string; worked: boolean; submittedAt: string }>> {
+  const supabase = await createClient()
+  const schema = z.array(
+    z.object({
+      id: z.string(),
+      member_id: z.string(),
+      work_date: z.string(),
+      worked: z.boolean(),
+      created_at: z.string(),
+    }),
+  )
+
+  const PAGE = 1000
+  const rows: Array<{ id: string; memberId: string; workDate: string; worked: boolean; submittedAt: string }> = []
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await supabase
+      .from('performance_days')
+      .select('id, member_id, work_date, worked, created_at')
+      .eq('organization_id', organizationId)
+      .gte('work_date', range.from)
+      .lte('work_date', range.to)
+      .is('deleted_at', null)
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE - 1)
+
+    if (error) throw new Error(`提出履歴の取得に失敗しました: ${error.message}`)
+
+    const page = schema.parse(data ?? [])
+    for (const row of page) {
+      rows.push({
+        id: row.id,
+        memberId: row.member_id,
+        workDate: row.work_date,
+        worked: row.worked,
+        submittedAt: row.created_at,
+      })
+    }
+    if (page.length < PAGE) return rows
+  }
 }
 
 // =============================================================================

@@ -55,7 +55,7 @@ function formatDate(year: number, month: number, day: number): string {
 }
 
 /** 月曜を 0 とした曜日の位置。 */
-function weekdayIndex(date: string): number {
+export function weekdayIndex(date: string): number {
   const parsed = new Date(`${date}T00:00:00Z`)
   return (parsed.getUTCDay() + 6) % 7
 }
