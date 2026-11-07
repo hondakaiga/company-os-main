@@ -174,8 +174,20 @@ export default async function SubmissionHistoryPage({
   const activeMembers = members.filter((member) => member.isActive)
   const { targets, unset } = toSubmissionTargets(activeMembers, settings)
 
+  // 提出設定がまだの人も、出した実績はマスに出す（出すべき日は無いので提出率には数えない）。
+  // 設定を忘れている人が実際には毎日出している、ということが見て分かるようにするため
   const histories = buildSubmissionHistory({
-    targets,
+    targets: [
+      ...targets,
+      ...unset.map((member) => ({
+        memberId: member.memberId,
+        displayName: member.displayName,
+        isRequired: false,
+        weekdays: [],
+        usesSchedule: false,
+        note: null,
+      })),
+    ],
     dates: datesInMonth(selected.year, selected.month),
     today,
     records,
@@ -202,6 +214,10 @@ export default async function SubmissionHistoryPage({
   const missingTotal = histories.reduce((sum, row) => sum + row.notSubmittedDays, 0)
   const lateTotal = histories.reduce((sum, row) => sum + row.lateDays, 0)
   const missingPeople = histories.filter((row) => row.notSubmittedDays > 0).length
+  // 出すべき日のある人（提出設定がまだで、出した日だけ並べている人は数えない）
+  const targetPeople = histories.filter(
+    (row) => row.targetDays > 0 || row.cells.some((cell) => cell.state === 'pending'),
+  ).length
   const rate = targetTotal === 0 ? null : Math.floor((submittedTotal / targetTotal) * 100)
 
   const canManage = can(context.access, 'performance.manage')
@@ -254,7 +270,7 @@ export default async function SubmissionHistoryPage({
         <div>
           <span className="summary-label">対象の人</span>
           <span className="summary-value">
-            {shown.length}
+            {targetPeople}
             <small>名</small>
           </span>
           <span className="summary-sub">{unset.length > 0 ? `未設定 ${unset.length} 名` : '提出設定のある人'}</span>
@@ -338,7 +354,7 @@ export default async function SubmissionHistoryPage({
         )}
         {unset.length > 0 && (
           <p className="hint">
-            提出設定がまだの人（{unset.map((member) => member.displayName).join('、')}）は数えていません。
+            提出設定がまだの人（{unset.map((member) => member.displayName).join('、')}）は、出した日だけマスに出し、提出率・未提出には数えていません。
             {canManage && (
               <>
                 {' '}
