@@ -60,3 +60,7 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/034_assert_cust
 echo "== メンバーのよみがな（044） =="
 # よみがなを直せるのはオーナーだけ・50 文字まで・他社から直せないことを確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/035_assert_member_kana.sql
+
+echo "== 標準のロール（045） =="
+# 画面・API から管理者・閲覧のみを付けられないこと、今いる人の移し方（鍵のある会社は役職へ）を確かめる。
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/036_assert_standard_roles.sql

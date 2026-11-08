@@ -37,7 +37,7 @@ export function describeSettlementReason(reason: SettlementReason): string {
     case 'not_a_member':
       return 'この組織のメンバーとして登録されていません。'
     case 'insufficient_role':
-      return '精算を実行できるのは管理者以上です。'
+      return '精算を実行できるのは、オーナー（または役職で精算を任された人）です。'
     case 'expense_not_found':
       return '選んだ経費の中に、見つからないものがあります。画面を更新してください。'
     case 'cross_organization':

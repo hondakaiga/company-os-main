@@ -20,10 +20,18 @@ describe('validateInvite', () => {
   })
 
   it('メールアドレスを小文字に正規化する', () => {
-    const result = validateInvite({ email: '  Taro@Example.CO.JP ', displayName: null, role: 'admin' }, [])
+    const result = validateInvite({ email: '  Taro@Example.CO.JP ', displayName: null, role: 'owner' }, [])
 
     expect(result.ok).toBe(true)
     if (result.ok) expect(result.invite.email).toBe('taro@example.co.jp')
+  })
+
+  it('標準のロールはメンバーとオーナーだけ（管理者・閲覧のみでは招待できない。045）', () => {
+    for (const role of ['admin', 'viewer']) {
+      const result = validateInvite({ email: 'a@example.com', displayName: null, role }, [])
+      expect(result.ok).toBe(false)
+      if (!result.ok) expect(result.field).toBe('role')
+    }
   })
 
   it('空欄を拒否する', () => {

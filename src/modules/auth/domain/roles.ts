@@ -36,6 +36,21 @@ export function isMemberRole(value: unknown): value is MemberRole {
   return typeof value === 'string' && (MEMBER_ROLES as readonly string[]).includes(value)
 }
 
+/**
+ * 画面で選べる標準のロール（2026-11-08 利用者の指示
+ * 「標準のメンバーロールをメンバーとオーナーのみにしてください。そこから各社でカスタマイズをお願いする方がいい」）。
+ *
+ * 管理者（admin）・閲覧のみ（viewer）は DB の値として残す（古い行・検証データ・2 社目の検証のため）が、
+ * 画面・API からは付けられない（DB のトリガ app.guard_standard_roles。045・ADR 0031）。
+ * その間の権限が欲しい会社は、有料オプションの「役職」で作る（ADR 0030）。
+ */
+export const STANDARD_ROLES = ['member', 'owner'] as const satisfies readonly MemberRole[]
+export type StandardRole = (typeof STANDARD_ROLES)[number]
+
+export function isStandardRole(value: unknown): value is StandardRole {
+  return typeof value === 'string' && (STANDARD_ROLES as readonly string[]).includes(value)
+}
+
 /** role が minRole 以上か。 */
 export function hasRole(role: MemberRole, minRole: MemberRole): boolean {
   return roleRank(role) >= roleRank(minRole)
@@ -139,10 +154,10 @@ const REQUIRED_ROLE: Record<Exclude<Capability, `${string}.view_all`>, MemberRol
   // （018 の app.save_performance_day() / app.set_submission_setting() と一致）
   'performance.create': 'member',
   'performance.manage': 'admin',
-  // 給与明細の作成・送信・破棄は admin 以上。
-  // 本人は自分の分だけ、admin 以上は全員分、という線は RLS で引いている（025 / docs/database.md 4-14）。
+  // 給与明細の作成・送信・破棄・全員分を見るのは owner だけ（2026-11-08 利用者の指示「給与明細の閲覧はオーナーのみ」。045）。
+  // 本人は自分の分だけ見られる（RLS。025 / 027）。役職（有料オプション）で担当を付けることはできる。
   // 給与は個人の収入そのものなので、「全員分を見る」（viewer を含む）は使わない。
-  'payslip.manage': 'admin',
+  'payslip.manage': 'owner',
   'line.manage': 'admin',
 }
 

@@ -32,7 +32,7 @@ describe('describeDecisionReason: 次に何をすればよいか伝える', () =
   })
 
   it('権限不足は必要なロールを伝える', () => {
-    expect(describeDecisionReason('insufficient_role')).toContain('管理者')
+    expect(describeDecisionReason('insufficient_role')).toContain('オーナー')
   })
 
   it('自己承認は代替手段を伝える', () => {

@@ -4,7 +4,7 @@
 
 import {
   isCapability,
-  isMemberRole,
+  isStandardRole,
   ROLE_ASSIGNABLE_CAPABILITIES,
   type Capability,
   type MemberRole,
@@ -31,7 +31,8 @@ export function parseRoleChoice(
     if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false }
     return { ok: true, role: 'member', customRoleId: id }
   }
-  if (!isMemberRole(value)) return { ok: false }
+  // 標準のロールはメンバーとオーナーだけ（045・ADR 0031）。管理者・閲覧のみは選べない
+  if (!isStandardRole(value)) return { ok: false }
   return { ok: true, role: value, customRoleId: null }
 }
 

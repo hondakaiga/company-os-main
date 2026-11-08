@@ -77,6 +77,11 @@ organization_members に登録済み
 
 階層は `app.role_rank()` で定義します: `viewer(1) < member(2) < admin(3) < owner(4)`。
 
+**標準で選べるのは `owner` と `member` の 2 つです（045・ADR 0031。2026-11-08）。**
+`admin` / `viewer` は DB の値としては残しますが、画面・API（`authenticated`）からは付けられません（トリガ `app.guard_standard_roles`）。
+その間の権限は、有料オプションの役職（3-2-2）で会社ごとに作ります。
+**給与明細（`payslip.manage`: 作る・送る・全員分を見る）の既定は `owner` だけ**です（本人は自分の分を見られる）。
+
 ### 3-2. 閲覧範囲の非対称性
 
 `viewer` は「閲覧専用ロール」なので**組織の全データ**を見られます。

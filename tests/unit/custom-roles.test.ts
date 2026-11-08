@@ -99,7 +99,11 @@ describe('役職（ADR 0030）: 入力', () => {
   it('メンバーの選択欄: 役職を選ぶとロールは member', () => {
     const id = '00000000-0000-4000-8000-000000000009'
     expect(parseRoleChoice(customRoleChoice(id))).toEqual({ ok: true, role: 'member', customRoleId: id })
-    expect(parseRoleChoice('admin')).toEqual({ ok: true, role: 'admin', customRoleId: null })
+    expect(parseRoleChoice('member')).toEqual({ ok: true, role: 'member', customRoleId: null })
+    expect(parseRoleChoice('owner')).toEqual({ ok: true, role: 'owner', customRoleId: null })
+    // 標準のロールはメンバーとオーナーだけ（045・ADR 0031）
+    expect(parseRoleChoice('admin')).toEqual({ ok: false })
+    expect(parseRoleChoice('viewer')).toEqual({ ok: false })
     expect(parseRoleChoice('custom:../../x')).toEqual({ ok: false })
     expect(parseRoleChoice('superuser')).toEqual({ ok: false })
   })

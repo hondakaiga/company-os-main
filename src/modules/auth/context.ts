@@ -45,7 +45,7 @@ export interface AuthContext {
   organizationId: string
   organizationName: string
   memberId: string
-  /** ロール（オーナー・管理者・メンバー・閲覧のみ）。権限の判定には access を使う */
+  /** ロール（標準はオーナー・メンバー。古い行には管理者・閲覧のみも残る。045）。権限の判定には access を使う */
   role: MemberRole
   /** 権限（ロールと、鍵のある会社では役職）。判定は can(context.access, ...)（ADR 0030） */
   access: Access

@@ -13,11 +13,11 @@ import { MemberCard } from './member-card'
 
 export const metadata = { title: 'メンバー' }
 
+// 標準のロールはメンバーとオーナーの 2 つ（2026-11-08。045・ADR 0031）。
+// その間の権限（承認だけ・閲覧だけなど）は、有料オプションの「役職」で会社ごとに作る
 const ROLE_OPTIONS = [
-  { value: 'member', label: 'メンバー（経費の申請・請求書の作成）' },
-  { value: 'admin', label: '管理者（承認・精算・請求書の送信・マスタ）' },
-  { value: 'viewer', label: '閲覧のみ' },
-  { value: 'owner', label: 'オーナー（すべての操作・会社設定）' },
+  { value: 'member', label: 'メンバー（経費の申請・請求書の作成・実績の登録）' },
+  { value: 'owner', label: 'オーナー（承認・精算・給与・会社設定など、すべての操作）' },
 ]
 
 /**

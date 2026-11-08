@@ -114,6 +114,13 @@ describe('操作権限（要件 4-3 の表）', () => {
     expect(can('admin', 'received_invoice.manage')).toBe(true)
   })
 
+  it('給与明細を作る・送る・全員分を見るのはオーナーだけ（2026-11-08。045）', () => {
+    expect(can('member', 'payslip.manage')).toBe(false)
+    expect(can('viewer', 'payslip.manage')).toBe(false)
+    expect(can('admin', 'payslip.manage')).toBe(false)
+    expect(can('owner', 'payslip.manage')).toBe(true)
+  })
+
   it('監査ログの閲覧は admin 以上', () => {
     expect(can('member', 'audit.view')).toBe(false)
     expect(can('admin', 'audit.view')).toBe(true)

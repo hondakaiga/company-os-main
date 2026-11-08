@@ -52,7 +52,7 @@ export function describeDecisionReason(
     case 'not_a_member':
       return 'この組織のメンバーとして登録されていません。'
     case 'insufficient_role':
-      return '経費を承認できるのは管理者以上です。'
+      return '経費を承認できるのは、オーナー（または役職で承認を任された人）です。'
     case 'not_pending':
       return currentStatus === undefined
         ? 'この経費はすでに処理済みです。画面を更新して最新の状態を確認してください。'

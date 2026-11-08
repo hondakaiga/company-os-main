@@ -153,7 +153,7 @@ export function PayrollProfileForm({
             </label>
             <BirthDateField id="birth_date" name="birth_date" defaultValue={profile.birthDate} />
             <p className="hint">
-              介護保険料（40〜64 歳）・厚生年金（70 歳まで）・健康保険（75 歳まで）の判定に使います。管理者だけが見られます。
+              介護保険料（40〜64 歳）・厚生年金（70 歳まで）・健康保険（75 歳まで）の判定に使います。オーナー（と、役職で給与を任された人）だけが見られます。
             </p>
           </div>
 

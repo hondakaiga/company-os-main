@@ -57,13 +57,23 @@ begin
 
   perform set_config('role', 'authenticated', true);
 
-  -- admin は自社のメンバーの年末調整を作って読める
+  -- admin は年末調整を作れない（給与はオーナーだけ。045）
   perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  blocked := false;
+  begin
+    insert into public.year_end_adjustments (organization_id, member_id, year, declaration)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a0000000-0000-4000-8000-000000000003', 2026, '{}'::jsonb);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, 'admin は年末調整を作れない（045）');
+
+  -- オーナーは自社のメンバーの年末調整を作って読める
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
   insert into public.year_end_adjustments (organization_id, member_id, year, declaration)
   values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a0000000-0000-4000-8000-000000000003', 2026,
           '{"spouse":null}'::jsonb);
   select count(*) into seen from public.year_end_adjustments;
-  perform pg_temp.assert(seen = 1, 'admin は自社のメンバーの年末調整を作って読める');
+  perform pg_temp.assert(seen = 1, 'オーナーは自社のメンバーの年末調整を作って読める');
 
   -- 同じ人・同じ年は 1 行だけ
   blocked := false;
@@ -99,6 +109,10 @@ begin
   perform pg_temp.assert(blocked, '他社のメンバーの年末調整は作れない');
 
   -- 本人（member）・閲覧専用（viewer）・他社には見えない
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  select count(*) into seen from public.year_end_adjustments;
+  perform pg_temp.assert(seen = 0, 'admin には年末調整が見えない（045）');
+
   perform auth.set_test_user('11111111-1111-4111-8111-111111111113');
   select count(*) into seen from public.year_end_adjustments;
   perform pg_temp.assert(seen = 0, '本人（member）には年末調整が見えない');

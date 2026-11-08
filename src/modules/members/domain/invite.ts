@@ -6,7 +6,7 @@
  *   特に、最後の owner を失って組織が管理不能になることを防ぐ。
  */
 
-import { isMemberRole, type MemberRole } from '@/modules/auth/domain/roles'
+import { isStandardRole, type MemberRole } from '@/modules/auth/domain/roles'
 
 /** メールアドレスとして最低限の形か。厳密な検証はしない（実在確認はできないため）。 */
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
@@ -67,8 +67,9 @@ export function validateInvite(
     }
   }
 
-  if (!isMemberRole(input.role)) {
-    return { ok: false, field: 'role', message: 'ロールを選択してください。' }
+  // 標準のロールはメンバーとオーナーだけ（045・ADR 0031）
+  if (!isStandardRole(input.role)) {
+    return { ok: false, field: 'role', message: 'ロールは「メンバー」か「オーナー」を選んでください。' }
   }
 
   const displayName = input.displayName?.trim()

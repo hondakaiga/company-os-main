@@ -38,7 +38,7 @@ declare
 begin
   -- ── 1. 行の種類 ────────────────────────────────────────────
   perform set_config('role', 'authenticated', true);
-  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
 
   r := public.save_payslip(null, member_a, 'salary', 2026, 9, '2026-10-25', null, jsonb_build_array(
          jsonb_build_object('section','earning','name','基本給','amount',300000,'taxable',true,'category','pay'),
@@ -47,6 +47,15 @@ begin
          jsonb_build_object('section','deduction','name','社宅費','amount',20000)));
   perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '行の種類つきで明細を保存できる（041）');
   slip := (r ->> 'payslip_id')::uuid;
+
+  -- 給与明細はオーナーだけ（045）。admin は作れず、ほかの人の明細も見えない
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  r := public.save_payslip(null, member_a, 'salary', 2026, 8, null, null, jsonb_build_array(
+         jsonb_build_object('section','earning','name','基本給','amount',300000,'taxable',true,'category','pay')));
+  perform pg_temp.assert(not coalesce((r ->> 'ok')::boolean, false), 'admin は給与明細を作れない（045）');
+  select count(*) into seen from public.payslips;
+  perform pg_temp.assert(seen = 0, 'admin にはほかの人の給与明細が見えない（045）');
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
   perform pg_temp.assert(
     (select category from public.payslip_items where payslip_id = slip and name = '協会けんぽ') = 'social'
     and (select category from public.payslip_items where payslip_id = slip and name = '交通費') = 'commute'
@@ -72,7 +81,7 @@ begin
   -- 送った明細の訂正版に、行の種類が写る
   update public.payslips set status = 'sent', sent_at = now(), approved_by = 'a0000000-0000-4000-8000-000000000002', approved_at = now() where id = slip;
   perform set_config('role', 'authenticated', true);
-  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
   r := public.start_payslip_correction(slip);
   perform pg_temp.assert(coalesce((r ->> 'ok')::boolean, false), '訂正版を作れる');
   fix := (r ->> 'payslip_id')::uuid;
@@ -118,24 +127,29 @@ begin
   select count(*) into seen from public.year_end_submissions;
   perform pg_temp.assert(seen = 0, '他社のオーナーには申告が見えない');
 
-  -- 管理者: 読める。中身・同意は変えられない。取り込み・差し戻しはできる
+  -- オーナー: 読める。中身・同意は変えられない。取り込み・差し戻しはできる（045 で admin から変えた）
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
+  select count(*) into seen from public.year_end_submissions;
+  perform pg_temp.assert(seen = 1, 'オーナーは申告を読める');
+  -- admin には申告が見えない（給与はオーナーだけ。045）
   perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
   select count(*) into seen from public.year_end_submissions;
-  perform pg_temp.assert(seen = 1, 'admin は申告を読める');
+  perform pg_temp.assert(seen = 0, 'admin には申告が見えない（045）');
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
 
   blocked := false;
   begin
     update public.year_end_submissions set declaration = '{}'::jsonb where id = sub;
   exception when restrict_violation then blocked := true;
   end;
-  perform pg_temp.assert(blocked, 'admin は申告の中身を変えられない');
+  perform pg_temp.assert(blocked, 'オーナーでも申告の中身は変えられない');
 
   blocked := false;
   begin
     update public.year_end_submissions set electronic_consent_at = null where id = sub;
   exception when restrict_violation then blocked := true;
   end;
-  perform pg_temp.assert(blocked, 'admin は電子交付の同意を変えられない');
+  perform pg_temp.assert(blocked, 'オーナーでも電子交付の同意は変えられない');
 
   update public.year_end_submissions
      set status = 'accepted', accepted_at = now(), accepted_by = '11111111-1111-4111-8111-111111111112'
@@ -188,11 +202,11 @@ begin
   end;
   perform pg_temp.assert(blocked, '本人は交付を作れない');
 
-  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
   insert into public.withholding_slip_deliveries (organization_id, member_id, year, file_id, adjusted)
   values (org, member_a, 2026, file_, true)
   returning id into delivery;
-  perform pg_temp.assert(delivery is not null, 'admin は交付できる');
+  perform pg_temp.assert(delivery is not null, 'オーナーは交付できる');
 
   blocked := false;
   begin
@@ -229,7 +243,7 @@ begin
   perform pg_temp.assert(seen = 0, '閲覧専用（viewer）には他人の交付が見えない');
 
   -- ── 4. 振込先 ──────────────────────────────────────────────
-  perform auth.set_test_user('11111111-1111-4111-8111-111111111112');
+  perform auth.set_test_user('11111111-1111-4111-8111-111111111111');
   insert into public.member_payroll_profiles (organization_id, member_id, payee_account)
   values (org, viewer_a, '{"bankCode":"0001","accountNumber":"1234567"}'::jsonb);
   perform pg_temp.assert(
