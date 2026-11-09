@@ -135,7 +135,8 @@ export async function savePerformanceDayAction(
 
   const dayId = text(formData, 'day_id')
   const requestedMemberId = text(formData, 'member_id')
-  const isAdmin = can(context.access, 'performance.manage')
+  // 代理入力（ほかの人の分・過去の分）は、実績を代わりに登録できる人だけ（performance.proxy。047）
+  const isAdmin = can(context.access, 'performance.proxy')
 
   // 代理入力は管理者のみ。指定が無ければ自分の分として扱う。
   const memberId = requestedMemberId ?? context.memberId
@@ -418,7 +419,7 @@ export async function saveSubmissionSettingAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'performance.manage')
+  requireCapability(context, 'performance.submission')
 
   const memberId = requiredText(formData, 'member_id')
   if (memberId === '') return failure('対象のメンバーが指定されていません。')
@@ -481,7 +482,7 @@ export async function saveSubmissionExceptionAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'performance.manage')
+  requireCapability(context, 'performance.submission')
 
   const memberId = requiredText(formData, 'member_id')
   if (memberId === '') return failure('対象のメンバーが指定されていません。')
@@ -537,7 +538,7 @@ export async function enableSubmissionForUnsetAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'performance.manage')
+  requireCapability(context, 'performance.submission')
 
   const ids = formData
     .getAll('member_ids')
@@ -610,7 +611,7 @@ export async function createCarrierAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.performance')
 
   // 画面の呼び名は code＝1 段目（携帯販売ならキャリア）、name＝2 段目（会社名）（029・032）
   const businesses = await listBusinesses(context.organizationId)
@@ -675,7 +676,7 @@ export async function editCarrierAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.performance')
 
   const carrierId = requiredText(formData, 'carrier_id')
   if (carrierId === '') return failure('対象の行が指定されていません。')
@@ -746,7 +747,7 @@ export async function createSiteAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.performance')
 
   const carrierId = requiredText(formData, 'carrier_id')
   const name = requiredText(formData, 'name')
@@ -809,7 +810,7 @@ export async function editSiteAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.performance')
 
   const siteId = requiredText(formData, 'site_id')
   if (siteId === '') return failure('対象の現場が指定されていません。')
@@ -873,7 +874,7 @@ async function deleteMaster(
   kind: 'site' | 'carrier' | 'business',
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.performance')
 
   const id = requiredText(
     formData,
@@ -1046,7 +1047,7 @@ export async function createBusinessAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.performance')
 
   const businesses = await listBusinesses(context.organizationId)
   const read = readBusiness(formData, { withItems: false, sortOrder: (businesses.length + 1) * 10 })
@@ -1073,7 +1074,7 @@ export async function editBusinessAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.performance')
 
   const businesses = await listBusinesses(context.organizationId)
   const before = businesses.find((item) => item.id === text(formData, 'business_id'))
@@ -1128,7 +1129,7 @@ export async function saveSubmissionScheduleAction(
 
   // 他人の分を保存できるのは管理者だけ。DB でも同じ判定をする
   const isSelf = memberId === context.memberId
-  if (!isSelf && !can(context.access, 'performance.manage')) {
+  if (!isSelf && !can(context.access, 'performance.submission')) {
     return failure('ほかの人の出勤予定を変更する権限がありません。')
   }
 
@@ -1196,7 +1197,7 @@ export async function saveSiteWeekAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.performance')
 
   const siteId = requiredText(formData, 'site_id')
   const weekOf = requiredText(formData, 'week_of')

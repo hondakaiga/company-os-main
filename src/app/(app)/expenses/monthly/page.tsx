@@ -67,7 +67,10 @@ export default async function MonthlySummaryPage({
 
   // 会社全体の金額を並べる画面なので、全件を見られるロールに限る。
   // 申請者（member）は自分の経費一覧と未精算額を /expenses で確認する。
-  if (!can(context.access, 'expense.view_all')) redirect('/settings/no-permission')
+  // 月次集計・CSV を出せる人だけ（report.export。047）
+  if (!can(context.access, 'expense.view_all') || !can(context.access, 'report.export')) {
+    redirect('/settings/no-permission')
+  }
 
   const today = todayInJst()
   const thisMonth: YearMonth = yearMonthOfDate(today) ?? { year: 2000, month: 1 }

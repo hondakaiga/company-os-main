@@ -26,7 +26,7 @@ import { LICENSE_PUBLIC_KEY_PEM } from '@/lib/license/public-key'
 import {
   accessOf,
   can,
-  isCapability,
+  normalizeCapabilities,
   isMemberRole,
   type Access,
   type Capability,
@@ -47,9 +47,9 @@ export interface AuthContext {
   memberId: string
   /** ロール（標準はオーナー・メンバー。古い行には管理者・閲覧のみも残る。045）。権限の判定には access を使う */
   role: MemberRole
-  /** 権限（ロールと、鍵のある会社では役職）。判定は can(context.access, ...)（ADR 0030） */
+  /** 権限（ロールと、付いていれば役職）。判定は can(context.access, ...)（ADR 0030・0032） */
   access: Access
-  /** 有料オプションの鍵で開いている機能（署名と会社の番号を確かめたもの） */
+  /** 有料オプションの鍵で開いている機能（署名と会社の番号を確かめたもの）。今は鍵で出し分ける機能は無い（ADR 0032） */
   licensedFeatures: ReadonlySet<LicenseFeature>
   settings: OrganizationSettings
 }
@@ -191,10 +191,11 @@ export const resolveAuth = cache(async (): Promise<AuthResult> => {
     decision.membership.organizationId,
     LICENSE_PUBLIC_KEY_PEM,
   )
-  // 役職は、鍵があって役職が付いている人だけ読む（ほとんどの人は往復が増えない）
+  // 役職は、役職が付いている人だけ読む（ほとんどの人は往復が増えない）。
+  // 役職は鍵の無い標準の機能（2026-11-09。046・ADR 0032）
   let customRole: CustomRoleAccess | null = null
   const customRoleId = memberRow?.custom_role_id ?? null
-  if (features.has('custom_roles') && customRoleId !== null && decision.membership.role === 'member') {
+  if (customRoleId !== null && decision.membership.role === 'member') {
     const { data: roleRow, error: roleError } = await supabase
       .from('organization_roles')
       .select('id, name, capabilities, is_active')
@@ -206,7 +207,7 @@ export const resolveAuth = cache(async (): Promise<AuthResult> => {
     customRole = {
       id: customRoleId,
       name: roleRow?.name ?? '役職なし',
-      capabilities: roleRow !== null && roleRow.is_active ? roleRow.capabilities.filter(isCapability) : [],
+      capabilities: roleRow !== null && roleRow.is_active ? normalizeCapabilities(roleRow.capabilities) : [],
     }
   }
 

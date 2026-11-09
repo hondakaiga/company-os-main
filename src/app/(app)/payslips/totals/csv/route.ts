@@ -37,7 +37,7 @@ export async function GET(request: Request): Promise<Response> {
     if (cause instanceof AuthorizationError) return message('ログインが必要です。', 401)
     throw cause
   }
-  if (!context.settings.payslip_enabled || !can(context.access, 'payslip.manage')) {
+  if (!context.settings.payslip_enabled || !can(context.access, 'payslip.view_all')) {
     return message('この操作は管理者だけができます。', 403)
   }
 

@@ -220,7 +220,7 @@ export default async function PerformanceMemberPage({
         <h1>{displayName} の実績</h1>
         <div className="button-row">
           {/* 本人が出し忘れた日を、管理者が代わりに登録する（本人は 3 日前までしか登録できない） */}
-          {can(context.access, 'performance.manage') && (
+          {can(context.access, 'performance.proxy') && (
             <Link href={`/performance/new?member=${memberId}`} className="button">
               代わりに登録
             </Link>

@@ -65,7 +65,7 @@ export default async function TransportPage({
   const months = recentYearMonths(thisMonth, 3)
 
   // 立替を代理で入れられるのは承認者（管理者）だけ
-  const canEnterForOthers = can(context.access, 'expense.approve')
+  const canEnterForOthers = can(context.access, 'expense.proxy')
   const members = await listMembers(context.organizationId)
   const activeMembers = members.filter((item) => item.isActive)
 

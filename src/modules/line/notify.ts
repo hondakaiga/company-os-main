@@ -47,7 +47,7 @@ const MANAGER_CAPABILITY: Partial<Record<LineEvent, Capability>> = {
   expense_submitted: 'expense.approve',
   invoice_sent: 'invoice.send',
   // 閲覧のみ（viewer）には送らない（これまでどおり admin / owner。LINE の通数を使うため）
-  performance_daily_summary: 'performance.manage',
+  performance_daily_summary: 'performance.submission',
 }
 
 export interface NotifyInput {

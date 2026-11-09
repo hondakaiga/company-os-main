@@ -475,8 +475,8 @@ export async function saveTransportAction(
   const memberId = requiredText(formData, 'member_id')
   if (memberId === '') return failure('立替える人が指定されていません。')
 
-  // 他人の立替を入れられるのは管理者だけ。DB 側でも同じ判定をする
-  if (memberId !== context.memberId && !can(context.access, 'expense.approve')) {
+  // 他人の立替を入れられるのは「ほかの人の経費・交通費を代わりに入れる」人だけ（expense.proxy。047）。DB 側でも同じ判定をする
+  if (memberId !== context.memberId && !can(context.access, 'expense.proxy')) {
     return failure('ほかの人の交通費を入力する権限がありません。')
   }
 

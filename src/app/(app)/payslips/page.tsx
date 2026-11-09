@@ -67,16 +67,18 @@ export default async function PayslipsPage({
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
 
   const canManage = can(context.access, 'payslip.manage')
+  // 全員分を見るだけの役職（payslip.view_all。047）は、作業台ではなく、その月の全員分の一覧を見る
+  const canSeeAll = can(context.access, 'payslip.view_all')
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
 
   // 管理者が初めて開いたときは、明細がある最新の対象月。
   // ただし、その月をすべて送り終えていれば次の月（今月まで）を開く（2026-11-01）。
   // 以前は 9 月分を送り終えた後に開くと 9 月が出て、10 月分を作るたびに月を切り替える必要があった
   const [latestRow, unsent] = await Promise.all([
-    canManage && parseYearMonth(month) === null
+    canSeeAll && parseYearMonth(month) === null
       ? listPayslips(context.organizationId, { limit: 1 }).then((rows) => rows[0] ?? null)
       : Promise.resolve(null),
-    canManage
+    canSeeAll
       ? listPayslips(context.organizationId, { statuses: UNSENT, limit: 500 })
       : Promise.resolve([]),
   ])
@@ -99,14 +101,14 @@ export default async function PayslipsPage({
   const selectedYear = /^\d{4}$/.test(year ?? '') ? Number(year) : thisMonth.year
 
   const [payslips, members, profiles, previous, orgProfile] = await Promise.all([
-    canManage
+    canSeeAll
       ? listPayslips(context.organizationId, {
           year: selected.year,
           month: selected.month,
           limit: 2000,
         })
       : listPayslips(context.organizationId, { year: selectedYear, limit: 100 }),
-    canManage ? listMembers(context.organizationId) : Promise.resolve([]),
+    canSeeAll ? listMembers(context.organizationId) : Promise.resolve([]),
     canManage ? listPayrollProfiles(context.organizationId) : Promise.resolve(new Map()),
     canManage ? listPreviousSummaries(context.organizationId, selected) : Promise.resolve(new Map()),
     canManage ? loadOrganizationProfile(context.organizationId) : Promise.resolve(null),
@@ -114,7 +116,7 @@ export default async function PayslipsPage({
 
   // 本人: 年末調整の申告（会社が受け付けているとき）と、交付された源泉徴収票
   const yearEndYear = defaultYearEndYear(thisMonth)
-  const [ownSubmission, ownDeliveries] = canManage
+  const [ownSubmission, ownDeliveries] = canSeeAll
     ? [null, []]
     : await Promise.all([
         context.settings.payroll_year_end_self_service
@@ -122,9 +124,9 @@ export default async function PayslipsPage({
           : Promise.resolve(null),
         listDeliveries(context.organizationId, { memberId: context.memberId }),
       ])
-  const employeeSlipsThisYear = !canManage && payslips.some((slip) => slip.kind !== 'contract')
+  const employeeSlipsThisYear = !canSeeAll && payslips.some((slip) => slip.kind !== 'contract')
   const showYearEnd =
-    !canManage && context.settings.payroll_year_end_self_service && (ownSubmission !== null || employeeSlipsThisYear)
+    !canSeeAll && context.settings.payroll_year_end_self_service && (ownSubmission !== null || employeeSlipsThisYear)
 
   // 本人: 1 年分。管理者: その月の作業台（下）と、ほかの月のまだ送っていない明細
   const rows = payslips
@@ -237,10 +239,10 @@ export default async function PayslipsPage({
         </p>
       )}
 
-      {canManage && <PayslipTabs current="month" />}
+      {canSeeAll && <PayslipTabs current="month" access={context.access} />}
 
       <p className="muted">
-        {canManage
+        {canSeeAll
           ? '雇用の方には給与明細書（賞与を使う会社は賞与明細書も）、業務委託の方には支払明細書を発行します。保存しただけでは送信されません。内容を確かめてから「本人に送る」を押してください。'
           : 'あなた宛に発行された明細です。PDF を開いて内容を確かめられます。'}
       </p>
@@ -249,11 +251,11 @@ export default async function PayslipsPage({
         <section className="panel">
           <h2>ほかの月のまだ送っていない明細（{otherUnsent.length} 件）</h2>
           <p className="muted">下の月とは別の月の、送信待ちの明細です。</p>
-          <PayslipTable rows={otherUnsent} canManage={canManage} nameOf={nameOf} />
+          <PayslipTable rows={otherUnsent} canManage={canSeeAll} nameOf={nameOf} />
         </section>
       )}
 
-      {canManage ? (
+      {canSeeAll ? (
         <MonthSwitch
           selected={selected}
           latest={thisMonth}
@@ -268,7 +270,28 @@ export default async function PayslipsPage({
         />
       )}
 
-      {canManage ? (
+      {canSeeAll && !canManage && (
+        <section className="panel">
+          <h2>
+            {selected.year}年{selected.month}月の明細（全員分・{payslips.length} 件）
+          </h2>
+          {payslips.length === 0 ? (
+            <p className="muted">この月の明細はありません。</p>
+          ) : (
+            <PayslipTable rows={payslips} canManage nameOf={nameOf} />
+          )}
+          {payslips.some((row) => row.status === 'sent') && (
+            <p>
+              <a href={`/payslips/archive?month=${selected.year}-${String(selected.month).padStart(2, '0')}`}>
+                この月に送った PDF を全員分まとめてダウンロード（ZIP）
+              </a>
+            </p>
+          )}
+          <p className="hint">明細を作る・送るのは、給与明細を作る権限のある人です。</p>
+        </section>
+      )}
+
+      {canSeeAll && !canManage ? null : canManage ? (
         <>
           <MonthWorkspace
             key={`${selected.year}-${selected.month}`}

@@ -63,7 +63,7 @@ export async function createBankAccount(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.bank')
 
   const checked = readForm(formData)
   if (!checked.ok) return failure('入力内容を確認してください。', checked.fieldErrors)
@@ -99,7 +99,7 @@ export async function editBankAccount(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.bank')
 
   const accountId = requiredText(formData, 'bank_account_id')
 
@@ -140,7 +140,7 @@ export async function removeBankAccount(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.bank')
 
   const accountId = requiredText(formData, 'bank_account_id')
 
@@ -171,7 +171,7 @@ export async function makeDefaultBankAccount(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.bank')
 
   const accountId = requiredText(formData, 'bank_account_id')
 

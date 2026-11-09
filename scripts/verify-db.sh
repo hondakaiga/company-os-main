@@ -53,7 +53,7 @@ echo "== LINE 連携 =="
 # 連携コードの取り違え・閲覧範囲・直接書き換えの禁止を確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/030_assert_line.sql
 
-echo "== 有料オプションの鍵と役職（043） =="
+echo "== 役職（043・046）と鍵の形の検査 =="
 # 鍵が無いと役職を作れない・役職のできることだけが許される・鍵を取り消すと member に戻ることを確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/034_assert_custom_roles.sql
 
@@ -64,3 +64,7 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/035_assert_memb
 echo "== 標準のロール（045） =="
 # 画面・API から管理者・閲覧のみを付けられないこと、今いる人の移し方（鍵のある会社は役職へ）を確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/036_assert_standard_roles.sql
+
+echo "== できることを 28 項目に分けた（047） =="
+# 分ける前の役職の置き換え・役職の無い人の既定・分けた項目を 1 つだけ持つ役職の可否を確かめる。
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/037_assert_split_capabilities.sql

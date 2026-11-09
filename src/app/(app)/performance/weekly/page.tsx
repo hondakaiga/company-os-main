@@ -92,7 +92,7 @@ export default async function WeeklyPage({
       itemSet={business.itemSet}
       levels={business.levels}
       businessId={scope.multiple ? business.id : null}
-      canEditWeeks={can(context.access, 'master.manage')}
+      canEditWeeks={can(context.access, 'master.performance')}
       businessTabs={
         <BusinessTabs
           businesses={scope.businesses}

@@ -13,13 +13,11 @@ import 'server-only'
 
 import { z } from 'zod'
 
-import { licensedFeatures } from '@/lib/license/license'
-import { LICENSE_PUBLIC_KEY_PEM } from '@/lib/license/public-key'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
   accessOf,
   can,
-  isCapability,
+  normalizeCapabilities,
   isMemberRole,
   type Capability,
   type MemberRole,
@@ -142,8 +140,7 @@ export async function getLineTargetsByRole(
 
 /**
  * その操作ができる人を送信先にする（承認者・管理者への通知に使う。ADR 0030）。
- * 役職の無い会社では、これまでどおり admin / owner になる（admin の既定はどの管理の操作もできるため）。
- * 鍵は署名と会社の番号を確かめてから使う（画面と同じ）。
+ * 役職の無い人は、ロールの既定で決まる（標準はオーナー。045）。役職は鍵の無い標準の機能（046）。
  */
 export async function getLineTargetsByCapability(
   organizationId: string,
@@ -151,32 +148,24 @@ export async function getLineTargetsByCapability(
 ): Promise<LineTarget[]> {
   const supabase = createAdminClient()
 
-  const [membersResult, licensesResult] = await Promise.all([
-    supabase
-      .from('organization_members')
-      .select('id, role, custom_role_id')
-      .eq('organization_id', organizationId)
-      .is('deleted_at', null)
-      .eq('is_active', true),
-    supabase.from('organization_licenses').select('license_key, revoked_at').eq('organization_id', organizationId),
-  ])
+  const membersResult = await supabase
+    .from('organization_members')
+    .select('id, role, custom_role_id')
+    .eq('organization_id', organizationId)
+    .is('deleted_at', null)
+    .eq('is_active', true)
 
-  // 043 を流す前の DB（役職・鍵の列や表が無い）では、ロールだけで決める
-  if (membersResult.error || licensesResult.error) {
+  // 043 を流す前の DB（役職の列が無い）では、ロールだけで決める
+  if (membersResult.error) {
     return getLineTargetsByRole(organizationId, ['admin', 'owner'])
   }
-
-  const features = licensedFeatures(
-    (licensesResult.data ?? []).map((row) => ({ licenseKey: row.license_key, revokedAt: row.revoked_at })),
-    organizationId,
-    LICENSE_PUBLIC_KEY_PEM,
-  )
 
   const roleIds = [
     ...new Set((membersResult.data ?? []).map((row) => row.custom_role_id).filter((id): id is string => id !== null)),
   ]
   const roles = new Map<string, { name: string; capabilities: Capability[] }>()
-  if (features.has('custom_roles') && roleIds.length > 0) {
+  // 役職は鍵の無い標準の機能（046）
+  if (roleIds.length > 0) {
     const { data, error } = await supabase
       .from('organization_roles')
       .select('id, name, capabilities, is_active')
@@ -185,14 +174,14 @@ export async function getLineTargetsByCapability(
     if (error) throw new Error(`送信先を読めませんでした: ${error.message}`)
     for (const row of data ?? []) {
       // 無効にした役職の人は何もできない（DB と同じ）
-      roles.set(row.id, { name: row.name, capabilities: row.is_active ? row.capabilities.filter(isCapability) : [] })
+      roles.set(row.id, { name: row.name, capabilities: row.is_active ? normalizeCapabilities(row.capabilities) : [] })
     }
   }
 
   const memberIds = (membersResult.data ?? [])
     .filter((row) => {
       if (!isMemberRole(row.role)) return false
-      const roleId = features.has('custom_roles') ? row.custom_role_id : null
+      const roleId = row.custom_role_id
       const role = roleId === null ? undefined : (roles.get(roleId) ?? { name: '役職なし', capabilities: [] })
       const access = accessOf(row.role, role === undefined || roleId === null ? null : { id: roleId, ...role })
       return can(access, capability)

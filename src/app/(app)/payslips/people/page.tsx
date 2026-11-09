@@ -31,7 +31,7 @@ export default async function PayslipPeoplePage({
   const { year } = await searchParams
   const context = await requireMember()
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
-  if (!can(context.access, 'payslip.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'payroll.profile')) redirect('/settings/no-permission')
 
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
   const selectedYear = /^\d{4}$/.test(year ?? '') ? Number(year) : thisMonth.year
@@ -64,7 +64,7 @@ export default async function PayslipPeoplePage({
         </Link>
       </div>
 
-      <PayslipTabs current="people" />
+      <PayslipTabs current="people" access={context.access} />
 
       <p className="muted">
         人を選ぶと、給与計算の設定（社会保険・扶養・住民税など）と、送った明細の PDF を見られます。

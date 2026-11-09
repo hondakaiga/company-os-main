@@ -8,7 +8,10 @@ import {
   accessOf,
   can,
   CAPABILITIES,
+  impliedCapabilities,
   MEMBER_ROLES,
+  normalizeCapabilities,
+  roleGrants,
   ROLE_ASSIGNABLE_CAPABILITIES,
   type Capability,
 } from '@/modules/auth/domain/roles'
@@ -29,14 +32,22 @@ describe('役職（ADR 0030）: 判定', () => {
   it('操作に要る「見る」は操作から引き継ぐ（DB の app.role_grants と同じ）', () => {
     expect(can(accessOf('member', role(['expense.approve'])), 'expense.view_all')).toBe(true)
     expect(can(accessOf('member', role(['settlement.execute'])), 'expense.view_all')).toBe(true)
-    expect(can(accessOf('member', role(['performance.manage'])), 'performance.view_all')).toBe(true)
+    expect(can(accessOf('member', role(['performance.proxy'])), 'performance.view_all')).toBe(true)
+    expect(can(accessOf('member', role(['performance.submission'])), 'performance.view_all')).toBe(true)
+    expect(can(accessOf('member', role(['expense.proxy'])), 'expense.view_all')).toBe(true)
+    expect(can(accessOf('member', role(['invoice.payment'])), 'invoice.view_all')).toBe(true)
+    expect(can(accessOf('member', role(['invoice.send'])), 'email.view')).toBe(true)
+    expect(can(accessOf('member', role(['payslip.manage'])), 'payslip.view_all')).toBe(true)
+    expect(can(accessOf('member', role(['payroll.year_end'])), 'payroll.profile')).toBe(true)
     expect(can(accessOf('member', role(['invoice.send'])), 'invoice.view_all')).toBe(true)
     expect(can(accessOf('member', role(['expense.create'])), 'expense.view_all')).toBe(false)
   })
 
   it('承認・代理入力・送信できる人は、その分野の「作る」もできる（DB の関数が先に「作る」を確かめるため）', () => {
     expect(can(accessOf('member', role(['expense.approve'])), 'expense.create')).toBe(true)
-    expect(can(accessOf('member', role(['performance.manage'])), 'performance.create')).toBe(true)
+    expect(can(accessOf('member', role(['performance.proxy'])), 'performance.create')).toBe(true)
+    expect(can(accessOf('member', role(['performance.submission'])), 'performance.create')).toBe(true)
+    expect(can(accessOf('member', role(['expense.proxy'])), 'expense.create')).toBe(true)
     expect(can(accessOf('member', role(['invoice.send'])), 'invoice.create')).toBe(true)
     expect(can(accessOf('member', role(['settlement.execute'])), 'expense.create')).toBe(false)
   })
@@ -69,12 +80,12 @@ describe('役職（ADR 0030）: 判定', () => {
     expect(links).not.toContain('/settings/roles')
   })
 
-  it('役職の画面のメニューは、鍵のある会社のオーナーだけ', () => {
-    const hrefs = (flags: { customRoles?: boolean }, who: Parameters<typeof buildMenu>[0]) =>
-      buildMenu(who, flags).flatMap((section) => section.links.map((link) => link.href))
-    expect(hrefs({ customRoles: true }, 'owner')).toContain('/settings/roles')
-    expect(hrefs({ customRoles: false }, 'owner')).not.toContain('/settings/roles')
-    expect(hrefs({ customRoles: true }, 'admin')).not.toContain('/settings/roles')
+  it('役職の画面のメニューは、どの会社でもオーナーだけ（046 で鍵をやめた）', () => {
+    const hrefs = (who: Parameters<typeof buildMenu>[0]) =>
+      buildMenu(who, {}).flatMap((section) => section.links.map((link) => link.href))
+    expect(hrefs('owner')).toContain('/settings/roles')
+    expect(hrefs('admin')).not.toContain('/settings/roles')
+    expect(hrefs('member')).not.toContain('/settings/roles')
   })
 })
 
@@ -130,5 +141,108 @@ describe('役職（ADR 0030）: 判定の書き方の検査', () => {
     }
     walk(join(process.cwd(), 'src'))
     expect(offenders).toEqual([])
+  })
+})
+
+describe('できることを 28 項目に分けた（047・ADR 0032）', () => {
+  const only = (capabilities: Capability[]) => accessOf('member', role(capabilities))
+
+  it('分けた項目は、それぞれ別に付けられる', () => {
+    expect(can(only(['master.partners']), 'master.partners')).toBe(true)
+    expect(can(only(['master.partners']), 'master.bank')).toBe(false)
+    expect(can(only(['invoice.payment']), 'invoice.send')).toBe(false)
+    expect(can(only(['expense.proxy']), 'expense.approve')).toBe(false)
+    expect(can(only(['performance.submission']), 'performance.proxy')).toBe(false)
+    expect(can(only(['payslip.view_all']), 'payslip.manage')).toBe(false)
+    expect(can(only(['payroll.profile']), 'payslip.view_all')).toBe(false)
+  })
+
+  it('月次集計のメニューは、経費の全員分を見る ＋ 月次集計・CSV を出す の両方がある人だけ', () => {
+    const links = (capabilities: Capability[]) =>
+      buildMenu(only(capabilities), {}).flatMap((section) => section.links.map((link) => link.href))
+    expect(links(['expense.view_all'])).not.toContain('/expenses/monthly')
+    expect(links(['report.export'])).not.toContain('/expenses/monthly')
+    expect(links(['expense.view_all', 'report.export'])).toContain('/expenses/monthly')
+  })
+
+  it('役職の無い人の既定は、分ける前と同じ（分けた項目は元の項目と同じロール）', () => {
+    expect(can('admin', 'master.bank')).toBe(true)
+    expect(can('admin', 'invoice.payment')).toBe(true)
+    expect(can('admin', 'performance.submission')).toBe(true)
+    expect(can('admin', 'email.view')).toBe(true)
+    expect(can('viewer', 'report.export')).toBe(true)
+    expect(can('member', 'report.export')).toBe(false)
+    expect(can('admin', 'payroll.year_end')).toBe(false)
+    expect(can('owner', 'payroll.year_end')).toBe(true)
+  })
+
+  it('古い名前（performance.manage・master.manage）は今の項目に付け替えて読む', () => {
+    expect(normalizeCapabilities(['performance.manage', 'master.manage', 'unknown'])).toEqual([
+      'performance.proxy',
+      'performance.submission',
+      'master.partners',
+      'master.expense',
+      'master.bank',
+      'master.performance',
+    ])
+  })
+
+  it('一緒に付くもの（役職の画面に出す）', () => {
+    expect(impliedCapabilities(['expense.approve'])).toEqual(['expense.create', 'expense.view_all'])
+    expect(impliedCapabilities(['invoice.send'])).toEqual(['invoice.create', 'invoice.view_all', 'email.view'])
+  })
+
+  // DB（047）とアプリの一覧・既定・一緒に付くものが食い違うと、画面では押せるのに DB で断られる（またはその逆）
+  describe('DB の 047 と一致する', () => {
+    const sql = readFileSync(join(process.cwd(), 'supabase/migrations/047_split_capabilities.sql'), 'utf8')
+    const quoted = (text: string) => [...text.matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((match) => match[1])
+    const body = (name: string) => {
+      const start = sql.indexOf(`create or replace function app.${name}(`)
+      return sql.slice(start, sql.indexOf('$$;', start))
+    }
+
+    it('一覧（app.capabilities_all）', () => {
+      expect(quoted(body('capabilities_all'))).toEqual([...CAPABILITIES])
+    })
+
+    it('役職の無い人の既定（app.capability_default）', () => {
+      const source = body('capability_default')
+      const group = (marker: string) => quoted(source.slice(source.indexOf(marker), source.indexOf('then', source.indexOf(marker))))
+      const viewAll = group("when cap in ('expense.view_all'")
+      const create = group("when cap in ('expense.create'")
+      const ownerOnly = group("when cap in ('organization.manage'")
+      expect([viewAll.length, create.length, ownerOnly.length]).toEqual([4, 4, 5])
+      for (const capability of CAPABILITIES) {
+        const expected = (r: (typeof MEMBER_ROLES)[number]) =>
+          viewAll.includes(capability)
+            ? r !== 'member'
+            : create.includes(capability)
+              ? r !== 'viewer'
+              : ownerOnly.includes(capability)
+                ? r === 'owner'
+                : r === 'admin' || r === 'owner'
+        for (const r of MEMBER_ROLES) expect([capability, r, can(r, capability)]).toEqual([capability, r, expected(r)])
+      }
+    })
+
+    it('一緒に付くもの（app.role_grants）', () => {
+      const lines = body('role_grants')
+        .split('\n')
+        .filter((line) => line.includes("or (cap = '"))
+      const pairs = lines.flatMap((line) => {
+        const [target, ...sources] = quoted(line)
+        return sources.map((source) => [target, source] as const)
+      })
+      expect(pairs).toHaveLength(17)
+      for (const [target, source] of pairs) {
+        expect([target, source, roleGrants([source as Capability], target as Capability)]).toEqual([target, source, true])
+      }
+      // 逆向き: アプリで一緒に付くものは、すべて DB にもある
+      for (const source of ROLE_ASSIGNABLE_CAPABILITIES) {
+        for (const target of impliedCapabilities([source])) {
+          expect(pairs).toContainEqual([target, source])
+        }
+      }
+    })
   })
 })

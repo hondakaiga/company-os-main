@@ -2757,3 +2757,7 @@ a.history-cell:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .history-swatch.is-excluded { background: transparent; }
 .history-swatch.is-extra { border: 1px dashed color-mix(in srgb, var(--success) 50%, transparent); }
 .history-quiet { margin-top: 12px; }
+
+/* 役職: 選んだ操作から一緒に付くもの（047） */
+.role-implied { margin: 4px 0 12px; }
+.role-implied-list { margin: 0 0 12px; padding-left: 1.2em; font-size: 0.88rem; color: var(--text-muted); line-height: 1.7; }

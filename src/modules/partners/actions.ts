@@ -98,7 +98,7 @@ export async function createPartner(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.partners')
 
   const input = readForm(formData)
 
@@ -130,7 +130,7 @@ export async function editPartner(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.partners')
 
   const partnerId = requiredText(formData, 'partner_id')
   const input = readForm(formData)

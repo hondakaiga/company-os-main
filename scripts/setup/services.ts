@@ -36,9 +36,9 @@ export interface State {
   alertEmail: string
   builderEmail: string
   features: { performance: boolean; payslip: boolean; line: boolean; mail?: boolean }
-  /** 有料オプション「役職を自由に作る」（ご記入シートの「役職の変更」があり。ADR 0030） */
+  /** 使っていない（2026-11-09 に役職は鍵の無い標準の機能になった。046・ADR 0032）。以前の状態ファイルを読めるように残す */
   customRoles?: boolean
-  /** 鍵を入れた日（構築ツールが入れたとき） */
+  /** 使っていない（同上） */
   customRolesLicensedAt?: string
   supabaseOrg?: string
   supabaseRef?: string

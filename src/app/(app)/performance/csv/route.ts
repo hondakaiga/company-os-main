@@ -37,7 +37,8 @@ export async function GET(request: NextRequest): Promise<Response> {
   const scope = request.nextUrl.searchParams.get('scope') === 'all' ? 'all' : 'mine'
 
   // 画面で隠しているだけの見せかけの制限にしないため、ここでも確認する
-  if (scope === 'all' && !can(context.access, 'performance.view_all')) {
+  // 全員分の CSV は、実績の全員分を見る ＋ 月次集計・CSV を出す（report.export。047）
+  if (scope === 'all' && (!can(context.access, 'performance.view_all') || !can(context.access, 'report.export'))) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   }
 

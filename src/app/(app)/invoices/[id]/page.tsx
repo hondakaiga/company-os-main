@@ -70,13 +70,16 @@ export default async function InvoiceDetailPage({
 
   const { invoice, items } = loaded
   const isApprover = can(context.access, 'invoice.send')
+  // 入金の記録・取り消し（invoice.payment）と送信の記録（email.view）は、送信と別に付けられる（047）
+  const canRecordPayment = can(context.access, 'invoice.payment')
+  const canViewEmails = can(context.access, 'email.view')
 
   // 入金は送信済みの請求書にしか付かない。送信前は問い合わせそのものを省く
   const tracksPayment = invoice.status === 'sent'
 
   const [profile, emails, receivable, payments] = await Promise.all([
     loadOrganizationProfile(context.organizationId),
-    isApprover ? listInvoiceEmails(context.organizationId, id) : Promise.resolve([]),
+    canViewEmails ? listInvoiceEmails(context.organizationId, id) : Promise.resolve([]),
     tracksPayment ? getReceivable(context.organizationId, id) : Promise.resolve(null),
     tracksPayment ? listInvoicePayments(context.organizationId, id) : Promise.resolve([]),
   ])
@@ -331,7 +334,7 @@ export default async function InvoiceDetailPage({
                           <th className="amount">金額</th>
                           <th>方法</th>
                           <th>メモ</th>
-                          {isApprover && <th>操作</th>}
+                          {canRecordPayment && <th>操作</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -351,7 +354,7 @@ export default async function InvoiceDetailPage({
                                 </div>
                               )}
                             </td>
-                            {isApprover && (
+                            {canRecordPayment && (
                               <td className="row-actions">
                                 {payment.voidedAt === null && (
                                   <VoidPaymentForm
@@ -371,14 +374,14 @@ export default async function InvoiceDetailPage({
                 )}
 
                 {receivable.outstanding > 0 ? (
-                  isApprover ? (
+                  canRecordPayment ? (
                     <RecordPaymentForm
                       invoiceId={invoice.id}
                       outstanding={receivable.outstanding}
                       today={today}
                     />
                   ) : (
-                    <p className="muted">入金の記録は管理者が行います。</p>
+                    <p className="muted">入金の記録は、入金を記録する権限のある人が行います。</p>
                   )
                 ) : (
                   <p className="muted">
@@ -465,7 +468,7 @@ export default async function InvoiceDetailPage({
         </section>
       )}
 
-      {isApprover && emails.length > 0 && (
+      {canViewEmails && emails.length > 0 && (
         <section className="panel">
           <h2>送信記録</h2>
           <div className="table-scroll">

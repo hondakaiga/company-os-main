@@ -17,7 +17,7 @@ export default async function PartnersPage({
 }) {
   const { edit } = await searchParams
   const context = await requireMember()
-  if (!can(context.access, 'master.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'master.partners')) redirect('/settings/no-permission')
 
   const [partners, paymentTerms] = await Promise.all([
     listPartners(context.organizationId),

@@ -496,8 +496,8 @@ export async function recordInvoicePaymentAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  // 入金の記録はお金の出入りの記録なので、送信と同じ権限（admin 以上）にそろえる
-  requireCapability(context, 'invoice.send')
+  // 入金の記録・取り消しは「入金を記録する」を持つ人だけ（invoice.payment。047 で送信から分けた）
+  requireCapability(context, 'invoice.payment')
 
   const invoiceId = requiredText(formData, 'invoice_id')
   const loaded = await getInvoice(context.organizationId, invoiceId)
@@ -572,7 +572,7 @@ export async function voidInvoicePaymentAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'invoice.send')
+  requireCapability(context, 'invoice.payment')
 
   const invoiceId = requiredText(formData, 'invoice_id')
   const paymentId = requiredText(formData, 'payment_id')

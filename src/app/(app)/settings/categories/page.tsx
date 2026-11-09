@@ -10,7 +10,7 @@ export const metadata = { title: '勘定科目' }
 
 export default async function CategoriesPage() {
   const context = await requireMember()
-  if (!can(context.access, 'master.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'master.expense')) redirect('/settings/no-permission')
 
   const categories = await listCategories(context.organizationId)
 

@@ -464,12 +464,13 @@ LINE ログインのチャネルを公式アカウントと同じプロバイダ
 
 - `organization_licenses`: 有料オプションの鍵（`license_key`）と、その機能の写し（`features`）。`revoked_at` で止める（消さない）。
   `authenticated` には select しか与えない（画面・API から鍵を入れさせない）。入れるのは SQL Editor（`npm run license:issue` が SQL を出す）
-- `organization_roles`: 会社ごとの役職（`name`・`capabilities text[]`・`sort_order`・`is_active`）。作る・直すのは鍵のある会社のオーナーだけ（RLS）。
+- `organization_roles`: 会社ごとの役職（`name`・`capabilities text[]`・`sort_order`・`is_active`）。作る・直すのはオーナーだけ（RLS。046 で鍵の条件を外した。ADR 0032）。
   `capabilities` は `app.capabilities_for_roles()`（`organization.manage` を除く一覧）の中だけ（check）
 - `organization_members.custom_role_id`: その人の役職。`(organization_id, custom_role_id)` で役職に外部キー（他社の役職を付けられない）。
   役職を付けられるのはロールが `member` の人だけ（check）
 - 判定は `app.has_capability(org, cap)`。043 で、ポリシー 75 本・関数 27 本の `has_role` / `can_view_all` / `role_rank` の判定をこれに置き換えた
   （すべての migration を流した状態の定義から機械的に作った。対応は 043 のそれぞれの直前のコメント）。役職の無い人・鍵の無い会社の結果はこれまでと同じ
+- 047 でできることを 28 項目に分けた（ポリシー 41 本・関数 11 本の判定を、分けた項目へ置き換えた）。今ある役職は `app.split_legacy_capabilities()` で同じことができるように付け替え、監査ログ（`role.capabilities_migrated`）に残した
 
 ### 4-15. ビューには必ず `security_invoker = true`
 

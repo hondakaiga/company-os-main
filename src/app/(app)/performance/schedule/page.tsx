@@ -67,7 +67,8 @@ export default async function SchedulePage({
   // 先月・今月・来月。予定は前もって入れるものなので来月を必ず出す
   const months: YearMonth[] = [previousYearMonth(thisMonth), thisMonth, nextYearMonth(thisMonth)]
 
-  const canManage = can(context.access, 'performance.manage')
+  // ほかの人の出勤予定を触れるのは、提出設定・全員の出勤予定を決められる人（performance.submission。047）
+  const canManage = can(context.access, 'performance.submission')
   const members = await listMembers(context.organizationId)
   const activeMembers = members.filter((item) => item.isActive)
 

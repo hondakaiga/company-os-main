@@ -60,7 +60,7 @@ async function readTarget(formData: FormData): Promise<
   | { ok: false; result: ActionResult }
 > {
   const context = await requireMember()
-  requireCapability(context, 'payslip.manage')
+  requireCapability(context, 'payroll.year_end')
   const memberId = text(formData, 'member_id')
   const year = integer(formData, 'year')
   const members = await listMembers(context.organizationId)

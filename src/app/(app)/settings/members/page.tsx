@@ -14,7 +14,7 @@ import { MemberCard } from './member-card'
 export const metadata = { title: 'メンバー' }
 
 // 標準のロールはメンバーとオーナーの 2 つ（2026-11-08。045・ADR 0031）。
-// その間の権限（承認だけ・閲覧だけなど）は、有料オプションの「役職」で会社ごとに作る
+// その間の権限（承認だけ・閲覧だけなど）は、オーナーが「役職」で会社ごとに作る（046・ADR 0032）
 const ROLE_OPTIONS = [
   // スマホの幅で切れない長さにする（18 文字まで）
   { value: 'member', label: 'メンバー（経費の申請・実績の登録）' },
@@ -38,11 +38,10 @@ export default async function MembersPage({
   const { tab: tabParam } = await searchParams
   const tab: MembersTab = tabParam === 'stopped' ? 'stopped' : 'active'
 
-  // 役職は、有料オプションの鍵のある会社だけ（ADR 0030）
-  const customRolesEnabled = context.licensedFeatures.has('custom_roles')
+  // 役職はどの会社でも使える（046・ADR 0032）
   const [allMembers, customRoles] = await Promise.all([
     listMembers(context.organizationId),
-    customRolesEnabled ? listCustomRoles(context.organizationId) : Promise.resolve([]),
+    listCustomRoles(context.organizationId),
   ])
   const roleNameById = new Map(customRoles.map((role) => [role.id, role.name]))
   const cardRoleOptions = [
@@ -89,9 +88,7 @@ export default async function MembersPage({
             label="ロール"
             name="role"
             required
-            {...(customRolesEnabled
-              ? { hint: '役職は、招待した後に下の一覧の「ロール・役職」で付けます（役職を付ける人は、ここでは「メンバー」のままで構いません）。' }
-              : {})}
+            hint="役職は、招待した後に下の一覧の「ロール・役職」で付けます（役職を付ける人は、ここでは「メンバー」のままで構いません）。"
           >
             <Select name="role" defaultValue="member" options={ROLE_OPTIONS} />
           </Field>
@@ -158,12 +155,12 @@ export default async function MembersPage({
                 displayName={member.displayName}
                 displayNameKana={member.displayNameKana}
                 role={
-                  customRolesEnabled && member.customRoleId !== null
+                  member.customRoleId !== null
                     ? customRoleChoice(member.customRoleId)
                     : member.role
                 }
                 roleLabel={
-                  customRolesEnabled && member.customRoleId !== null
+                  member.customRoleId !== null
                     ? (roleNameById.get(member.customRoleId) ?? '役職なし')
                     : ROLE_LABELS[member.role]
                 }

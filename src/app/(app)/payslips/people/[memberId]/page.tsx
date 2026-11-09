@@ -45,7 +45,7 @@ export default async function PayslipPersonPage({
   const { year } = await searchParams
   const context = await requireMember()
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
-  if (!can(context.access, 'payslip.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'payroll.profile')) redirect('/settings/no-permission')
 
   const members = await listMembers(context.organizationId)
   const member = members.find((item) => item.id === memberId)
@@ -85,7 +85,7 @@ export default async function PayslipPersonPage({
         </div>
       </div>
 
-      <PayslipTabs current="people" />
+      <PayslipTabs current="people" access={context.access} />
 
       <MonthSwitch
         label="year"

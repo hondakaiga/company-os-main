@@ -61,7 +61,7 @@ export default async function WeekPeriodsPage({
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
   const selected = parseYearMonth(month) ?? thisMonth
   const monthKey = formatYearMonth(selected)
-  const canEdit = can(context.access, 'master.manage')
+  const canEdit = can(context.access, 'master.performance')
 
   const [sites, carriers] = await Promise.all([listSites(context.organizationId), listCarriers(context.organizationId)])
   const carrierLabel = new Map(carriers.map((carrier) => [carrier.id, carrier.label]))

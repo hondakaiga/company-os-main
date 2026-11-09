@@ -58,7 +58,7 @@ export async function updatePayrollProfileAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'payslip.manage')
+  requireCapability(context, 'payroll.profile')
 
   const memberId = text(formData, 'member_id')
   const members = await listMembers(context.organizationId)
@@ -248,6 +248,7 @@ export async function calculatePayrollAction(input: {
   workDays?: number | null
 }): Promise<PayrollResult> {
   const context = await requireMember()
+  // 明細の計算（作る・直すときに使う）。給与明細を作る人だけ（047）
   requireCapability(context, 'payslip.manage')
 
   const members = await listMembers(context.organizationId)
@@ -345,7 +346,7 @@ export async function calculatePayrollAction(input: {
  */
 export async function addStandardHistoryAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'payslip.manage')
+  requireCapability(context, 'payroll.profile')
 
   const memberId = text(formData, 'member_id')
   const members = await listMembers(context.organizationId)
@@ -395,7 +396,7 @@ export async function addStandardHistoryAction(_previous: ActionResult, formData
  */
 export async function updatePayeeAccountAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'payslip.manage')
+  requireCapability(context, 'payroll.profile')
   const memberId = text(formData, 'member_id')
   const members = await listMembers(context.organizationId)
   if (memberId === null || !members.some((member) => member.id === memberId)) return failure('メンバーが見つかりません。')

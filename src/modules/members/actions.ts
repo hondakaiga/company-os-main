@@ -99,9 +99,6 @@ export async function changeMemberRole(
 
   let roleName: string = ROLE_LABELS[role]
   if (customRoleId !== null) {
-    if (!context.licensedFeatures.has('custom_roles')) {
-      return failure('この会社では役職を使えません（有料オプションの契約が要ります）。')
-    }
     const customRole = (await listCustomRoles(context.organizationId)).find((item) => item.id === customRoleId)
     if (customRole === undefined || !customRole.isActive) {
       return failure('その役職は使えません。画面を開き直してください。')

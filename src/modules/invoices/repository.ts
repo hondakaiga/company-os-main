@@ -398,7 +398,7 @@ export interface InvoiceEmail {
   createdAt: string
 }
 
-/** 請求書の送信記録（要件 7-4）。閲覧は admin 以上（RLS）。 */
+/** 請求書の送信記録（要件 7-4）。閲覧はメール送信の記録を見られる人（email.view。RLS。047）。 */
 export async function listInvoiceEmails(organizationId: string, invoiceId: string): Promise<InvoiceEmail[]> {
   const supabase = await createClient()
 

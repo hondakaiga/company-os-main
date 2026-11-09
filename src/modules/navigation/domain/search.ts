@@ -42,14 +42,14 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/performance/submissions', label: '提出履歴', place: '実績', featureFlag: 'performance', capability: 'performance.view_all', keywords: ['ていしゅつりれき', 'りれき', 'ていしゅつりつ', 'みていしゅつ', 'おくれ', '提出履歴', '履歴', '提出率', '未提出', '遅れ', '過去'] },
   { href: '/performance/carriers', label: '実績の内訳', place: '実績', featureFlag: ['performance', 'performanceMonthly'], capability: 'performance.view_all', keywords: ['うちわけ', 'きゃりあべつ', 'きゃりあ', 'キャリア別', 'キャリア', '会社別', '現場別'] },
   { href: '/performance/weekly', label: '週次の集計', place: '実績', featureFlag: ['performance', 'performanceWeekly'], capability: 'performance.view_all', keywords: ['しゅうじのしゅうけい', 'しゅうじ', '週次', '週', '週報'] },
-  { href: '/performance/submission-settings', label: '提出設定', place: '実績', featureFlag: 'performance', capability: 'performance.manage', keywords: ['ていしゅつせってい', 'ていしゅつ', '提出', '曜日', '締め'] },
+  { href: '/performance/submission-settings', label: '提出設定', place: '実績', featureFlag: 'performance', capability: 'performance.submission', keywords: ['ていしゅつせってい', 'ていしゅつ', '提出', '曜日', '締め'] },
 
   // 経費
   { href: '/expenses/new', label: '経費を申請', place: '経費', capability: 'expense.create', keywords: ['けいひをしんせい', 'しんせい', 'りょうしゅうしょ', 'れしーと', 'たてかえ', '申請', '領収書', 'レシート', '立替', '経費入力'] },
   { href: '/expenses', label: '経費の一覧', place: '経費', keywords: ['けいひのいちらん', 'けいひ', '経費', '申請一覧', '差し戻し'] },
   { href: '/approvals', label: '承認待ち', place: '経費', capability: 'expense.approve', keywords: ['しょうにんまち', 'しょうにん', '承認', '却下', '差し戻し', 'まとめて承認'] },
   { href: '/expenses/transport', label: '交通費', place: '経費', capability: 'expense.create', keywords: ['こうつうひ', 'でんしゃ', 'ばす', '電車', 'バス', '区間', '通勤'] },
-  { href: '/expenses/monthly', label: '月次集計', place: '経費', capability: 'expense.view_all', keywords: ['げつじしゅうけい', 'しゅうけい', '集計', '月次', '経費の合計'] },
+  { href: '/expenses/monthly', label: '月次集計', place: '経費', capability: ['expense.view_all', 'report.export'], keywords: ['げつじしゅうけい', 'しゅうけい', '集計', '月次', '経費の合計'] },
 
   // 請求書
   { href: '/invoices/new', label: '請求書を作る', place: '請求書', capability: 'invoice.create', keywords: ['せいきゅうしょをつくる', 'せいきゅう', 'みつもり', '請求', '見積', 'インボイス', '新規請求'] },
@@ -67,13 +67,13 @@ export const SCREENS: readonly ScreenDefinition[] = [
 
   // 設定
   { href: '/settings', label: '会社情報', place: '設定', capability: 'organization.manage', keywords: ['かいしゃじょうほう', 'かいしゃせってい', 'とうろくばんごう', 'じゅうしょ', 'どめいん', '会社設定', '会社名', '登録番号', 'インボイス', '住所', '電話番号', 'ドメイン', 'ログイン制限', '機能'] },
-  { href: '/settings/partners', label: '取引先', place: '設定', capability: 'master.manage', keywords: ['とりひきさき', 'こきゃく', 'おきゃくさま', '顧客', '取引先', 'お客様', '請求先', 'クライアント'] },
-  { href: '/settings/categories', label: '経費の分類', place: '設定', capability: 'master.manage', keywords: ['けいひのぶんるい', 'かんじょうかもく', 'かもく', 'ようと', '勘定科目', '科目', '用途', '分類'] },
-  { href: '/settings/bank-accounts', label: '振込先', place: '設定', capability: 'master.manage', keywords: ['ふりこみさき', 'こうざ', 'ぎんこう', '口座', '銀行', '振込'] },
-  { href: '/settings/performance', label: '実績のマスタ', place: '設定', featureFlag: 'performance', capability: 'master.manage', keywords: ['事業', 'じぎょう', 'じっせきのますた', 'きゃりあ', 'かいしゃめい', 'げんば', 'じっせきこうもく', 'キャリア', '会社名', '現場', '実績項目', 'マスタ'] },
+  { href: '/settings/partners', label: '取引先', place: '設定', capability: 'master.partners', keywords: ['とりひきさき', 'こきゃく', 'おきゃくさま', '顧客', '取引先', 'お客様', '請求先', 'クライアント'] },
+  { href: '/settings/categories', label: '経費の分類', place: '設定', capability: 'master.expense', keywords: ['けいひのぶんるい', 'かんじょうかもく', 'かもく', 'ようと', '勘定科目', '科目', '用途', '分類'] },
+  { href: '/settings/bank-accounts', label: '振込先', place: '設定', capability: 'master.bank', keywords: ['ふりこみさき', 'こうざ', 'ぎんこう', '口座', '銀行', '振込'] },
+  { href: '/settings/performance', label: '実績のマスタ', place: '設定', featureFlag: 'performance', capability: 'master.performance', keywords: ['事業', 'じぎょう', 'じっせきのますた', 'きゃりあ', 'かいしゃめい', 'げんば', 'じっせきこうもく', 'キャリア', '会社名', '現場', '実績項目', 'マスタ'] },
   { href: '/settings/line', label: 'LINE 連携', place: '設定', featureFlag: 'line', keywords: ['らいん', 'らいんれんけい', 'つうち', 'ライン', 'LINE', '通知', '連携'] },
   { href: '/settings/members', label: 'メンバー', place: '設定', capability: 'organization.manage', keywords: ['めんばー', 'しゃいん', 'しょうたい', 'けんげん', '社員', '招待', '権限', 'ロール', 'オーナー', '管理者', '停止'] },
-  { href: '/settings/roles', label: '役職', place: '設定', capability: 'organization.manage', featureFlag: 'customRoles', keywords: ['やくしょく', 'けんげん', 'てんちょう', '役職', '権限', '店長', 'できること'] },
+  { href: '/settings/roles', label: '役職', place: '設定', capability: 'organization.manage', keywords: ['やくしょく', 'けんげん', 'てんちょう', '役職', '権限', '店長', 'できること'] },
   { href: '/settings/integrations', label: '外部連携', place: '設定', capability: 'organization.manage', keywords: ['がいぶれんけい', 'ぐーぐる', 'どらいぶ', 'すぷれっどしーと', 'Google', 'グーグル', 'ドライブ', 'スプレッドシート'] },
   { href: '/settings?tab=invoice', label: '請求書・メールの設定', place: '会社設定', capability: 'organization.manage', keywords: ['せいきゅうしょばんごう', 'せっとうじ', 'はすう', 'しょうひぜい', 'さしだしにん', 'てんぷれーと', 'ふぁいるくぶん', '請求書番号', '接頭辞', '端数処理', '消費税', '差出人', 'BCC', 'テンプレート', '件名', '転送先', '障害の通知先', 'ファイル区分', 'フォルダ'] },
   { href: '/settings?tab=expense', label: '経費の設定', place: '会社設定', capability: 'organization.manage', keywords: ['じこしょうにん', 'げつじしゅうけい', 'にゅうりょくきげん', '自己承認', '月次集計メール', '入力期限', '申請時に必須'] },

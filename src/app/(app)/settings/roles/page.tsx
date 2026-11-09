@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 
 import { Form } from '@/components/form'
 import { requireMember } from '@/modules/auth/context'
-import { can, CAPABILITY_GROUPS, CAPABILITY_LABELS, type Capability } from '@/modules/auth/domain/roles'
+import { can, CAPABILITY_GROUPS, CAPABILITY_LABELS, impliedCapabilities, type Capability } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import { createRoleAction, updateRoleAction } from '@/modules/roles/actions'
 import { ROLE_NAME_MAX } from '@/modules/roles/domain/custom-roles'
@@ -11,7 +11,7 @@ import { listCustomRoles } from '@/modules/roles/repository'
 export const metadata = { title: '役職' }
 
 /**
- * 会社ごとの役職（ADR 0030）。有料オプションの鍵（custom_roles）のある会社のオーナーだけが開ける。
+ * 会社ごとの役職（ADR 0030・0032）。どの会社でも、オーナーが開ける（046 で鍵をやめた）。
  *
  * 【1 つの画面に全部の役職を並べる理由】
  *   役職どうしを見比べながら決めることが多い（店長とリーダーの違いなど）。
@@ -20,7 +20,6 @@ export const metadata = { title: '役職' }
 export default async function RolesPage() {
   const context = await requireMember()
   if (!can(context.access, 'organization.manage')) redirect('/settings/no-permission')
-  if (!context.licensedFeatures.has('custom_roles')) redirect('/settings/no-permission')
 
   const [roles, members] = await Promise.all([
     listCustomRoles(context.organizationId),
@@ -72,12 +71,21 @@ export default async function RolesPage() {
         ))
       )}
 
-      <p className="muted">
-        「承認・差し戻す」「精算する」を選ぶと経費の全員分を、「代理入力・過去の修正・提出設定」を選ぶと実績の全員分を、
-        「請求書を承認・送信する」を選ぶと未入金の一覧を、それぞれ見られるようになります。また、「承認・差し戻す」は経費の申請を、
-        「代理入力」は実績の登録を、「請求書を承認・送信する」は請求書を作ることを含みます（操作に要るため）。
-        直した内容は、その役職の人の次の操作から反映されます。直したことは監査ログに残ります。
-      </p>
+      <section className="panel">
+        <h2>一緒に付くもの</h2>
+        <p className="muted">
+          操作に要る「見る」「作る」は、操作を選ぶと一緒に付きます（見られない画面で承認する、ということが起きないように）。保存した役職には「一緒にできること」として出ます。
+        </p>
+        <ul className="role-implied-list">
+          <li>経費を承認する・ほかの人の経費を代わりに入れる・精算する → 経費・精算の全員分を見る（承認と代わりに入れるは、経費の申請も）</li>
+          <li>請求書を承認・送信する → 請求書を作る・全員分を見る・メール送信の記録を見る</li>
+          <li>入金を記録する → 請求書の全員分・未入金を見る</li>
+          <li>実績を代わりに登録する・提出設定を決める → 実績の全員分を見る・実績を登録する</li>
+          <li>給与明細を作る・年末調整 → 給与明細の全員分を見る・人ごとの給与設定を見る・直す</li>
+          <li>月次集計・CSV を出す は、経費・実績の全員分を見られる役職で使います（全員分を見られないと、集計の画面は開けません）</li>
+        </ul>
+        <p className="muted">直した内容は、その役職の人の次の操作から反映されます。直したことは監査ログに残ります。</p>
+      </section>
     </main>
   )
 }
@@ -123,6 +131,13 @@ function RoleFields({
           </div>
         </fieldset>
       ))}
+
+      {/* 保存した役職: 選んだ操作から一緒に付くもの（承認 → 経費の全員分を見る など。047） */}
+      {sortOrder !== undefined && impliedCapabilities(capabilities).length > 0 && (
+        <p className="hint role-implied">
+          一緒にできること: {impliedCapabilities(capabilities).map((capability) => CAPABILITY_LABELS[capability]).join('、')}
+        </p>
+      )}
 
       {sortOrder !== undefined && (
         <div className="role-panel-foot">

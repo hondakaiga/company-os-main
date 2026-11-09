@@ -151,13 +151,15 @@ async function OrganizationSummary({
           />
           <Stat label="未精算の合計" value={dashboard.unsettledTotal} hint="承認待ち + 返金待ち" />
         </div>
-        <p className="hint" style={{ marginTop: 12 }}>
-          月ごとの立替者別・会社全体の金額は{' '}
-          <Link href="/expenses/monthly" prefetch={false}>
-            経費 → 月次集計
-          </Link>{' '}
-          で見られます。
-        </p>
+        {can(role, 'report.export') && (
+          <p className="hint" style={{ marginTop: 12 }}>
+            月ごとの立替者別・会社全体の金額は{' '}
+            <Link href="/expenses/monthly" prefetch={false}>
+              経費 → 月次集計
+            </Link>{' '}
+            で見られます。
+          </p>
+        )}
       </section>
 
       {reviewTotal > 0 && (

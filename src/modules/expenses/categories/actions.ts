@@ -51,7 +51,7 @@ export async function createCategory(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.expense')
 
   const parsed = categorySchema.safeParse({ name: requiredText(formData, 'name') })
 
@@ -95,7 +95,7 @@ export async function editCategory(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.expense')
 
   const categoryId = requiredText(formData, 'category_id')
   const parsed = categorySchema.safeParse({ name: requiredText(formData, 'name') })
@@ -137,7 +137,7 @@ export async function setCategoryActive(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
-  requireCapability(context, 'master.manage')
+  requireCapability(context, 'master.expense')
 
   const categoryId = requiredText(formData, 'category_id')
   const activate = requiredText(formData, 'activate') === 'true'

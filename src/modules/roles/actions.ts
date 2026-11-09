@@ -3,14 +3,14 @@
 /**
  * 会社ごとの役職を作る・直す（ADR 0030）。
  *
- * 使えるのは、有料オプションの鍵（custom_roles）がある会社のオーナーだけ。
+ * 使えるのはオーナーだけ（どの会社でも。046 で鍵をやめた。ADR 0032）。
  * DB でも同じ条件で止めている（organization_roles の RLS）。ここでの確認は、分かる言葉で断るため。
  */
 
 import { revalidatePath } from 'next/cache'
 
 import { recordAudit } from '@/modules/audit/record'
-import { requireCapability, requireMember, type AuthContext } from '@/modules/auth/context'
+import { requireCapability, requireMember } from '@/modules/auth/context'
 import { CAPABILITIES } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
@@ -26,13 +26,6 @@ import {
 
 const ROLES_PATH = '/settings/roles'
 
-function requireLicensed(context: AuthContext): ActionResult | null {
-  if (!context.licensedFeatures.has('custom_roles')) {
-    return failure('この会社では役職を使えません（有料オプションの契約が要ります）。')
-  }
-  return null
-}
-
 function pickedCapabilities(formData: FormData): string[] {
   return CAPABILITIES.filter((capability) => checkbox(formData, `cap_${capability}`))
 }
@@ -46,8 +39,6 @@ function sortOrderOf(formData: FormData, fallback: number): number {
 export async function createRoleAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
   const context = await requireMember()
   requireCapability(context, 'organization.manage')
-  const denied = requireLicensed(context)
-  if (denied) return denied
 
   const input = validateRoleInput(text(formData, 'name') ?? '', pickedCapabilities(formData))
   if (!input.ok) return failure(input.message)
@@ -81,8 +72,6 @@ export async function createRoleAction(_previous: ActionResult, formData: FormDa
 export async function updateRoleAction(_previous: ActionResult, formData: FormData): Promise<ActionResult> {
   const context = await requireMember()
   requireCapability(context, 'organization.manage')
-  const denied = requireLicensed(context)
-  if (denied) return denied
 
   const roleId = requiredText(formData, 'role_id')
   const roles = await listCustomRoles(context.organizationId)

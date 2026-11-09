@@ -1,7 +1,7 @@
 -- =============================================================================
--- 043 有料オプションの鍵と、会社ごとに自由に作る役職（ADR 0030）
+-- 会社ごとに自由に作る役職（043・ADR 0030）と、鍵の仕組み
+-- 046 から役職は鍵の無い標準の機能（ADR 0032）。鍵の仕組みは、これからの有料機能のために残している。
 -- 010 の検証データ（A 社: owner / admin / member / viewer、B 社: owner / member）を使う。
--- 鍵の無い会社の判定がこれまでと同じことは、ほかの assert（書き換えていない）が確かめている。
 -- =============================================================================
 
 \set ON_ERROR_STOP on
@@ -45,26 +45,19 @@ begin
   perform set_config('role', 'authenticated', true);
 
   -- ---------------------------------------------------------------------------
-  -- 鍵の無い会社: 役職は作れず、判定はこれまでどおり
+  -- 役職の無い人の判定（ロールの既定）
   -- ---------------------------------------------------------------------------
   perform auth.set_test_user(owner_a);
-  blocked := false;
-  begin
-    insert into public.organization_roles (organization_id, name, capabilities) values (org_a, '店長', '{}');
-  exception when insufficient_privilege then blocked := true;
-  end;
-  perform pg_temp.assert(blocked, '鍵が無いと、オーナーでも役職を作れない');
-
   perform pg_temp.assert(app.has_capability(org_a, 'organization.manage'), 'オーナーは会社設定を直せる');
   perform auth.set_test_user(admin_a);
   perform pg_temp.assert(app.has_capability(org_a, 'expense.approve') and not app.has_capability(org_a, 'organization.manage'),
-    '鍵が無い会社の admin は、これまでどおり承認できて会社設定は直せない');
+    'admin は、これまでどおり承認できて会社設定は直せない');
   perform auth.set_test_user(member_a);
   perform pg_temp.assert(app.has_capability(org_a, 'expense.create') and not app.has_capability(org_a, 'expense.view_all'),
-    '鍵が無い会社の member は、申請できて全員分は見られない');
+    'member は、申請できて全員分は見られない');
   perform auth.set_test_user(viewer_a);
   perform pg_temp.assert(app.has_capability(org_a, 'expense.view_all') and not app.has_capability(org_a, 'expense.create'),
-    '鍵が無い会社の viewer は、全員分を見られて申請はできない');
+    'viewer は、全員分を見られて申請はできない');
 
   -- 鍵は画面・API から入れられない（オーナーでも）
   perform auth.set_test_user(owner_a);
@@ -77,7 +70,7 @@ begin
   perform pg_temp.assert(blocked, 'オーナーでも鍵を入れられない');
 
   -- ---------------------------------------------------------------------------
-  -- 鍵を入れる（DB の管理者。SQL Editor と同じ）
+  -- 鍵の形の検査（DB の管理者。SQL Editor と同じ）。役職とは関係しない
   -- ---------------------------------------------------------------------------
   perform set_config('role', 'postgres', true);
   -- 鍵の中身（会社の番号・機能）と行が一致しないものは入らない（DB とアプリの判定を食い違わせない）
@@ -95,11 +88,9 @@ begin
   exception when check_violation then blocked := true;
   end;
   perform pg_temp.assert(blocked, '形の崩れた鍵は入らない');
-  insert into public.organization_licenses (organization_id, license_key, features)
-    values (org_a, 'RKY1.eyJ2IjoxLCJvcmciOiJhYWFhYWFhYS1hYWFhLTRhYWEtOGFhYS1hYWFhYWFhYWFhYWEiLCJmZWF0dXJlcyI6WyJjdXN0b21fcm9sZXMiXSwiaXNzdWVkIjoiMjAyNi0xMS0wMiJ9.c2lnbmF0dXJl', array['custom_roles']);
   perform set_config('role', 'authenticated', true);
 
-  -- オーナーは役職を作れる
+  -- オーナーは役職を作れる（鍵は要らない。046）
   perform auth.set_test_user(owner_a);
   insert into public.organization_roles (organization_id, name, capabilities, sort_order)
     values (org_a, '店長', array['expense.create', 'performance.create', 'performance.view_all'], 1)
@@ -107,7 +98,7 @@ begin
   insert into public.organization_roles (organization_id, name, capabilities, sort_order)
     values (org_a, 'リーダー', array['expense.create', 'expense.approve'], 2)
     returning id into leader_role;
-  perform pg_temp.assert(store_role is not null and leader_role is not null, '鍵があれば、オーナーは役職を作れる');
+  perform pg_temp.assert(store_role is not null and leader_role is not null, '鍵が無くても、オーナーは役職を作れる');
 
   blocked := false;
   begin
@@ -124,6 +115,15 @@ begin
   exception when check_violation then blocked := true;
   end;
   perform pg_temp.assert(blocked, '一覧に無いできることは付けられない');
+
+  -- 分ける前の名前（047 で分けた）は付けられない
+  blocked := false;
+  begin
+    insert into public.organization_roles (organization_id, name, capabilities)
+      values (org_a, '古い名前', array['performance.manage']);
+  exception when check_violation then blocked := true;
+  end;
+  perform pg_temp.assert(blocked, '分ける前の「実績の代理入力・提出設定」は付けられない（047）');
 
   -- admin は役職を作れない
   perform auth.set_test_user(admin_a);
@@ -144,12 +144,14 @@ begin
   exception when insufficient_privilege then blocked := true;
   end;
   perform pg_temp.assert(blocked, '他社のオーナーは、この会社の役職を作れない');
-  blocked := false;
-  begin
-    insert into public.organization_roles (organization_id, name, capabilities) values (org_b, 'B社の役職', '{}');
-  exception when insufficient_privilege then blocked := true;
-  end;
-  perform pg_temp.assert(blocked, '鍵の無い B 社では役職を作れない（A 社の鍵は効かない）');
+
+  -- B 社のオーナーは、鍵が無くても自分の会社の役職を作れる
+  insert into public.organization_roles (organization_id, name, capabilities) values (org_b, 'B社の役職', '{}');
+  select count(*) into seen from public.organization_roles where organization_id = org_b;
+  perform pg_temp.assert(seen = 1, 'B 社のオーナーは自分の会社の役職を作れる（鍵は要らない）');
+  perform auth.set_test_user(owner_a);
+  select count(*) into seen from public.organization_roles where organization_id = org_b;
+  perform pg_temp.assert(seen = 0, 'A 社のオーナーには B 社の役職が見えない');
 
   -- ---------------------------------------------------------------------------
   -- 役職を付ける
@@ -162,7 +164,7 @@ begin
     update public.organization_members set custom_role_id = store_role where id = admin_a_id;
   exception when check_violation then blocked := true;
   end;
-  perform pg_temp.assert(blocked, '役職を付けられるのはロールが member の人だけ（鍵が外れたら member で動く）');
+  perform pg_temp.assert(blocked, '役職を付けられるのはロールが member の人だけ');
 
   perform auth.set_test_user(member_a);
   perform pg_temp.assert(app.has_capability(org_a, 'performance.view_all'), '店長は実績の全員分を見られる');
@@ -194,17 +196,17 @@ begin
   select count(*) into seen from public.payslips where organization_id = org_a and member_id <> member_a_id;
   perform pg_temp.assert(seen = 0, 'リーダーには他人の給与明細が見えない（RLS）');
 
-  -- 関数の中の判定も役職に従う（提出設定は performance.manage）
+  -- 関数の中の判定も役職に従う（提出設定は performance.submission。047）
   perform pg_temp.assert(
     app.set_submission_setting(member_a_id, true, array['mon'], null, false)->>'reason' = 'insufficient_role',
     'リーダーは提出設定を直せない（関数の判定）');
 
   perform auth.set_test_user(owner_a);
-  update public.organization_roles set capabilities = capabilities || array['performance.manage'] where id = leader_role;
+  update public.organization_roles set capabilities = capabilities || array['performance.submission'] where id = leader_role;
   perform auth.set_test_user(member_a);
   perform pg_temp.assert(
     (app.set_submission_setting(member_a_id, true, array['mon'], null, false)->>'ok')::boolean,
-    '役職に「代理入力・提出設定」を足すと、提出設定を直せる（関数の判定）');
+    '役職に「提出設定・出勤予定」を足すと、提出設定を直せる（関数の判定）');
 
   -- 役職を外す（無効）と、何もできない
   perform auth.set_test_user(owner_a);
@@ -215,33 +217,28 @@ begin
   update public.organization_roles set is_active = true where id = leader_role;
 
   -- ---------------------------------------------------------------------------
-  -- 鍵を取り消すと、役職は使われず member として動く
+  -- 鍵の有無で役職の効き方は変わらない（046。鍵を入れても取り消しても同じ）
   -- ---------------------------------------------------------------------------
   perform set_config('role', 'postgres', true);
+  insert into public.organization_licenses (organization_id, license_key, features)
+    values (org_a, 'RKY1.eyJ2IjoxLCJvcmciOiJhYWFhYWFhYS1hYWFhLTRhYWEtOGFhYS1hYWFhYWFhYWFhYWEiLCJmZWF0dXJlcyI6WyJjdXN0b21fcm9sZXMiXSwiaXNzdWVkIjoiMjAyNi0xMS0wMiJ9.c2lnbmF0dXJl', array['custom_roles']);
   update public.organization_licenses set revoked_at = now() where organization_id = org_a;
   perform set_config('role', 'authenticated', true);
 
   perform auth.set_test_user(member_a);
-  perform pg_temp.assert(not app.has_capability(org_a, 'expense.approve'), '鍵を取り消すと、リーダーでも承認できない');
-  perform pg_temp.assert(app.has_capability(org_a, 'expense.create'), '鍵を取り消すと、member として申請はできる');
+  perform pg_temp.assert(app.has_capability(org_a, 'expense.approve'), '鍵を取り消しても、リーダーは役職どおり承認できる');
   select count(*) into seen from public.expenses where organization_id = org_a;
-  perform pg_temp.assert(seen = own_expenses, '鍵を取り消すと、見える経費は自分の分だけに戻る');
+  perform pg_temp.assert(seen = total_expenses, '鍵を取り消しても、リーダーには会社の経費がすべて見える');
 
   perform auth.set_test_user(owner_a);
-  blocked := false;
-  begin
-    update public.organization_roles set name = '鍵なしで直す' where id = store_role;
-    get diagnostics seen = row_count;
-    blocked := seen = 0;
-  exception when insufficient_privilege then blocked := true;
-  end;
-  perform pg_temp.assert(blocked, '鍵を取り消すと、オーナーも役職を直せない');
+  update public.organization_roles set name = '店長（直した）' where id = store_role;
+  get diagnostics seen = row_count;
+  perform pg_temp.assert(seen = 1, '鍵が無くても、オーナーは役職を直せる');
 
   -- ---------------------------------------------------------------------------
   -- 別の会社へ移せない（A 社のオーナーが B 社にも所属しているとき）
   -- ---------------------------------------------------------------------------
   perform set_config('role', 'postgres', true);
-  update public.organization_licenses set revoked_at = null where organization_id = org_a;
   insert into public.organization_members (id, organization_id, user_id, invited_email, display_name, role)
     values ('b0000000-0000-4000-8000-0000000000a1', org_b, owner_a, 'owner-a@a.example.com', 'A社オーナー（B社では閲覧）', 'viewer');
   perform set_config('role', 'authenticated', true);
@@ -267,12 +264,12 @@ begin
 
   perform set_config('role', 'postgres', true);
   delete from public.organization_members where id = 'b0000000-0000-4000-8000-0000000000a1';
-  update public.organization_licenses set revoked_at = now() where organization_id = org_a;
 
   -- 後片付け（ほかの検証に影響させない）
   perform set_config('role', 'postgres', true);
   update public.organization_members set custom_role_id = null where id = member_a_id;
+  delete from public.organization_roles where organization_id = org_b;
 end;
 $$;
 
-\echo ' 有料オプションの鍵と役職（043）に合格しました'
+\echo ' 役職（043・046）と鍵の形の検査に合格しました'

@@ -79,7 +79,8 @@ describe('操作権限（要件 4-3 の表）', () => {
       'invoice.send',
       'received_invoice.create',
       'received_invoice.manage',
-      'master.manage',
+      'master.partners',
+      'master.bank',
       'organization.manage',
     ]
     for (const capability of writeCapabilities) {
@@ -99,7 +100,8 @@ describe('操作権限（要件 4-3 の表）', () => {
       'settlement.execute',
       'invoice.create',
       'invoice.send',
-      'master.manage',
+      'master.partners',
+      'master.bank',
       'organization.manage',
       'audit.view',
     ]
@@ -135,7 +137,8 @@ describe('権限判定の一貫性', () => {
       'settlement.execute',
       'invoice.create',
       'invoice.send',
-      'master.manage',
+      'master.partners',
+      'master.bank',
       'organization.manage',
       'audit.view',
     ]

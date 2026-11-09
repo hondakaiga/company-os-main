@@ -45,8 +45,8 @@ export interface MenuSection {
 export interface LinkDefinition {
   href: string
   label: string
-  /** この操作ができる人にだけ見せる。 */
-  capability?: Capability
+  /** この操作ができる人にだけ見せる。配列なら、すべてできる人だけ（例: 月次集計 = 経費の全員分を見る ＋ 集計・CSV を出す） */
+  capability?: Capability | readonly Capability[]
   /** 会社設定で無効なら出さない（設定タブの中のリンクに使う）。複数なら、すべて有効なときだけ出す */
   featureFlag?: FeatureFlag | readonly FeatureFlag[]
 }
@@ -80,8 +80,6 @@ export type FeatureFlag =
   /** 実績の月ごとの集計（内訳）・週ごとの集計（週次）を使うか（ADR 0029） */
   | 'performanceMonthly'
   | 'performanceWeekly'
-  /** 有料オプションの鍵「役職を自由に作る」（ADR 0030） */
-  | 'customRoles'
 
 export type FeatureFlags = Partial<Record<FeatureFlag, boolean>>
 
@@ -114,7 +112,7 @@ const SECTIONS: SectionDefinition[] = [
       // 週次の集計（029）。キャリアごと・会社ごと・現場ごとのタブ。週次を使わない会社には出さない（ADR 0029）
       { href: '/performance/weekly', label: '週次', capability: 'performance.view_all', featureFlag: 'performanceWeekly' },
       // 誰がどの曜日に提出するかを管理者が決める画面
-      { href: '/performance/submission-settings', label: '提出設定', capability: 'performance.manage' },
+      { href: '/performance/submission-settings', label: '提出設定', capability: 'performance.submission' },
     ],
   },
   {
@@ -128,7 +126,7 @@ const SECTIONS: SectionDefinition[] = [
       // 交通費は出勤日ごとに 1 行。入れ方だけが違い、行は通常の経費として扱う（024）
       { href: '/expenses/transport', label: '交通費', capability: 'expense.create' },
       // 会社全体の金額を並べる画面なので、全件を見られる人だけ
-      { href: '/expenses/monthly', label: '月次集計', capability: 'expense.view_all' },
+      { href: '/expenses/monthly', label: '月次集計', capability: ['expense.view_all', 'report.export'] },
     ],
   },
   {
@@ -160,24 +158,24 @@ const SECTIONS: SectionDefinition[] = [
     href: '/settings',
     links: [
       { href: '/settings', label: '会社情報', capability: 'organization.manage' },
-      { href: '/settings/partners', label: '取引先', capability: 'master.manage' },
+      { href: '/settings/partners', label: '取引先', capability: 'master.partners' },
       // 呼び名は会社設定で「勘定科目」にも「用途」にもなるため、
       // メニューはどちらにも通じる「経費の分類」にしている
-      { href: '/settings/categories', label: '経費の分類', capability: 'master.manage' },
-      { href: '/settings/bank-accounts', label: '振込先', capability: 'master.manage' },
+      { href: '/settings/categories', label: '経費の分類', capability: 'master.expense' },
+      { href: '/settings/bank-accounts', label: '振込先', capability: 'master.bank' },
       // 実績のキャリアと現場。実績管理が有効な会社だけ出す
       {
         href: '/settings/performance',
         label: '実績のマスタ',
-        capability: 'master.manage',
+        capability: 'master.performance',
         featureFlag: 'performance',
       },
       // LINE 連携は本人が自分で行うため、権限で絞らない。
       // member だけの人にも設定タブがこの 1 つだけで出る（それでよい）。
       { href: '/settings/line', label: 'LINE 連携', featureFlag: 'line' },
       { href: '/settings/members', label: 'メンバー', capability: 'organization.manage' },
-      // 役職（有料オプションの鍵 custom_roles のある会社のオーナーだけ。ADR 0030）
-      { href: '/settings/roles', label: '役職', capability: 'organization.manage', featureFlag: 'customRoles' },
+      // 役職（オーナーだけ。046 で鍵をやめ、どの会社でも使える。ADR 0032）
+      { href: '/settings/roles', label: '役職', capability: 'organization.manage' },
       { href: '/settings/integrations', label: '外部連携', capability: 'organization.manage' },
     ],
   },
@@ -193,7 +191,10 @@ function enabled(flag: FeatureFlag | readonly FeatureFlag[] | undefined, flags: 
 /** その人に見せてよい画面か（検索でも同じ規則を使う）。 */
 export function isLinkVisible(link: LinkDefinition, access: MemberRole | Access, flags: FeatureFlags): boolean {
   if (!enabled(link.featureFlag, flags)) return false
-  if (link.capability !== undefined && !can(access, link.capability)) return false
+  if (link.capability !== undefined) {
+    const required = typeof link.capability === 'string' ? [link.capability] : link.capability
+    if (!required.every((capability) => can(access, capability))) return false
+  }
   return true
 }
 

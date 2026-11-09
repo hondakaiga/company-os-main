@@ -16,7 +16,11 @@ import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
 
 import { z } from 'zod'
 
-/** 鍵で開ける機能。足すときはここと ADR 0030 に書く。 */
+/**
+ * 鍵で開ける機能。足すときはここと ADR 0030 に書く。
+ * custom_roles は 046 から何も開けない（役職はどの会社でも使える標準の機能になった。ADR 0032）。
+ * 発行済みの鍵と DB の行（features の検査）を読めるように名前だけ残している。
+ */
 export const LICENSE_FEATURES = ['custom_roles'] as const
 export type LicenseFeature = (typeof LICENSE_FEATURES)[number]
 

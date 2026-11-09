@@ -75,7 +75,7 @@ export default async function YearEndMemberPage({
   const { year } = await searchParams
   const context = await requireMember()
   if (!context.settings.payslip_enabled) redirect('/settings/no-permission')
-  if (!can(context.access, 'payslip.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'payroll.year_end')) redirect('/settings/no-permission')
 
   const members = await listMembers(context.organizationId)
   const member = members.find((item) => item.id === memberId)
@@ -112,7 +112,7 @@ export default async function YearEndMemberPage({
         </div>
       </div>
 
-      <PayslipTabs current="year_end" />
+      <PayslipTabs current="year_end" access={context.access} />
 
       <MonthSwitch
         label="year"

@@ -132,7 +132,7 @@ export function MemberCard(props: MemberCardProps) {
               {ROLE_SHORT[option.value] ?? option.label}
             </option>
           ))}
-          {/* 役職（有料オプションの鍵のある会社だけ。ADR 0030） */}
+          {/* 役職（オーナーが作ったもの。作っていなければ出ない。ADR 0032） */}
           {hasCustomRoles && (
             <optgroup label="役職">
               {customOptions.map((option) => (

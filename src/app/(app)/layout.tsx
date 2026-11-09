@@ -41,7 +41,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       line: context.settings.line_enabled,
       performanceMonthly: context.settings.performance_monthly_view,
       performanceWeekly: context.settings.performance_weekly_view,
-      customRoles: context.licensedFeatures.has('custom_roles'),
     },
   }
   const userName = context.displayName ?? context.email

@@ -42,7 +42,7 @@ export function isMemberRole(value: unknown): value is MemberRole {
  *
  * 管理者（admin）・閲覧のみ（viewer）は DB の値として残す（古い行・検証データ・2 社目の検証のため）が、
  * 画面・API からは付けられない（DB のトリガ app.guard_standard_roles。045・ADR 0031）。
- * その間の権限が欲しい会社は、有料オプションの「役職」で作る（ADR 0030）。
+ * その間の権限は、各社のオーナーが「役職」で作る（どの会社でも使える標準の機能。046・ADR 0032）。
  */
 export const STANDARD_ROLES = ['member', 'owner'] as const satisfies readonly MemberRole[]
 export type StandardRole = (typeof STANDARD_ROLES)[number]
@@ -71,25 +71,47 @@ export function canViewAll(role: MemberRole): boolean {
 
 /**
  * 操作の種類（できること）。DB のポリシーと画面の出し分けの両方で使う。
- * DB の app.capabilities_all() と一致させること（043・ADR 0030）。
+ * DB の app.capabilities_all() と一致させること（043・047・ADR 0030 / 0032）。
+ *
+ * 2026-11-09 に 17 → 28 に分けた（利用者の指示「役職は鍵にはしません。基本に組み込み各自編集にします」
+ * 「なので操作を細かく分ける必要があると思います」）。各社が役職を自分で作るため、
+ * 性格の違う操作（取引先と振込先、給与明細と年末調整 など）を別々に付けられるようにした。
  */
 export const CAPABILITIES = [
+  // 経費
   'expense.create',
   'expense.view_all',
   'expense.approve',
+  'expense.proxy',
   'settlement.execute',
+  // 請求書
   'invoice.create',
   'invoice.view_all',
   'invoice.send',
+  'invoice.payment',
   'received_invoice.create',
   'received_invoice.manage',
+  // 実績
   'performance.create',
   'performance.view_all',
-  'performance.manage',
+  'performance.proxy',
+  'performance.submission',
+  // 給与
+  'payslip.view_all',
   'payslip.manage',
-  'master.manage',
-  'line.manage',
+  'payroll.profile',
+  'payroll.year_end',
+  // マスタ
+  'master.partners',
+  'master.expense',
+  'master.bank',
+  'master.performance',
+  // その他
   'audit.view',
+  'line.manage',
+  'report.export',
+  'email.view',
+  // オーナーだけ
   'organization.manage',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
@@ -100,23 +122,34 @@ export function isCapability(value: unknown): value is Capability {
 
 /** 画面に出す名前（役職の画面のチェックの文言） */
 export const CAPABILITY_LABELS: Record<Capability, string> = {
-  'expense.create': '経費を申請する（交通費を含む）',
+  'expense.create': '経費を申請する（自分の分。交通費を含む）',
   'expense.view_all': '経費・精算の全員分を見る',
-  'expense.approve': '経費を承認・差し戻す（ほかの人の交通費を入れる）',
+  'expense.approve': '経費を承認・差し戻す・却下する',
+  'expense.proxy': 'ほかの人の経費・交通費を代わりに入れる',
   'settlement.execute': '精算する',
   'invoice.create': '請求書を作る',
-  'invoice.view_all': '未入金の一覧を見る',
-  'invoice.send': '請求書を承認・送信する、入金を記録する',
+  'invoice.view_all': '請求書の全員分・未入金を見る',
+  'invoice.send': '請求書を承認・送信・予約・破棄する',
+  'invoice.payment': '入金を記録する・取り消す',
   'received_invoice.create': '受け取った請求書を登録する',
   'received_invoice.manage': '受け取った請求書を確認・支払済にする',
-  'performance.create': '実績を登録する',
-  'performance.view_all': '実績の全員分・提出状況を見る',
-  'performance.manage': '実績の代理入力・過去の修正・提出設定',
-  'payslip.manage': '給与明細を作る・送る（全員分を見る）',
-  'master.manage': 'マスタ（取引先・経費の分類・振込先・実績のマスタ）を直す',
-  'line.manage': 'LINE 連携の状況を見る・解除する',
+  'performance.create': '実績を登録する（自分の分）',
+  'performance.view_all': '実績の全員分・提出状況・提出履歴を見る',
+  'performance.proxy': '実績を代わりに登録する・過去の分を直す・消す',
+  'performance.submission': '提出設定・全員の出勤予定・対象外の日を決める',
+  'payslip.view_all': '給与明細の全員分を見る',
+  'payslip.manage': '給与明細を作る・送る・訂正・破棄する',
+  'payroll.profile': '人ごとの給与設定（生年月日・住民税・振込先）を見る・直す',
+  'payroll.year_end': '年末調整・源泉徴収票の交付',
+  'master.partners': '取引先・支払条件を直す',
+  'master.expense': '経費の分類・部門を直す',
+  'master.bank': '会社の振込先（口座）を直す',
+  'master.performance': '実績のマスタ（事業・キャリア・現場・週の区切り）を直す',
   'audit.view': '監査ログを見る',
-  'organization.manage': '会社設定・メンバー・役職（オーナーだけ）',
+  'line.manage': 'LINE 連携の状況を見る・解除する',
+  'report.export': '月次集計・CSV を出す',
+  'email.view': 'メール送信の記録を見る',
+  'organization.manage': '会社設定・メンバー・役職・外部連携（オーナーだけ）',
 }
 
 /** 役職に付けられるもの（会社設定・メンバー・役職はオーナーだけ。DB の app.capabilities_for_roles()） */
@@ -126,68 +159,114 @@ export const ROLE_ASSIGNABLE_CAPABILITIES: readonly Capability[] = CAPABILITIES.
 
 /** 役職の画面での分け方 */
 export const CAPABILITY_GROUPS: readonly { label: string; capabilities: readonly Capability[] }[] = [
-  { label: '経費', capabilities: ['expense.create', 'expense.view_all', 'expense.approve', 'settlement.execute'] },
-  { label: '請求書', capabilities: ['invoice.create', 'invoice.view_all', 'invoice.send', 'received_invoice.create', 'received_invoice.manage'] },
-  { label: '実績', capabilities: ['performance.create', 'performance.view_all', 'performance.manage'] },
-  { label: '給与', capabilities: ['payslip.manage'] },
-  { label: '管理', capabilities: ['master.manage', 'line.manage', 'audit.view'] },
+  { label: '経費', capabilities: ['expense.create', 'expense.view_all', 'expense.approve', 'expense.proxy', 'settlement.execute'] },
+  {
+    label: '請求書',
+    capabilities: ['invoice.create', 'invoice.view_all', 'invoice.send', 'invoice.payment', 'received_invoice.create', 'received_invoice.manage'],
+  },
+  { label: '実績', capabilities: ['performance.create', 'performance.view_all', 'performance.proxy', 'performance.submission'] },
+  { label: '給与', capabilities: ['payslip.view_all', 'payslip.manage', 'payroll.profile', 'payroll.year_end'] },
+  { label: 'マスタ', capabilities: ['master.partners', 'master.expense', 'master.bank', 'master.performance'] },
+  { label: 'その他', capabilities: ['audit.view', 'line.manage', 'report.export', 'email.view'] },
 ]
+
+/** 「全員分を見る」と、それと同じ人が使える集計・CSV（viewer・admin・owner。要件 4-3） */
+const VIEW_ALL_LIKE: readonly Capability[] = ['expense.view_all', 'invoice.view_all', 'performance.view_all', 'report.export']
 
 /**
  * 役職の無い人の既定（DB の app.capability_default() と一致させる）。
- * これまでのロールの判定（要件 4-3 の表と canViewAll）と同じ結果になる。
+ * 分ける前（043〜045）のロールの判定と同じ結果になる（分けた項目は、元の項目と同じロール）。
  */
-const REQUIRED_ROLE: Record<Exclude<Capability, `${string}.view_all`>, MemberRole> = {
+const REQUIRED_ROLE: Record<Exclude<Capability, (typeof VIEW_ALL_LIKE)[number]>, MemberRole> = {
   'expense.create': 'member',
   'expense.approve': 'admin',
+  'expense.proxy': 'admin',
   // 精算の実行と請求書の送信は admin 以上に限定する（要件 4-3 の「重要」）
   'settlement.execute': 'admin',
   'invoice.create': 'member',
   'invoice.send': 'admin',
+  'invoice.payment': 'admin',
   // 受領請求書: 登録は member、確認・支払の記録は admin 以上（009 / 015 の RLS と一致）
   'received_invoice.create': 'member',
   'received_invoice.manage': 'admin',
-  'master.manage': 'admin',
+  'master.partners': 'admin',
+  'master.expense': 'admin',
+  'master.bank': 'admin',
+  'master.performance': 'admin',
   'organization.manage': 'owner',
   'audit.view': 'admin',
+  'email.view': 'admin',
   // 実績: 登録と自分の分の修正は member、代理入力・過去日の修正・提出設定は admin 以上
-  // （018 の app.save_performance_day() / app.set_submission_setting() と一致）
   'performance.create': 'member',
-  'performance.manage': 'admin',
-  // 給与明細の作成・送信・破棄・全員分を見るのは owner だけ（2026-11-08 利用者の指示「給与明細の閲覧はオーナーのみ」。045）。
-  // 本人は自分の分だけ見られる（RLS。025 / 027）。役職（有料オプション）で担当を付けることはできる。
+  'performance.proxy': 'admin',
+  'performance.submission': 'admin',
+  // 給与は owner だけ（2026-11-08 利用者の指示「給与明細の閲覧はオーナーのみ」。045）。
+  // 本人は自分の分だけ見られる（RLS。025 / 027）。役職で担当を付けることはできる。
   // 給与は個人の収入そのものなので、「全員分を見る」（viewer を含む）は使わない。
+  'payslip.view_all': 'owner',
   'payslip.manage': 'owner',
+  'payroll.profile': 'owner',
+  'payroll.year_end': 'owner',
   'line.manage': 'admin',
 }
 
 function capabilityDefault(role: MemberRole, capability: Capability): boolean {
-  // 「全員分を見る」は viewer・admin・owner（閲覧の範囲は階層と逆転する。要件 4-3）
-  if (capability === 'expense.view_all' || capability === 'invoice.view_all' || capability === 'performance.view_all') {
-    return canViewAll(role)
-  }
-  return hasRole(role, REQUIRED_ROLE[capability])
+  // 「全員分を見る」・集計は viewer・admin・owner（閲覧の範囲は階層と逆転する。要件 4-3）
+  if (VIEW_ALL_LIKE.includes(capability)) return canViewAll(role)
+  return hasRole(role, REQUIRED_ROLE[capability as keyof typeof REQUIRED_ROLE])
 }
 
 /**
- * 役職のできることに含まれるか（DB の app.role_grants() と一致させる）。
- * 操作に要る「見る」「作る」は操作から引き継ぐ（承認・精算できる人は経費の全員分を、
- * 代理入力できる人は実績の全員分を、送信できる人は未入金の一覧を見られないと操作できないため。
- * 承認・代理入力・送信の関数は、先に「作る」を確かめるため）。
+ * 役職のできることから引き継ぐもの（DB の app.role_grants() と一致させる）。
+ * 操作に要る「見る」「作る」は操作から引き継ぐ（見られない画面で承認する、が起きないように。
+ * また DB の関数は、代理入力・ほかの人の交通費・送信の前に「作る」を確かめるため）。
  */
-export function roleGrants(capabilities: readonly Capability[], capability: Capability): boolean {
-  if (capabilities.includes(capability)) return true
-  if (capability === 'expense.view_all') return capabilities.includes('expense.approve') || capabilities.includes('settlement.execute')
-  if (capability === 'performance.view_all') return capabilities.includes('performance.manage')
-  if (capability === 'invoice.view_all') return capabilities.includes('invoice.send')
-  // 承認・代理入力・送信できる人は、その分野の「作る」もできる（DB の関数が先に「作る」を確かめるため）
-  if (capability === 'expense.create') return capabilities.includes('expense.approve')
-  if (capability === 'performance.create') return capabilities.includes('performance.manage')
-  if (capability === 'invoice.create') return capabilities.includes('invoice.send')
-  return false
+const IMPLIED_BY: Partial<Record<Capability, readonly Capability[]>> = {
+  'expense.view_all': ['expense.approve', 'expense.proxy', 'settlement.execute'],
+  'expense.create': ['expense.approve', 'expense.proxy'],
+  'invoice.view_all': ['invoice.send', 'invoice.payment'],
+  'invoice.create': ['invoice.send'],
+  'email.view': ['invoice.send'],
+  'performance.view_all': ['performance.proxy', 'performance.submission'],
+  'performance.create': ['performance.proxy', 'performance.submission'],
+  // 給与明細を作る・年末調整をする人は、全員分の明細と人ごとの給与設定を見られないと計算できない
+  'payslip.view_all': ['payslip.manage', 'payroll.year_end'],
+  'payroll.profile': ['payslip.manage', 'payroll.year_end'],
 }
 
-/** 会社ごとの役職（鍵 custom_roles のある会社で、有効な役職を付けた人だけ） */
+export function roleGrants(capabilities: readonly Capability[], capability: Capability): boolean {
+  if (capabilities.includes(capability)) return true
+  return (IMPLIED_BY[capability] ?? []).some((source) => capabilities.includes(source))
+}
+
+/** 役職の画面で「付けると一緒に付くもの」を出すため（例: 承認 → 経費の全員分を見る） */
+export function impliedCapabilities(capabilities: readonly Capability[]): Capability[] {
+  return CAPABILITIES.filter((capability) => !capabilities.includes(capability) && roleGrants(capabilities, capability))
+}
+
+/**
+ * 古い（分ける前の）項目を、今の項目に付け替える（DB の 047 と同じ対応）。
+ * DB に古い名前が残っていた場合でも、同じことができるように読むため。
+ */
+export const LEGACY_CAPABILITY_MAP: Readonly<Record<string, readonly Capability[]>> = {
+  'performance.manage': ['performance.proxy', 'performance.submission'],
+  'master.manage': ['master.partners', 'master.expense', 'master.bank', 'master.performance'],
+}
+
+/**
+ * DB から読んだ役職のできることを、今の項目にそろえる（知らない名前は捨て、古い名前は付け替える）。
+ * 047 を流す前の DB・流した後の DB のどちらでも、同じ結果になるようにするため。
+ */
+export function normalizeCapabilities(raw: readonly string[]): Capability[] {
+  const out = new Set<Capability>()
+  for (const value of raw) {
+    if (isCapability(value)) out.add(value)
+    for (const mapped of LEGACY_CAPABILITY_MAP[value] ?? []) out.add(mapped)
+  }
+  return CAPABILITIES.filter((capability) => out.has(capability))
+}
+
+/** 会社ごとの役職（有効な役職を付けた人だけ。046 で鍵の条件を外した） */
 export interface CustomRoleAccess {
   id: string
   name: string
@@ -197,7 +276,7 @@ export interface CustomRoleAccess {
 
 /**
  * その人の権限。判定は can() に渡す。
- * customRole は「鍵があり、役職が有効なとき」だけ入れる（無ければロールで決まる。DB の app.has_capability() と同じ）。
+ * customRole は「役職を付けていて、その役職が有効なとき」に入れる（無ければロールで決まる。DB の app.has_capability() と同じ）。
  */
 export interface Access {
   role: MemberRole
@@ -230,10 +309,8 @@ export function can(subject: MemberRole | Access, capability: Capability): boole
  * 「全員分を見る」は階層と逆転する（viewer は見られて member は見られない）ため 'viewer' を返す。判定は can() で行う。
  */
 export function requiredRoleFor(capability: Capability): MemberRole {
-  if (capability === 'expense.view_all' || capability === 'invoice.view_all' || capability === 'performance.view_all') {
-    return 'viewer'
-  }
-  return REQUIRED_ROLE[capability]
+  if (VIEW_ALL_LIKE.includes(capability)) return 'viewer'
+  return REQUIRED_ROLE[capability as keyof typeof REQUIRED_ROLE]
 }
 
 /**

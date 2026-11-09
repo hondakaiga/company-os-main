@@ -3,7 +3,7 @@ import 'server-only'
 import { z } from 'zod'
 
 import { createClient } from '@/lib/supabase/server'
-import { isCapability, type Capability } from '@/modules/auth/domain/roles'
+import { normalizeCapabilities, type Capability } from '@/modules/auth/domain/roles'
 
 const roleRowSchema = z.object({
   id: z.string(),
@@ -42,7 +42,7 @@ export async function listCustomRoles(organizationId: string): Promise<CustomRol
     .map((row) => ({
       id: row.id,
       name: row.name,
-      capabilities: row.capabilities.filter(isCapability),
+      capabilities: normalizeCapabilities(row.capabilities),
       sortOrder: row.sort_order,
       isActive: row.is_active,
     }))

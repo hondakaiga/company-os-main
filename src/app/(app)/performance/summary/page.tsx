@@ -220,7 +220,8 @@ export default async function PerformanceSummaryPage({
     rows: rowsOf(item),
   }))
 
-  const canManage = can(context.access, 'performance.manage')
+  // 代わりに登録（未提出の人の行・昨日の未提出）は、実績を代わりに登録できる人だけ（047）
+  const canManage = can(context.access, 'performance.proxy')
 
   const totals = sumTotals(monthly)
   const transport = summarizeTransportByMember(transportRows)
@@ -261,7 +262,7 @@ export default async function PerformanceSummaryPage({
     <main>
       <div className="page-head">
         <h1>実績の全体</h1>
-        {!overview && monthlyView && (
+        {!overview && monthlyView && can(context.access, 'report.export') && (
           <Link
             href={`/performance/csv?month=${formatYearMonth(selected)}&scope=all${bParam}`}
             className="button secondary"
@@ -307,8 +308,13 @@ export default async function PerformanceSummaryPage({
             {unset.length > 0 && (
               <p className="notice" role="status">
                 提出設定が未設定のメンバーが <strong>{unset.length} 名</strong> います。
-                未設定の人は提出対象になりません。{' '}
-                <Link href="/performance/submission-settings">提出設定へ</Link>
+                未設定の人は提出対象になりません。
+                {can(context.access, 'performance.submission') && (
+                  <>
+                    {' '}
+                    <Link href="/performance/submission-settings">提出設定へ</Link>
+                  </>
+                )}
               </p>
             )}
 

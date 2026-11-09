@@ -61,7 +61,7 @@ export default async function PerformanceDayPage({
   const sites = allSites.filter((site) => site.isActive)
 
   const today = todayInJst()
-  const isAdmin = can(context.access, 'performance.manage')
+  const isAdmin = can(context.access, 'performance.proxy')
   const isOwnRecord = day.memberId === context.memberId
 
   /**

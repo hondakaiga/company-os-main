@@ -22,7 +22,8 @@ export async function GET(request: NextRequest): Promise<Response> {
   const context = await requireMember()
 
   // 画面と同じ制限。ここを忘れると、画面で隠しているだけの見せかけの制限になる。
-  if (!can(context.access, 'expense.view_all')) {
+  // 経費の全員分を見る ＋ 月次集計・CSV を出す（report.export。047）
+  if (!can(context.access, 'expense.view_all') || !can(context.access, 'report.export')) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   }
 

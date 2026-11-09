@@ -221,7 +221,9 @@ export default async function SubmissionHistoryPage({
   ).length
   const rate = targetTotal === 0 ? null : Math.floor((submittedTotal / targetTotal) * 100)
 
-  const canManage = can(context.access, 'performance.manage')
+  // 未提出のマスから「代わりに登録」へ進めるのは performance.proxy、提出設定へのリンクは performance.submission（047）
+  const canManage = can(context.access, 'performance.proxy')
+  const canSetSubmission = can(context.access, 'performance.submission')
 
   return (
     <main>
@@ -368,7 +370,7 @@ export default async function SubmissionHistoryPage({
         {unset.length > 0 && (
           <p className="hint">
             提出設定がまだの人（{unset.map((member) => member.displayName).join('、')}）は、出した日だけマスに出し、提出率・未提出には数えていません。
-            {canManage && (
+            {canSetSubmission && (
               <>
                 {' '}
                 <Link href="/performance/submission-settings">提出設定へ</Link>

@@ -59,7 +59,7 @@ export default async function SubmissionSettingsPage() {
   const context = await requireMember()
 
   if (!context.settings.performance_enabled) redirect('/settings/no-permission')
-  if (!can(context.access, 'performance.manage')) redirect('/settings/no-permission')
+  if (!can(context.access, 'performance.submission')) redirect('/settings/no-permission')
 
   const today = todayInJst()
 
