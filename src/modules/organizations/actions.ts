@@ -172,6 +172,22 @@ export async function updateInvoiceSettings(
   )
 }
 
+/** 請求書を使うか（2026-11-12）。無効にしても、作った請求書・取引先は消さない */
+export async function updateInvoiceFeature(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const enabled = checkbox(formData, 'invoice_enabled')
+
+  return saveSettings(
+    { invoice_enabled: enabled },
+    null,
+    enabled
+      ? '請求書を有効にしました。メニューに「請求書」（発行・受領）と、設定に「取引先」が出ます。'
+      : '請求書を無効にしました。請求書・受け取った請求書・取引先のメニューが出なくなります。作った請求書と取引先は残っています。',
+  )
+}
+
 // ---------------------------------------------------------------------------
 // メール
 // ---------------------------------------------------------------------------

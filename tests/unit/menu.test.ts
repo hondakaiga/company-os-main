@@ -68,6 +68,18 @@ describe('上部メニュー', () => {
     expect(buildMenu('owner', { payslip: true }).find((item) => item.key === 'invoices')?.label).toBe('請求書')
   })
 
+  it('会社設定で請求書を止めると、請求書・受領・取引先を出さない（2026-11-12）', () => {
+    const off = { invoicesOff: true, partnersOff: true }
+    expect(keys('owner', off)).not.toContain('invoices')
+    expect(labels('owner', 'settings', off)).not.toContain('取引先')
+    // 給与明細を使う会社では、給与明細だけのタブになる
+    const section = buildMenu('owner', { ...off, payslip: true }).find((item) => item.key === 'invoices')
+    expect(section?.label).toBe('給与明細')
+    expect(section?.links.map((link) => link.label)).toEqual(['給与明細'])
+    // 実績のクライアントに取引先を使う会社は、請求書を止めても取引先を残す
+    expect(labels('owner', 'settings', { invoicesOff: true })).toContain('取引先')
+  })
+
   it('役職で「請求書を作る」だけを付けた人には、発行だけを出す', () => {
     const access = { role: 'member' as const, customRole: { id: 'r', name: '請求書担当', capabilities: ['invoice.create' as const] } }
     expect(buildMenu(access).find((item) => item.key === 'invoices')?.links.map((link) => link.label)).toEqual(['発行'])
@@ -236,5 +248,15 @@ describe('buildMenu: タブの行き先はその人が開ける画面', () => {
 
   it('ホームは常に /', () => {
     expect(hrefOf('member', 'home')).toBe('/')
+  })
+})
+
+describe('取引先のマスタを使うか（partnersMasterEnabled）', () => {
+  it('請求書を使う会社か、実績でクライアントを記録する会社', async () => {
+    const { partnersMasterEnabled } = await import('@/modules/organizations/settings')
+    expect(partnersMasterEnabled({ invoice_enabled: true, performance_enabled: false, performance_client_enabled: false })).toBe(true)
+    expect(partnersMasterEnabled({ invoice_enabled: false, performance_enabled: false, performance_client_enabled: false })).toBe(false)
+    expect(partnersMasterEnabled({ invoice_enabled: false, performance_enabled: true, performance_client_enabled: true })).toBe(true)
+    expect(partnersMasterEnabled({ invoice_enabled: false, performance_enabled: false, performance_client_enabled: true })).toBe(false)
   })
 })

@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation'
 import Link from 'next/link'
 
 import { Checkbox, Field, Form, TextArea } from '@/components/form'
@@ -8,6 +9,8 @@ export const metadata = { title: '受領請求書の登録' }
 
 export default async function NewReceivedInvoicePage() {
   const context = await requireMember()
+  // 会社設定で請求書を止めているときは開かない（2026-11-12）
+  if (!context.settings.invoice_enabled) redirect('/settings/no-permission')
   requireCapability(context, 'received_invoice.create')
 
   const inbound = context.settings.inbound_address

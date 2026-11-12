@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation'
 import Link from 'next/link'
 
 import { MonthSwitch } from '@/components/month-switch'
@@ -51,6 +52,8 @@ export default async function ReceivedInvoicesPage({
 }) {
   const { tab, month } = await searchParams
   const context = await requireMember()
+  // 会社設定で請求書を止めているときは開かない（2026-11-12）
+  if (!context.settings.invoice_enabled) redirect('/settings/no-permission')
 
   // 受け取った請求書は、登録する人（自分が登録した分）か、確認・支払済にする人だけ（048。DB の RLS も同じ）
   if (!can(context.access, 'received_invoice.create') && !can(context.access, 'received_invoice.manage')) {

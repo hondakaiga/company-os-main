@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
@@ -64,6 +64,8 @@ export default async function InvoiceDetailPage({
 }) {
   const [{ id }, { saved, safe }] = await Promise.all([params, searchParams])
   const context = await requireMember()
+  // 会社設定で請求書を止めているときは開かない（2026-11-12）
+  if (!context.settings.invoice_enabled) redirect('/settings/no-permission')
 
   const loaded = await getInvoice(context.organizationId, id)
   if (loaded === null) notFound()

@@ -17,6 +17,7 @@ import { z } from 'zod'
 
 import { recordAudit } from '@/modules/audit/record'
 import { requireCapability, requireMember } from '@/modules/auth/context'
+import { partnersMasterEnabled } from '@/modules/organizations/settings'
 import {
   failure,
   fieldErrorsFromZod,
@@ -98,6 +99,7 @@ export async function createPartner(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!partnersMasterEnabled(context.settings)) return failure('取引先の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'master.partners')
 
   const input = readForm(formData)
@@ -130,6 +132,7 @@ export async function editPartner(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!partnersMasterEnabled(context.settings)) return failure('取引先の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'master.partners')
 
   const partnerId = requiredText(formData, 'partner_id')

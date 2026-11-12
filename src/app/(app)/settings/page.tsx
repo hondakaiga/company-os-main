@@ -46,6 +46,7 @@ export default async function SettingsPage({
 
   // 機能ごとのオン・オフをタブに小さく出す（オフの機能を探して迷わないように）
   const off: Partial<Record<SettingsTab, boolean>> = {
+    invoice: !settings.invoice_enabled,
     performance: !settings.performance_enabled,
     payroll: !settings.payslip_enabled,
     line: !settings.line_enabled,

@@ -11,6 +11,7 @@ import {
   updateCompanyInfo,
   updateExpenseSettings,
   updateFileCategories,
+  updateInvoiceFeature,
   updateInvoiceSettings,
   updateMailSettings,
   updateLineSettings,
@@ -164,6 +165,24 @@ export function InvoiceTab({ settings }: { settings: OrganizationSettings }) {
 
   return (
     <>
+      <section className="panel">
+        <h2>請求書を使う</h2>
+        <Form action={updateInvoiceFeature}>
+          <div className="feature-form">
+            <div className="feature-toggle">
+              <Checkbox name="invoice_enabled" label="請求書を使う" defaultChecked={settings.invoice_enabled} />
+              <p className="hint">
+                オフにすると、請求書（発行・未入金・受領）と取引先のメニューが出なくなり、請求書の操作もできなくなります。
+                作った請求書・受け取った請求書・取引先は消えません。オンに戻すと、そのまま使えます。
+                {settings.performance_enabled && settings.performance_client_enabled
+                  ? ' 実績でクライアントを記録しているため、オフにしても「取引先」は設定に残ります。'
+                  : ''}
+              </p>
+            </div>
+          </div>
+        </Form>
+      </section>
+
       <section className="panel">
         <h2>請求書</h2>
         <Form action={updateInvoiceSettings}>

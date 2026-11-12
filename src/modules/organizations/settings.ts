@@ -109,6 +109,14 @@ export const organizationSettingsSchema = z.object({
    * 有効にするまでメニューにも出さない（performance_enabled と同じ考え方）。
    */
   payslip_enabled: z.boolean().default(false),
+  /**
+   * 請求書（発行・未入金・受領）と取引先を使うか（2026-11-12 利用者の指示
+   * 「請求書も同じように、会社設定でオン・オフを切り替えられるようにしてほしい」）。
+   *
+   * これまでどの会社でも使えていたため、既定は有効（入れていない会社の動きを変えない）。
+   * 無効にするとメニュー・画面・操作を止める。作った請求書・取引先は消さない。
+   */
+  invoice_enabled: z.boolean().default(true),
 
   // --- 給与計算（031・ADR 0018）---
   //   料率・税額表は法定の値なので modules/payroll/domain/rates.ts に持つ。
@@ -410,3 +418,13 @@ export function defaultOrganizationSettings(): OrganizationSettings {
 }
 
 export { paymentTermRuleSchema }
+
+/**
+ * 取引先のマスタを使うか。請求書を使う会社と、実績でクライアント（発注元）を記録する会社
+ * （クライアントは取引先のマスタから選ぶ）。請求書を止めても、クライアントを使う会社では取引先を残す。
+ */
+export function partnersMasterEnabled(
+  settings: Pick<OrganizationSettings, 'invoice_enabled' | 'performance_enabled' | 'performance_client_enabled'>,
+): boolean {
+  return settings.invoice_enabled || (settings.performance_enabled && settings.performance_client_enabled)
+}

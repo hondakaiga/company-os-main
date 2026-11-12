@@ -54,6 +54,7 @@ export async function uploadReceivedInvoiceAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'received_invoice.create')
 
   const file = formData.get('file')
@@ -152,6 +153,7 @@ export async function saveReceivedInvoiceAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'received_invoice.manage')
 
   const id = requiredText(formData, 'id')
@@ -243,6 +245,7 @@ export async function markReceivedInvoicePaidAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'received_invoice.manage')
 
   const id = requiredText(formData, 'id')
@@ -281,6 +284,7 @@ export async function unconfirmReceivedInvoiceAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'received_invoice.manage')
 
   const id = requiredText(formData, 'id')
@@ -312,6 +316,7 @@ export async function dismissReceivedInvoiceAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'received_invoice.manage')
 
   const id = requiredText(formData, 'id')
@@ -352,6 +357,7 @@ export async function restoreReceivedInvoiceAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'received_invoice.manage')
 
   const id = requiredText(formData, 'id')

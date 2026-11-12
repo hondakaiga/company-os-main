@@ -5,6 +5,7 @@ import { MobileTables } from '@/components/mobile-tables'
 import { MainNav, SubNav } from '@/components/nav'
 import { ScreenSearch } from '@/components/screen-search'
 import { resolveAuth } from '@/modules/auth/context'
+import { partnersMasterEnabled } from '@/modules/organizations/settings'
 import { PRODUCT_LOGO_ON_DARK_SRC, PRODUCT_LOGO_RATIO, PRODUCT_NAME } from '@/modules/shared/product'
 import { accessLabel } from '@/modules/auth/domain/roles'
 
@@ -41,6 +42,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       line: context.settings.line_enabled,
       performanceMonthly: context.settings.performance_monthly_view,
       performanceWeekly: context.settings.performance_weekly_view,
+      invoicesOff: !context.settings.invoice_enabled,
+      partnersOff: !partnersMasterEnabled(context.settings),
     },
   }
   const userName = context.displayName ?? context.email

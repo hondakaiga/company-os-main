@@ -18,6 +18,8 @@ export const metadata = { title: '請求書の修正' }
 export default async function EditInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const context = await requireMember()
+  // 会社設定で請求書を止めているときは開かない（2026-11-12）
+  if (!context.settings.invoice_enabled) redirect('/settings/no-permission')
 
   const loaded = await getInvoice(context.organizationId, id)
   if (loaded === null) notFound()

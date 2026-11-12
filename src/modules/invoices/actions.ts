@@ -132,6 +132,7 @@ export async function saveInvoiceAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'invoice.create')
 
   const invoiceId = text(formData, 'invoice_id')
@@ -268,6 +269,7 @@ export async function approveInvoiceAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'invoice.send')
 
   const invoiceId = requiredText(formData, 'invoice_id')
@@ -406,6 +408,7 @@ export async function discardInvoiceAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'invoice.create')
 
   const invoiceId = requiredText(formData, 'invoice_id')
@@ -450,6 +453,7 @@ export async function recoverStuckInvoiceAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'invoice.send')
 
   const invoiceId = requiredText(formData, 'invoice_id')
@@ -496,6 +500,7 @@ export async function recordInvoicePaymentAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   // 入金の記録・取り消しは「入金を記録する」を持つ人だけ（invoice.payment。047 で送信から分けた）
   requireCapability(context, 'invoice.payment')
 
@@ -572,6 +577,7 @@ export async function voidInvoicePaymentAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const context = await requireMember()
+  if (!context.settings.invoice_enabled) return failure('請求書の機能が使えない設定です（会社設定）。')
   requireCapability(context, 'invoice.payment')
 
   const invoiceId = requiredText(formData, 'invoice_id')

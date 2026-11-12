@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation'
 /**
  * 未入金の一覧。
  *
@@ -46,6 +47,8 @@ function todayInJst(): string {
 
 export default async function UnpaidInvoicesPage() {
   const context = await requireMember()
+  // 会社設定で請求書を止めているときは開かない（2026-11-12）
+  if (!context.settings.invoice_enabled) redirect('/settings/no-permission')
 
   // 未入金は会社全体のお金の話なので、自分の分だけを見る人には出さない
   if (!can(context.access, 'invoice.view_all')) {

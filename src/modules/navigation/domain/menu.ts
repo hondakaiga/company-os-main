@@ -57,6 +57,11 @@ export interface LinkDefinition {
   soloSectionLabel?: string
   /** 会社設定で無効なら出さない（設定タブの中のリンクに使う）。複数なら、すべて有効なときだけ出す */
   featureFlag?: FeatureFlag | readonly FeatureFlag[]
+  /**
+   * この印が立っていたら出さない。既定で使える機能を、会社設定で止めたときに使う
+   * （featureFlag は「未指定は無効」なので、既定で有効な機能には使えない）
+   */
+  hiddenBy?: FeatureFlag
 }
 
 interface SectionDefinition {
@@ -88,6 +93,10 @@ export type FeatureFlag =
   /** 実績の月ごとの集計（内訳）・週ごとの集計（週次）を使うか（ADR 0029） */
   | 'performanceMonthly'
   | 'performanceWeekly'
+  /** 会社設定で請求書を止めている（invoice_enabled = false。2026-11-12） */
+  | 'invoicesOff'
+  /** 取引先のマスタを使わない（請求書を止めていて、実績のクライアントも使わない） */
+  | 'partnersOff'
 
 export type FeatureFlags = Partial<Record<FeatureFlag, boolean>>
 
@@ -143,11 +152,11 @@ const SECTIONS: SectionDefinition[] = [
     href: '/invoices',
     links: [
       // 請求書は、作る人（自分が作った分）か、全員分を見る人だけ（2026-11-12 利用者の指示「請求書は、オーナー以外には見えないようにしたい」。048）
-      { href: '/invoices', label: '発行', anyCapability: ['invoice.create', 'invoice.view_all'] },
+      { href: '/invoices', label: '発行', anyCapability: ['invoice.create', 'invoice.view_all'], hiddenBy: 'invoicesOff' },
       // 会社全体の回収状況を並べる画面なので、全件を見られる人だけ
-      { href: '/invoices/unpaid', label: '未入金', capability: 'invoice.view_all' },
+      { href: '/invoices/unpaid', label: '未入金', capability: 'invoice.view_all', hiddenBy: 'invoicesOff' },
       // 受け取った請求書。登録する人（自分の分）か、確認・支払済にする人だけ（048）
-      { href: '/received-invoices', label: '受領', anyCapability: ['received_invoice.create', 'received_invoice.manage'] },
+      { href: '/received-invoices', label: '受領', anyCapability: ['received_invoice.create', 'received_invoice.manage'], hiddenBy: 'invoicesOff' },
       // 給与明細／支払明細書。会社設定で有効にした会社だけに出す（025）。本人は自分の分を見るので、権限で絞らない
       {
         href: '/payslips',
@@ -169,7 +178,8 @@ const SECTIONS: SectionDefinition[] = [
     href: '/settings',
     links: [
       { href: '/settings', label: '会社情報', capability: 'organization.manage' },
-      { href: '/settings/partners', label: '取引先', capability: 'master.partners' },
+      // 請求書を止めた会社では出さない（実績のクライアントに取引先を使う会社は残す）
+      { href: '/settings/partners', label: '取引先', capability: 'master.partners', hiddenBy: 'partnersOff' },
       // 呼び名は会社設定で「勘定科目」にも「用途」にもなるため、
       // メニューはどちらにも通じる「経費の分類」にしている
       { href: '/settings/categories', label: '経費の分類', capability: 'master.expense' },
@@ -202,6 +212,7 @@ function enabled(flag: FeatureFlag | readonly FeatureFlag[] | undefined, flags: 
 /** その人に見せてよい画面か（検索でも同じ規則を使う）。 */
 export function isLinkVisible(link: LinkDefinition, access: MemberRole | Access, flags: FeatureFlags): boolean {
   if (!enabled(link.featureFlag, flags)) return false
+  if (link.hiddenBy !== undefined && flags[link.hiddenBy] === true) return false
   if (link.capability !== undefined) {
     const required = typeof link.capability === 'string' ? [link.capability] : link.capability
     if (!required.every((capability) => can(access, capability))) return false

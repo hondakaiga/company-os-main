@@ -28,7 +28,10 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   let organizationId: string
   try {
-    organizationId = (await requireMember()).organizationId
+    const context = await requireMember()
+    // 会社設定で請求書を止めているときは出さない（2026-11-12）
+    if (!context.settings.invoice_enabled) return NextResponse.json({ error: 'not found' }, { status: 404 })
+    organizationId = context.organizationId
   } catch (cause) {
     if (cause instanceof AuthorizationError) {
       return NextResponse.json({ error: 'ログインが必要です' }, { status: 401 })

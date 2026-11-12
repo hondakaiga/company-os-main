@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { Checkbox, Field, Form, Select, TextArea, TextInput } from '@/components/form'
+import { partnersMasterEnabled } from '@/modules/organizations/settings'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { createPartner, editPartner } from '@/modules/partners/actions'
@@ -17,6 +18,8 @@ export default async function PartnersPage({
 }) {
   const { edit } = await searchParams
   const context = await requireMember()
+  // 請求書を止めた会社では出さない（実績のクライアントに取引先を使う会社は残す。2026-11-12）
+  if (!partnersMasterEnabled(context.settings)) redirect('/settings/no-permission')
   if (!can(context.access, 'master.partners')) redirect('/settings/no-permission')
 
   const [partners, paymentTerms] = await Promise.all([

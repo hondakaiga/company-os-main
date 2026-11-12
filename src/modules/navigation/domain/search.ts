@@ -52,10 +52,10 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/expenses/monthly', label: '月次集計', place: '経費', capability: ['expense.view_all', 'report.export'], keywords: ['げつじしゅうけい', 'しゅうけい', '集計', '月次', '経費の合計'] },
 
   // 請求書
-  { href: '/invoices/new', label: '請求書を作る', place: '請求書', capability: 'invoice.create', keywords: ['せいきゅうしょをつくる', 'せいきゅう', 'みつもり', '請求', '見積', 'インボイス', '新規請求'] },
-  { href: '/invoices', label: '請求書の一覧', place: '請求書', anyCapability: ['invoice.create', 'invoice.view_all'], keywords: ['せいきゅうしょのいちらん', 'せいきゅうしょ', '請求書', '発行', '送信', '予約'] },
-  { href: '/invoices/unpaid', label: '未入金', place: '請求書', capability: 'invoice.view_all', keywords: ['みにゅうきん', 'にゅうきん', 'かいしゅう', '入金', '回収', '売掛', '催促'] },
-  { href: '/received-invoices', label: '受け取った請求書', place: '請求書', anyCapability: ['received_invoice.create', 'received_invoice.manage'], keywords: ['うけとったせいきゅうしょ', 'じゅりょう', 'しはらい', '受領', '仕入', '支払', '届いた請求書'] },
+  { href: '/invoices/new', label: '請求書を作る', place: '請求書', capability: 'invoice.create', hiddenBy: 'invoicesOff', keywords: ['せいきゅうしょをつくる', 'せいきゅう', 'みつもり', '請求', '見積', 'インボイス', '新規請求'] },
+  { href: '/invoices', label: '請求書の一覧', place: '請求書', anyCapability: ['invoice.create', 'invoice.view_all'], hiddenBy: 'invoicesOff', keywords: ['せいきゅうしょのいちらん', 'せいきゅうしょ', '請求書', '発行', '送信', '予約'] },
+  { href: '/invoices/unpaid', label: '未入金', place: '請求書', capability: 'invoice.view_all', hiddenBy: 'invoicesOff', keywords: ['みにゅうきん', 'にゅうきん', 'かいしゅう', '入金', '回収', '売掛', '催促'] },
+  { href: '/received-invoices', label: '受け取った請求書', place: '請求書', anyCapability: ['received_invoice.create', 'received_invoice.manage'], hiddenBy: 'invoicesOff', keywords: ['うけとったせいきゅうしょ', 'じゅりょう', 'しはらい', '受領', '仕入', '支払', '届いた請求書'] },
   { href: '/payslips', label: '給与明細', place: '請求書', featureFlag: 'payslip', keywords: ['きゅうよめいさい', 'きゅうよ', 'きゅうりょう', 'めいさい', '給与', '給料', '明細', '支払明細書', '源泉', '月ごと'] },
   { href: '/payslips/new', label: '給与明細を作る', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよめいさいをつくる', 'きゅうよけいさん', 'こうじょ', 'しゃかいほけん', 'じゅうみんぜい', '給与計算', '給料', '控除', '社会保険', '所得税', '住民税'] },
   { href: '/payslips/people', label: '給与（個人）', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよこじん', 'こじん', 'ひとごと', '人ごと', 'ひょうじゅんほうしゅう', 'ふよう', 'じゅうみんぜい', 'ぜいりし', '個人', '標準報酬', '扶養', '住民税', '税理士', 'ZIP', 'まとめてダウンロード'] },
@@ -67,7 +67,7 @@ export const SCREENS: readonly ScreenDefinition[] = [
 
   // 設定
   { href: '/settings', label: '会社情報', place: '設定', capability: 'organization.manage', keywords: ['かいしゃじょうほう', 'かいしゃせってい', 'とうろくばんごう', 'じゅうしょ', 'どめいん', '会社設定', '会社名', '登録番号', 'インボイス', '住所', '電話番号', 'ドメイン', 'ログイン制限', '機能'] },
-  { href: '/settings/partners', label: '取引先', place: '設定', capability: 'master.partners', keywords: ['とりひきさき', 'こきゃく', 'おきゃくさま', '顧客', '取引先', 'お客様', '請求先', 'クライアント'] },
+  { href: '/settings/partners', label: '取引先', place: '設定', capability: 'master.partners', hiddenBy: 'partnersOff', keywords: ['とりひきさき', 'こきゃく', 'おきゃくさま', '顧客', '取引先', 'お客様', '請求先', 'クライアント'] },
   { href: '/settings/categories', label: '経費の分類', place: '設定', capability: 'master.expense', keywords: ['けいひのぶんるい', 'かんじょうかもく', 'かもく', 'ようと', '勘定科目', '科目', '用途', '分類'] },
   { href: '/settings/bank-accounts', label: '振込先', place: '設定', capability: 'master.bank', keywords: ['ふりこみさき', 'こうざ', 'ぎんこう', '口座', '銀行', '振込'] },
   { href: '/settings/performance', label: '実績のマスタ', place: '設定', featureFlag: 'performance', capability: 'master.performance', keywords: ['事業', 'じぎょう', 'じっせきのますた', 'きゃりあ', 'かいしゃめい', 'げんば', 'じっせきこうもく', 'キャリア', '会社名', '現場', '実績項目', 'マスタ'] },

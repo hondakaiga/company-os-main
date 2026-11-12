@@ -49,6 +49,8 @@ export default async function NewInvoicePage({
 }) {
   const { from, copy } = await searchParams
   const context = await requireMember()
+  // 会社設定で請求書を止めているときは開かない（2026-11-12）
+  if (!context.settings.invoice_enabled) redirect('/settings/no-permission')
   if (!can(context.access, 'invoice.create')) redirect('/invoices')
 
   const [partners, bankAccounts, newPartnerChoices, source, copied, latest] = await Promise.all([
