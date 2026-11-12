@@ -68,3 +68,7 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/036_assert_stan
 echo "== できることを 28 項目に分けた（047） =="
 # 分ける前の役職の置き換え・役職の無い人の既定・分けた項目を 1 つだけ持つ役職の可否を確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/037_assert_split_capabilities.sql
+
+echo "== 請求書・取引先・添付ファイルを権限のある人だけに（048） =="
+# メンバーには請求書・取引先・受け取った請求書が見えない／作る人は自分の分だけ／ファイルは紐づく行が見える人だけ
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/038_assert_invoice_visibility.sql

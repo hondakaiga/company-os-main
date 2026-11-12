@@ -183,11 +183,14 @@ const REQUIRED_ROLE: Record<Exclude<Capability, (typeof VIEW_ALL_LIKE)[number]>,
   'expense.proxy': 'admin',
   // 精算の実行と請求書の送信は admin 以上に限定する（要件 4-3 の「重要」）
   'settlement.execute': 'admin',
-  'invoice.create': 'member',
+  // 請求書を作る・受け取った請求書を登録するは admin 以上（2026-11-12 利用者の指示
+  // 「請求書は、オーナー以外には見えないようにしたい」。048）。標準のメンバーは経費と実績だけ。
+  // 請求書を任せる人には役職で付ける
+  'invoice.create': 'admin',
   'invoice.send': 'admin',
   'invoice.payment': 'admin',
-  // 受領請求書: 登録は member、確認・支払の記録は admin 以上（009 / 015 の RLS と一致）
-  'received_invoice.create': 'member',
+  // 受領請求書: 登録・確認・支払の記録は admin 以上（048。以前は登録だけ member）
+  'received_invoice.create': 'admin',
   'received_invoice.manage': 'admin',
   'master.partners': 'admin',
   'master.expense': 'admin',

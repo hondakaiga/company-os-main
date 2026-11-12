@@ -263,7 +263,8 @@ async function saveExpense(formData: FormData, submit: boolean, existingId: stri
     taxRateType: input.taxRateType!,
     paymentMethod: input.paymentMethod!,
     description: input.description.trim(),
-    partnerId: input.partnerId,
+    // 取引先の選択欄は、取引先を見られる人にだけ出る（048）。欄が無いときは、保存済みの取引先を消さない
+    partnerId: formData.has('partner_id') ? input.partnerId : (existing?.partnerId ?? null),
     partnerNameRaw: input.partnerNameRaw,
     hasReceipt: input.hasReceipt,
     note: input.note,

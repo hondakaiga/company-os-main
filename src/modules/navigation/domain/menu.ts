@@ -47,6 +47,14 @@ export interface LinkDefinition {
   label: string
   /** この操作ができる人にだけ見せる。配列なら、すべてできる人だけ（例: 月次集計 = 経費の全員分を見る ＋ 集計・CSV を出す） */
   capability?: Capability | readonly Capability[]
+  /** このうち 1 つでもできる人に見せる（例: 請求書の一覧 = 作る人（自分の分）か、全員分を見る人） */
+  anyCapability?: readonly Capability[]
+  /**
+   * タブの中で見えるのがこのリンクだけのとき、タブの名前をこれにする。
+   * 例: 請求書を扱わないメンバーには「請求書」タブの中に給与明細だけが残る。
+   *     そのままでは「請求書」を押すと給与明細が開き、何のタブか分からない
+   */
+  soloSectionLabel?: string
   /** 会社設定で無効なら出さない（設定タブの中のリンクに使う）。複数なら、すべて有効なときだけ出す */
   featureFlag?: FeatureFlag | readonly FeatureFlag[]
 }
@@ -134,15 +142,18 @@ const SECTIONS: SectionDefinition[] = [
     label: '請求書',
     href: '/invoices',
     links: [
-      { href: '/invoices', label: '発行' },
+      // 請求書は、作る人（自分が作った分）か、全員分を見る人だけ（2026-11-12 利用者の指示「請求書は、オーナー以外には見えないようにしたい」。048）
+      { href: '/invoices', label: '発行', anyCapability: ['invoice.create', 'invoice.view_all'] },
       // 会社全体の回収状況を並べる画面なので、全件を見られる人だけ
       { href: '/invoices/unpaid', label: '未入金', capability: 'invoice.view_all' },
-      { href: '/received-invoices', label: '受領' },
-      // 給与明細／支払明細書。会社設定で有効にした会社だけに出す（025）
+      // 受け取った請求書。登録する人（自分の分）か、確認・支払済にする人だけ（048）
+      { href: '/received-invoices', label: '受領', anyCapability: ['received_invoice.create', 'received_invoice.manage'] },
+      // 給与明細／支払明細書。会社設定で有効にした会社だけに出す（025）。本人は自分の分を見るので、権限で絞らない
       {
         href: '/payslips',
         label: '給与明細',
         featureFlag: 'payslip',
+        soloSectionLabel: '給与明細',
       },
     ],
   },
@@ -195,6 +206,7 @@ export function isLinkVisible(link: LinkDefinition, access: MemberRole | Access,
     const required = typeof link.capability === 'string' ? [link.capability] : link.capability
     if (!required.every((capability) => can(access, capability))) return false
   }
+  if (link.anyCapability !== undefined && !link.anyCapability.some((capability) => can(access, capability))) return false
   return true
 }
 
@@ -211,9 +223,10 @@ export function buildMenu(access: MemberRole | Access, flags: FeatureFlags = {})
   return SECTIONS.filter((section) => enabled(section.featureFlag, flags))
     .map((section) => {
       const links = section.links.filter((link) => isLinkVisible(link, access, flags))
+      const solo = links.length === 1 ? links[0]?.soloSectionLabel : undefined
       return {
         key: section.key,
-        label: section.label,
+        label: solo ?? section.label,
         // タブの行き先は、その人が開ける画面にする。
         // 例: 設定タブの既定は「会社情報」（オーナーだけ）なので、管理者・メンバーが押すと
         // 「権限がありません」に飛んでいた。その人に見えている最初の項目へ送る

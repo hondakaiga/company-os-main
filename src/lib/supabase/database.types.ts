@@ -1955,6 +1955,7 @@ export interface Database {
           confirmed_at: string | null
           note: string | null
           created_at: string
+          created_by: string | null
           updated_at: string
           updated_by: string | null
           sender_email: string | null
@@ -1986,6 +1987,7 @@ export interface Database {
           confirmed_at?: string | null
           note?: string | null
           created_at?: string
+          created_by?: string | null
           updated_at?: string
           updated_by?: string | null
           sender_email?: string | null
@@ -2017,6 +2019,7 @@ export interface Database {
           confirmed_at?: string | null
           note?: string | null
           created_at?: string
+          created_by?: string | null
           updated_at?: string
           updated_by?: string | null
           sender_email?: string | null
@@ -2613,6 +2616,13 @@ export interface Database {
           target_line_user_id?: string | null
         }
         Returns: Json
+      }
+      list_performance_clients: {
+        Args: { target_organization_id: string }
+        Returns: {
+          id: string
+          name: string
+        }[]
       }
       performance_range_totals: {
         Args: {

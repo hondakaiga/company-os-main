@@ -52,6 +52,16 @@ export default async function ReceivedInvoicesPage({
   const { tab, month } = await searchParams
   const context = await requireMember()
 
+  // 受け取った請求書は、登録する人（自分が登録した分）か、確認・支払済にする人だけ（048。DB の RLS も同じ）
+  if (!can(context.access, 'received_invoice.create') && !can(context.access, 'received_invoice.manage')) {
+    return (
+      <main>
+        <h1>受け取った請求書</h1>
+        <p className="notice">この画面を見る権限がありません。受け取った請求書を扱う場合は、オーナーに役職を付けてもらってください。</p>
+      </main>
+    )
+  }
+
   const canManage = can(context.access, 'received_invoice.manage')
   const visibleTabs = TABS.filter((item) => item.adminOnly !== true || canManage)
 

@@ -443,21 +443,24 @@ function ExpenseFormBody({
                 <p className="hint">ほとんどの場合は 10% のままで構いません。</p>
               </fieldset>
 
-              {/* 店舗・取引先 */}
-              <div className="field">
-                <label htmlFor="partner_id">取引先（マスタから選択）</label>
-                <select id="partner_id" name="partner_id" defaultValue={initial?.partnerId ?? ''}>
-                  <option value="">選択しない</option>
-                  {partners.map((partner) => (
-                    <option key={partner.value} value={partner.value}>
-                      {partner.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* 店舗・取引先。取引先のマスタは見られる人だけに出す（048。メンバーには見えない）。
+                  出さないときは partner_id を送らず、保存済みの取引先はそのまま残す（サーバー側） */}
+              {partners.length > 0 && (
+                <div className="field">
+                  <label htmlFor="partner_id">取引先（マスタから選択）</label>
+                  <select id="partner_id" name="partner_id" defaultValue={initial?.partnerId ?? ''}>
+                    <option value="">選択しない</option>
+                    {partners.map((partner) => (
+                      <option key={partner.value} value={partner.value}>
+                        {partner.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="field">
-                <label htmlFor="partner_name_raw">店舗名（マスタに無い場合）</label>
+                <label htmlFor="partner_name_raw">{partners.length > 0 ? '店舗名（マスタに無い場合）' : '店舗名・支払先'}</label>
                 <input
                   id="partner_name_raw"
                   name="partner_name_raw"

@@ -60,8 +60,9 @@ describe('操作権限（要件 4-3 の表）', () => {
     expect(can('admin', 'settlement.execute')).toBe(true)
   })
 
-  it('member は請求書を作成できるが送信はできない', () => {
-    expect(can('member', 'invoice.create')).toBe(true)
+  it('標準のメンバーは請求書を作れない（2026-11-12 利用者の指示「請求書は、オーナー以外には見えないようにしたい」。048）', () => {
+    expect(can('member', 'invoice.create')).toBe(false)
+    expect(can('member', 'invoice.view_all')).toBe(false)
     expect(can('member', 'invoice.send')).toBe(false)
   })
 
@@ -110,8 +111,8 @@ describe('操作権限（要件 4-3 の表）', () => {
     }
   })
 
-  it('受領請求書: 登録は member から、確認・支払の記録は admin 以上', () => {
-    expect(can('member', 'received_invoice.create')).toBe(true)
+  it('受領請求書: 登録も確認・支払の記録も admin 以上（048。標準のメンバーには無い）', () => {
+    expect(can('member', 'received_invoice.create')).toBe(false)
     expect(can('member', 'received_invoice.manage')).toBe(false)
     expect(can('admin', 'received_invoice.manage')).toBe(true)
   })

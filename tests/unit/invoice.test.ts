@@ -15,9 +15,12 @@ import { buildPdfModel, formatQuantity, REDUCED_RATE_NOTE } from '@/modules/invo
 import { calcInvoiceTotals } from '@/modules/invoices/domain/tax'
 
 describe('操作の可否', () => {
-  it('member は承認前の請求書だけ修正できる', () => {
-    expect(canEditInvoice('pending_approval', 'member')).toBe(true)
+  it('標準のメンバーは請求書を修正できない（048）。作る人は承認前のものだけ', () => {
+    expect(canEditInvoice('pending_approval', 'member')).toBe(false)
     expect(canEditInvoice('scheduled', 'member')).toBe(false)
+    const creator = { role: 'member' as const, customRole: { id: 'r', name: '請求書担当', capabilities: ['invoice.create' as const] } }
+    expect(canEditInvoice('pending_approval', creator)).toBe(true)
+    expect(canEditInvoice('scheduled', creator)).toBe(false)
     expect(canEditInvoice('scheduled', 'admin')).toBe(true)
     expect(canEditInvoice('sent', 'owner')).toBe(false)
   })

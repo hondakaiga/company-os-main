@@ -275,7 +275,6 @@ export async function listSites(
 const clientRowSchema = z.object({
   id: z.string(),
   name: z.string(),
-  last_used_at: z.string().nullable(),
 })
 
 export interface Client {
@@ -297,13 +296,8 @@ export interface Client {
 export async function listClients(organizationId: string): Promise<Client[]> {
   const supabase = await createClient()
 
-  const { data, error } = await supabase
-    .from('partners')
-    .select('id, name, last_used_at')
-    .eq('organization_id', organizationId)
-    .is('deleted_at', null)
-    .order('last_used_at', { ascending: false, nullsFirst: false })
-    .order('name', { ascending: true })
+  // 取引先の表はメンバーには見えない（048）。実績で選ぶのに要る名前だけを関数で取る
+  const { data, error } = await supabase.rpc('list_performance_clients', { target_organization_id: organizationId })
 
   if (error) throw new Error(`クライアントの取得に失敗しました: ${error.message}`)
 

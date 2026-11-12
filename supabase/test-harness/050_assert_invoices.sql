@@ -32,6 +32,23 @@ $$;
 
 set role postgres;
 
+-- 048 から、標準のメンバーは請求書を作れない。このファイルの検証では、beta 社の担当者（メンバー）に
+-- 「請求書を作る」役職を付けて試す（最後に外す）
+do $$
+declare
+  beta uuid := (select id from public.organizations where slug = 'beta');
+  role_id uuid;
+begin
+  insert into public.organization_roles (organization_id, name, capabilities)
+    values (beta, '検証: 請求書担当',
+            array['expense.create', 'performance.create', 'invoice.create', 'received_invoice.create'])
+    returning id into role_id;
+  update public.organization_members set custom_role_id = role_id
+   where id = (select m.id from public.organization_members m
+                where m.organization_id = beta and m.role = 'member' and m.user_id is not null limit 1);
+end;
+$$;
+
 do $$
 declare
   alpha uuid := (select id from public.organizations where slug = 'alpha');
@@ -908,8 +925,8 @@ begin
     'member は入金を記録できない'
   );
   perform pg_temp.assert(
-    (select count(*) from public.invoice_payments where invoice_id = paid_inv) >= 2,
-    'member でも自社の入金は見られる（請求書と同じ扱い）'
+    (select count(*) from public.invoice_payments where invoice_id = paid_inv) = 0,
+    '請求書を作るだけの人には、ほかの人の請求書の入金は見えない（請求書と同じ扱い。048）'
   );
 
   blocked := false;
@@ -1543,3 +1560,15 @@ $$;
 \echo '================================================'
 \echo ' 給与明細 / 支払明細書（025）に合格しました'
 \echo '================================================'
+
+-- 付けた役職を外す
+do $$
+declare
+  beta uuid := (select id from public.organizations where slug = 'beta');
+begin
+  update public.organization_members set custom_role_id = null
+   where organization_id = beta
+     and custom_role_id in (select id from public.organization_roles where organization_id = beta and name = '検証: 請求書担当');
+  delete from public.organization_roles where organization_id = beta and name = '検証: 請求書担当';
+end;
+$$;

@@ -55,10 +55,10 @@ do $$
 declare
   cap text;
 begin
-  -- member: 作る 4 つだけ
+  -- member: 経費の申請と実績の登録だけ（048 で請求書を外した）
   foreach cap in array app.capabilities_all() loop
     perform pg_temp.assert(
-      app.capability_default('member', cap) = (cap in ('expense.create', 'invoice.create', 'received_invoice.create', 'performance.create')),
+      app.capability_default('member', cap) = (cap in ('expense.create', 'performance.create')),
       format('member の既定: %s', cap));
   end loop;
   -- owner: すべて

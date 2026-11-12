@@ -37,8 +37,8 @@ describe('上部メニュー', () => {
     expect(labels('admin', 'settings')).toEqual(['取引先', '経費の分類', '振込先'])
   })
 
-  it('member には精算と設定を出さない（押しても権限がないため）', () => {
-    expect(keys('member')).toEqual(['home', 'expenses', 'invoices'])
+  it('member には請求書・精算・設定を出さない（押しても権限がないため。請求書は 048）', () => {
+    expect(keys('member')).toEqual(['home', 'expenses'])
   })
 
   it('viewer には承認待ちを出さないが、月次集計は出す', () => {
@@ -54,8 +54,23 @@ describe('上部メニュー', () => {
     expect(labels('admin', 'expenses')).toContain('承認待ち')
   })
 
-  it('請求書は発行と受領の 2 つを持つ', () => {
-    expect(labels('member', 'invoices')).toEqual(['発行', '受領'])
+  it('請求書は発行・未入金・受領を持つ（扱える人だけ）', () => {
+    expect(labels('owner', 'invoices')).toEqual(['発行', '未入金', '受領'])
+    expect(labels('member', 'invoices')).toEqual([])
+  })
+
+  it('請求書を扱わないメンバーには、給与明細だけのタブとして出す（2026-11-12。048）', () => {
+    const section = buildMenu('member', { payslip: true }).find((item) => item.key === 'invoices')
+    expect(section?.label).toBe('給与明細')
+    expect(section?.links.map((link) => link.label)).toEqual(['給与明細'])
+    expect(section?.href).toBe('/payslips')
+    // 請求書を扱う人には、これまでどおり「請求書」のタブ
+    expect(buildMenu('owner', { payslip: true }).find((item) => item.key === 'invoices')?.label).toBe('請求書')
+  })
+
+  it('役職で「請求書を作る」だけを付けた人には、発行だけを出す', () => {
+    const access = { role: 'member' as const, customRole: { id: 'r', name: '請求書担当', capabilities: ['invoice.create' as const] } }
+    expect(buildMenu(access).find((item) => item.key === 'invoices')?.links.map((link) => link.label)).toEqual(['発行'])
   })
 })
 

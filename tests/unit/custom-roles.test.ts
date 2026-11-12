@@ -193,11 +193,18 @@ describe('できることを 28 項目に分けた（047・ADR 0032）', () => {
   })
 
   // DB（047）とアプリの一覧・既定・一緒に付くものが食い違うと、画面では押せるのに DB で断られる（またはその逆）
-  describe('DB の 047 と一致する', () => {
-    const sql = readFileSync(join(process.cwd(), 'supabase/migrations/047_split_capabilities.sql'), 'utf8')
+  // 関数は後の migration で作り直すことがある（例: 048 で既定を変えた）。いちばん新しい定義と比べる
+  describe('DB（いちばん新しい migration の定義）と一致する', () => {
+    const dir = join(process.cwd(), 'supabase/migrations')
+    const migrations = readdirSync(dir)
+      .filter((file) => file.endsWith('.sql'))
+      .sort()
+      .map((file) => readFileSync(join(dir, file), 'utf8'))
     const quoted = (text: string) => [...text.matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((match) => match[1])
     const body = (name: string) => {
-      const start = sql.indexOf(`create or replace function app.${name}(`)
+      const marker = `create or replace function app.${name}(`
+      const sql = [...migrations].reverse().find((text) => text.includes(marker)) ?? ''
+      const start = sql.lastIndexOf(marker)
       return sql.slice(start, sql.indexOf('$$;', start))
     }
 
@@ -211,7 +218,7 @@ describe('できることを 28 項目に分けた（047・ADR 0032）', () => {
       const viewAll = group("when cap in ('expense.view_all'")
       const create = group("when cap in ('expense.create'")
       const ownerOnly = group("when cap in ('organization.manage'")
-      expect([viewAll.length, create.length, ownerOnly.length]).toEqual([4, 4, 5])
+      expect([viewAll.length, create.length, ownerOnly.length]).toEqual([4, 2, 5])
       for (const capability of CAPABILITIES) {
         const expected = (r: (typeof MEMBER_ROLES)[number]) =>
           viewAll.includes(capability)

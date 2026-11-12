@@ -47,6 +47,16 @@ export default async function InvoicesPage({
   const { tab, month, deleted } = await searchParams
   const context = await requireMember()
 
+  // 請求書は、作る人（自分が作った分）か、全員分を見る人だけ（048。DB の RLS も同じ）
+  if (!can(context.access, 'invoice.create') && !can(context.access, 'invoice.view_all')) {
+    return (
+      <main>
+        <h1>請求書</h1>
+        <p className="notice">この画面を見る権限がありません。請求書を扱う場合は、オーナーに役職を付けてもらってください。</p>
+      </main>
+    )
+  }
+
   const active = TABS.find((item) => item.key === tab) ?? TABS[0]!
   const thisMonth = yearMonthOfDate(todayInJst()) ?? { year: 2026, month: 1 }
   const selected = parseYearMonth(month) ?? thisMonth

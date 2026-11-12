@@ -1207,6 +1207,21 @@ begin
 end
 $$;
 
+-- 048 から、標準のメンバーは請求書を作れない。ここからの請求書の検証では、A 社のメンバーに
+-- 「請求書を作る」役職を付けて試す（最後に外す）
+do $$
+declare
+  role_id uuid;
+begin
+  insert into public.organization_roles (organization_id, name, capabilities)
+    values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '検証: 請求書担当',
+            array['expense.create', 'performance.create', 'invoice.create', 'received_invoice.create'])
+    returning id into role_id;
+  update public.organization_members set custom_role_id = role_id
+   where id = 'a0000000-0000-4000-8000-000000000003';
+end
+$$;
+
 -- 請求書は、指定が無ければ既定の口座を凍結する
 do $$
 declare
@@ -1407,6 +1422,16 @@ begin
   end;
 
   perform pg_temp.assert(blocked, '送信済みの請求書は振込先を書き換えられない');
+end
+$$;
+
+-- 請求書の検証で付けた役職を外す
+do $$
+begin
+  update public.organization_members set custom_role_id = null
+   where id = 'a0000000-0000-4000-8000-000000000003';
+  delete from public.organization_roles
+   where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and name = '検証: 請求書担当';
 end
 $$;
 

@@ -72,7 +72,7 @@ organization_members に登録済み
 |---|---|
 | `owner` | 全権限。組織設定・メンバー・連携設定の変更 |
 | `admin` | 承認・精算・請求書送信・マスタ管理 |
-| `member` | 経費申請・請求書作成（**送信は不可**） |
+| `member` | 経費申請・実績の登録（請求書・取引先・受け取った請求書は見られない。048） |
 | `viewer` | 閲覧のみ（組織の全データ） |
 
 階層は `app.role_rank()` で定義します: `viewer(1) < member(2) < admin(3) < owner(4)`。
@@ -250,6 +250,31 @@ grant select, insert, update on public.xxx to authenticated;
 - 配信は**短命の署名付き URL**（既定 10 分）
 - URL をそのまま共有できないようにする
 - 領収書には氏名・宛名などの個人情報が含まれるため、閲覧も RLS の対象
+- **ファイルが見える人は、紐づく行が見える人と、置いた本人だけ**（048・ADR 0033）
+  - `files` の RLS: `uploaded_by = auth.uid()`、または `receipts`・`invoices.pdf_file_id`・`received_invoices.file_id`・
+    `payslips.pdf_file_id`・`withholding_slip_deliveries.file_id` のどれかで、その行が呼び出した人に見える
+    （それぞれの表の RLS がそのまま効く。給与明細の PDF は本人と給与の担当だけ）
+  - Storage（`documents`）の閲覧ポリシーも同じ: 置いた本人（`owner_id`）か、`files` の行が見える人だけ。
+    署名付き URL は利用者のクライアントで作るため、ここで止まる
+  - 領収書・受け取った請求書に付けられるのは、自分で置いたファイルだけ（`app.file_uploaded_by_me`。
+    他人のファイルの番号を付けて読む、をさせない。files の RLS と循環しないよう秘密の権限の関数で確かめる）
+  - `/api/files/[id]/content` は利用者のクライアントで `files` を読むので、同じ RLS で止まる
+
+### 7-1. 請求書・取引先・受け取った請求書の見える範囲（048）
+
+2026-11-12 利用者の指示「請求書は、オーナー以外には見えないようにしたい」「請求書・取引先・受け取った請求書の一覧を、
+オーナー（または権限を付けた役職）以外には見えないようにしてほしい」による。
+
+| 表 | 見える人 |
+|---|---|
+| `invoices`（`invoice_items`・`invoice_payments` は請求書が見えるときだけ） | `invoice.view_all`。`invoice.create` だけの人は `created_by = auth.uid()` の行だけ |
+| `received_invoices` | `received_invoice.manage`。`received_invoice.create` だけの人は自分が登録した行だけ（`created_by`。048 で追加） |
+| `partners`・`payment_terms` | `app.can_see_partners()`: 取引先を直す・請求書を作る／全員分・受け取った請求書を登録／確認・経費の全員分 |
+| 実績のクライアント名 | `app.list_performance_clients()`（名前だけ。実績を登録する人・全員分を見る人） |
+| `ai_reviews` | `organization.manage`（アプリは秘密キーでしか読まない） |
+
+- 標準のメンバーの既定から `invoice.create`・`received_invoice.create` を外した（経費と実績だけ）
+- `app.save_invoice` の修正: 全員分を見られない人は、自分が作った請求書だけ（ほかの人の番号を渡しても `invoice_not_found`）
 
 ---
 

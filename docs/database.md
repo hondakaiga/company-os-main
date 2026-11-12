@@ -470,6 +470,7 @@ LINE ログインのチャネルを公式アカウントと同じプロバイダ
   役職を付けられるのはロールが `member` の人だけ（check）
 - 判定は `app.has_capability(org, cap)`。043 で、ポリシー 75 本・関数 27 本の `has_role` / `can_view_all` / `role_rank` の判定をこれに置き換えた
   （すべての migration を流した状態の定義から機械的に作った。対応は 043 のそれぞれの直前のコメント）。役職の無い人・鍵の無い会社の結果はこれまでと同じ
+- 048 で請求書・受け取った請求書・取引先・支払条件・添付ファイル（files・receipts・Storage）の閲覧を、権限のある人だけにした（ADR 0033）。`received_invoices.created_by` を追加
 - 047 でできることを 28 項目に分けた（ポリシー 41 本・関数 11 本の判定を、分けた項目へ置き換えた）。今ある役職は `app.split_legacy_capabilities()` で同じことができるように付け替え、監査ログ（`role.capabilities_migrated`）に残した
 
 ### 4-15. ビューには必ず `security_invoker = true`

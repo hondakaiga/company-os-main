@@ -53,9 +53,9 @@ export const SCREENS: readonly ScreenDefinition[] = [
 
   // 請求書
   { href: '/invoices/new', label: '請求書を作る', place: '請求書', capability: 'invoice.create', keywords: ['せいきゅうしょをつくる', 'せいきゅう', 'みつもり', '請求', '見積', 'インボイス', '新規請求'] },
-  { href: '/invoices', label: '請求書の一覧', place: '請求書', keywords: ['せいきゅうしょのいちらん', 'せいきゅうしょ', '請求書', '発行', '送信', '予約'] },
+  { href: '/invoices', label: '請求書の一覧', place: '請求書', anyCapability: ['invoice.create', 'invoice.view_all'], keywords: ['せいきゅうしょのいちらん', 'せいきゅうしょ', '請求書', '発行', '送信', '予約'] },
   { href: '/invoices/unpaid', label: '未入金', place: '請求書', capability: 'invoice.view_all', keywords: ['みにゅうきん', 'にゅうきん', 'かいしゅう', '入金', '回収', '売掛', '催促'] },
-  { href: '/received-invoices', label: '受け取った請求書', place: '請求書', keywords: ['うけとったせいきゅうしょ', 'じゅりょう', 'しはらい', '受領', '仕入', '支払', '届いた請求書'] },
+  { href: '/received-invoices', label: '受け取った請求書', place: '請求書', anyCapability: ['received_invoice.create', 'received_invoice.manage'], keywords: ['うけとったせいきゅうしょ', 'じゅりょう', 'しはらい', '受領', '仕入', '支払', '届いた請求書'] },
   { href: '/payslips', label: '給与明細', place: '請求書', featureFlag: 'payslip', keywords: ['きゅうよめいさい', 'きゅうよ', 'きゅうりょう', 'めいさい', '給与', '給料', '明細', '支払明細書', '源泉', '月ごと'] },
   { href: '/payslips/new', label: '給与明細を作る', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよめいさいをつくる', 'きゅうよけいさん', 'こうじょ', 'しゃかいほけん', 'じゅうみんぜい', '給与計算', '給料', '控除', '社会保険', '所得税', '住民税'] },
   { href: '/payslips/people', label: '給与（個人）', place: '請求書 → 給与明細', featureFlag: 'payslip', capability: 'payslip.manage', keywords: ['きゅうよこじん', 'こじん', 'ひとごと', '人ごと', 'ひょうじゅんほうしゅう', 'ふよう', 'じゅうみんぜい', 'ぜいりし', '個人', '標準報酬', '扶養', '住民税', '税理士', 'ZIP', 'まとめてダウンロード'] },
