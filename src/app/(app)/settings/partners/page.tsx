@@ -42,7 +42,7 @@ export default async function PartnersPage({
       <h1>取引先</h1>
 
       <p className="muted">
-        請求書の請求先と、経費・受領請求書の支払先を同じマスタで管理します。
+        請求書の請求先と、経費の支払先を同じマスタで管理します。
         区分は、請求書 PDF の保存フォルダを自動で決めるために使います。
       </p>
 
@@ -227,7 +227,7 @@ function PartnerFields({
           <Field
             label="先方の登録番号"
             name="invoice_registration_number"
-            hint="受領した請求書が適格請求書かを確認するために保持します。"
+            hint="相手が適格請求書発行事業者かを確認するために保持します。"
           >
             <TextInput
               name="invoice_registration_number"
@@ -246,7 +246,7 @@ function PartnerFields({
           </Field>
 
           <Checkbox name="is_customer" label="請求先になる（請求書を発行する相手）" defaultChecked={partner?.isCustomer ?? true} />
-          <Checkbox name="is_vendor" label="支払先になる（経費・受領請求書の相手）" defaultChecked={partner?.isVendor ?? false} />
+          <Checkbox name="is_vendor" label="支払先になる（経費の相手）" defaultChecked={partner?.isVendor ?? false} />
 
           <Field label="備考" name="note">
             <TextArea name="note" rows={3} defaultValue={partner?.note} />

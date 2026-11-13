@@ -1,30 +1,28 @@
 /**
- * Resend の Webhook（受領請求書の取り込み・送信メールの配信結果）。
+ * Resend の Webhook（送信したメールの配信結果）。
  *
- * 【Resend 側の設定】
+ * 【Resend 側の設定】（使う場合だけ。無くても送信はできる）
  *   Webhooks → Add Endpoint
  *     URL    : https://<Company OS の URL>/api/webhooks/resend
- *     Events : email.received（必須）、email.delivered / email.bounced / email.complained（任意）
+ *     Events : email.delivered / email.bounced / email.complained
  *   作成後に表示される Signing Secret（whsec_…）を Vercel の環境変数 RESEND_WEBHOOK_SECRET に入れる。
+ *   受け取った請求書のメール取り込み（email.received）は外した（2026-11-13・ADR 0034）。届いても何もしない。
  *
  * 【署名検証は必須】
  *   この URL は誰でも呼べる。署名が合わないものは 401 で拒否し、何も処理しない。
  *
  * 【応答コード】
- *   200 … 処理した、または取り込む対象ではなかった（Resend は再送しない）
+ *   200 … 記録した、または記録する対象ではなかった（Resend は再送しない）
  *   401 … 署名が不正（再送されても同じ結果）
- *   500 … 一時的な失敗（添付の取得に失敗など）。Resend が時間をおいて再送する。
- *         再送されても二重に取り込まない（メール ID と添付 ID で一意）
+ *   500 … 一時的な失敗。Resend が時間をおいて再送する
  */
 
 import { NextResponse, type NextRequest } from 'next/server'
 
-import { verifyWebhookSignature } from '@/modules/received-invoices/domain/webhook-signature'
-import { handleResendWebhook } from '@/modules/received-invoices/inbound/process'
+import { verifyWebhookSignature } from '@/modules/mail/domain/webhook-signature'
+import { handleResendWebhook } from '@/modules/mail/resend-webhook'
 
 export const dynamic = 'force-dynamic'
-// 添付の取得と AI の読み取りに時間がかかる
-export const maxDuration = 60
 
 export async function POST(request: NextRequest) {
   const secret = process.env['RESEND_WEBHOOK_SECRET']

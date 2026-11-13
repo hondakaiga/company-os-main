@@ -255,19 +255,17 @@ base64 -i service-account.json | tr -d '\n'
 > **DNS 登録を省略しないでください。** 未登録では請求書メールが
 > 迷惑メールに振り分けられ、取引先に届きません（要件 19-6）。
 
-### 7-2. 受領（メール転送）
+### 7-2. 配信結果の Webhook（任意）
 
-1. Resend の Receiving（Inbound）で受信アドレスを確認する。
-   独自ドメインが無くても `…@<ID>.resend.app` のアドレスがすぐに使えます
-2. Company OS の 設定 → メール の「受領請求書の転送先」にそのアドレスを入れて保存する
-   （**このアドレスで会社を判定します**。一致しないメールは取り込みません）
-3. Resend の Webhooks → Add Endpoint
+受け取った請求書のメール取り込みは 2026-11-13 に外しました（ADR 0034）。Resend の Receiving は使いません。
+送ったメールの配信結果（届いた・届かなかった）を記録する場合だけ、次を行います（構築ツールが自動で行います）。
+
+1. Resend の Webhooks → Add Endpoint
    - URL: `https://<APP_URL>/api/webhooks/resend`
-   - Events: `email.received`（必須）、`email.delivered` / `email.bounced` / `email.complained`（送信結果の記録。任意）
-4. 作成後に表示される Signing Secret（`whsec_…`）を Vercel の `RESEND_WEBHOOK_SECRET` に**自分で**貼り付け、再デプロイする
-5. 取引先から請求書が届くメールアドレスで、2 の受信アドレスへの**自動転送**を設定する（Gmail・Outlook の転送設定）
+   - Events: `email.delivered` / `email.bounced` / `email.complained`
+2. 作成後に表示される Signing Secret（`whsec_…`）を Vercel の `RESEND_WEBHOOK_SECRET` に**自分で**貼り付け、再デプロイする
 
-署名が合わない呼び出しは 401 で拒否され、何も登録されません。
+署名が合わない呼び出しは 401 で拒否され、何も記録されません。`email.received` が届いても何もしません（200 を返す）。
 
 ### 7-3. 予約送信を 5 分ごとに動かす
 

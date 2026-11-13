@@ -155,8 +155,7 @@ const SECTIONS: SectionDefinition[] = [
       { href: '/invoices', label: '発行', anyCapability: ['invoice.create', 'invoice.view_all'], hiddenBy: 'invoicesOff' },
       // 会社全体の回収状況を並べる画面なので、全件を見られる人だけ
       { href: '/invoices/unpaid', label: '未入金', capability: 'invoice.view_all', hiddenBy: 'invoicesOff' },
-      // 受け取った請求書。登録する人（自分の分）か、確認・支払済にする人だけ（048）
-      { href: '/received-invoices', label: '受領', anyCapability: ['received_invoice.create', 'received_invoice.manage'], hiddenBy: 'invoicesOff' },
+      // 受け取った請求書（受領）は外した（2026-11-13 利用者の指示「請求書の受信だけ全機能なしに。責任が負えないため」。ADR 0034）
       // 給与明細／支払明細書。会社設定で有効にした会社だけに出す（025）。本人は自分の分を見るので、権限で絞らない
       {
         href: '/payslips',

@@ -3,7 +3,7 @@
  *
  * 【なぜ必須か】
  *   /api/webhooks/resend は誰でも呼べる URL。署名を確かめなければ、
- *   第三者が偽の請求書を送り込めてしまう（docs/integrations.md 5-8）。
+ *   第三者が偽の配信結果を書き込めてしまう（docs/integrations.md 5-8）。
  *
  * 【仕様】
  *   ヘッダ: svix-id / svix-timestamp / svix-signature（"v1,<base64>" を空白区切りで複数）

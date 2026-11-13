@@ -54,8 +54,8 @@ describe('上部メニュー', () => {
     expect(labels('admin', 'expenses')).toContain('承認待ち')
   })
 
-  it('請求書は発行・未入金・受領を持つ（扱える人だけ）', () => {
-    expect(labels('owner', 'invoices')).toEqual(['発行', '未入金', '受領'])
+  it('請求書は発行・未入金を持つ（扱える人だけ。受領は 2026-11-13 に外した）', () => {
+    expect(labels('owner', 'invoices')).toEqual(['発行', '未入金'])
     expect(labels('member', 'invoices')).toEqual([])
   })
 
@@ -184,8 +184,6 @@ describe('現在地の判定', () => {
     // 受領請求書は請求書タブの中
     ['/invoices', 'invoices'],
     ['/invoices/abc-123', 'invoices'],
-    ['/received-invoices', 'invoices'],
-    ['/received-invoices/abc-123', 'invoices'],
     ['/settlements', 'settlements'],
     ['/settings', 'settings'],
     ['/settings/partners', 'settings'],
@@ -260,3 +258,17 @@ describe('取引先のマスタを使うか（partnersMasterEnabled）', () => {
     expect(partnersMasterEnabled({ invoice_enabled: false, performance_enabled: false, performance_client_enabled: true })).toBe(false)
   })
 })
+
+describe('受け取った請求書（受領）は外した（2026-11-13・ADR 0034）', () => {
+  it('メニューにも役職の画面にも出さない', async () => {
+    const { CAPABILITY_GROUPS, ROLE_ASSIGNABLE_CAPABILITIES } = await import('@/modules/auth/domain/roles')
+    for (const role of ['owner', 'member'] as const) {
+      expect(buildMenu(role, { payslip: true }).flatMap((section) => section.links.map((link) => link.href))).not.toContain('/received-invoices')
+    }
+    const shown = CAPABILITY_GROUPS.flatMap((group) => group.capabilities)
+    expect(shown).not.toContain('received_invoice.create')
+    expect(shown).not.toContain('received_invoice.manage')
+    expect(ROLE_ASSIGNABLE_CAPABILITIES).not.toContain('received_invoice.create')
+  })
+})
+

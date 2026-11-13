@@ -152,9 +152,17 @@ export const CAPABILITY_LABELS: Record<Capability, string> = {
   'organization.manage': '会社設定・メンバー・役職・外部連携（オーナーだけ）',
 }
 
+/**
+ * 外した機能の項目（役職の画面に出さず、付けられない）。
+ * 受け取った請求書（受領）は 2026-11-13 に外した（利用者の指示「請求書の受信だけ全機能なしに。
+ * 責任が負えないため」。ADR 0034）。DB の一覧（app.capabilities_all）と既定はそのまま残す
+ * （取り込み済みの行を電子帳簿保存法で 7 年残すため。表・RLS も消さない）。
+ */
+export const RETIRED_CAPABILITIES: readonly Capability[] = ['received_invoice.create', 'received_invoice.manage']
+
 /** 役職に付けられるもの（会社設定・メンバー・役職はオーナーだけ。DB の app.capabilities_for_roles()） */
 export const ROLE_ASSIGNABLE_CAPABILITIES: readonly Capability[] = CAPABILITIES.filter(
-  (capability) => capability !== 'organization.manage',
+  (capability) => capability !== 'organization.manage' && !RETIRED_CAPABILITIES.includes(capability),
 )
 
 /** 役職の画面での分け方 */
@@ -162,7 +170,7 @@ export const CAPABILITY_GROUPS: readonly { label: string; capabilities: readonly
   { label: '経費', capabilities: ['expense.create', 'expense.view_all', 'expense.approve', 'expense.proxy', 'settlement.execute'] },
   {
     label: '請求書',
-    capabilities: ['invoice.create', 'invoice.view_all', 'invoice.send', 'invoice.payment', 'received_invoice.create', 'received_invoice.manage'],
+    capabilities: ['invoice.create', 'invoice.view_all', 'invoice.send', 'invoice.payment'],
   },
   { label: '実績', capabilities: ['performance.create', 'performance.view_all', 'performance.proxy', 'performance.submission'] },
   { label: '給与', capabilities: ['payslip.view_all', 'payslip.manage', 'payroll.profile', 'payroll.year_end'] },

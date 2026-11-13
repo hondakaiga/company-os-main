@@ -100,7 +100,6 @@ const REGION = 'ap-northeast-1' // 東京。あとから変えられない
 interface Optional {
   resendApiKey?: string
   mailFrom?: string
-  inboundAddress?: string
   lineChannelSecret?: string
   lineChannelAccessToken?: string
   lineLoginChannelId?: string
@@ -345,8 +344,6 @@ async function askOptionalServices(state: State): Promise<Optional> {
         def: `invoice@${state.mailDomain}`,
         validate: emailCheck,
       })
-      const inbound = await askOptional('届いた請求書の転送先（Resend の「Receiving」の …@xxxx.resend.app のアドレス）', emailCheck)
-      if (inbound !== null) out.inboundAddress = inbound
     }
   }
 
@@ -461,7 +458,6 @@ async function buildEverything(
     // 差出人の表示名が空だとアドレスだけが出て、迷惑メールと見られやすく、受け取った人も誰からか分かりにくい
     settings.push(['mail_from_name', state.companyName])
   }
-  if (optional.inboundAddress !== undefined) settings.push(['inbound_address', optional.inboundAddress])
   await runSql(tokens.supabase, ref, settings.map(([k, v]) => upsertSettingSql(state.slug, k, v)).join('\n'), '会社設定の保存')
   state.organizationCreated = true
   state.settingsApplied = true
@@ -616,7 +612,7 @@ async function createVercelProject(token: string, teamId: string, name: string, 
 }
 
 async function addResendWebhook(state: State, tokens: Tokens, resendKey: string, appUrl: string): Promise<void> {
-  step('Resend: 届いた請求書の受け口（Webhook）を作る')
+  step('Resend: 送ったメールの配信結果の受け口（Webhook）を作る')
   const hook = await resendCreateWebhook(resendKey, `${appUrl}/api/webhooks/resend`)
   await vercel(tokens.vercel, state.vercelTeamId ?? '', 'POST', `/v10/projects/${state.vercelProjectId}/env?upsert=true`, '環境変数の更新', [
     { key: 'RESEND_WEBHOOK_SECRET', value: hook.secret, type: 'sensitive', target: ['production', 'preview'] },

@@ -172,8 +172,8 @@ export function InvoiceTab({ settings }: { settings: OrganizationSettings }) {
             <div className="feature-toggle">
               <Checkbox name="invoice_enabled" label="請求書を使う" defaultChecked={settings.invoice_enabled} />
               <p className="hint">
-                オフにすると、請求書（発行・未入金・受領）と取引先のメニューが出なくなり、請求書の操作もできなくなります。
-                作った請求書・受け取った請求書・取引先は消えません。オンに戻すと、そのまま使えます。
+                オフにすると、請求書（発行・未入金）と取引先のメニューが出なくなり、請求書の操作もできなくなります。
+                作った請求書・取引先は消えません。オンに戻すと、そのまま使えます。
                 {settings.performance_enabled && settings.performance_client_enabled
                   ? ' 実績でクライアントを記録しているため、オフにしても「取引先」は設定に残ります。'
                   : ''}
@@ -243,17 +243,9 @@ export function InvoiceTab({ settings }: { settings: OrganizationSettings }) {
           </Field>
 
           <Field
-            label="受領請求書の転送先"
-            name="inbound_address"
-            hint="取引先からの請求書メールをここへ転送すると自動で取り込まれます。"
-          >
-            <TextInput name="inbound_address" type="email" defaultValue={settings.inbound_address} hint />
-          </Field>
-
-          <Field
             label="障害の通知先"
             name="alert_recipients"
-            hint="1 行に 1 件。空だと送信や取り込みの失敗に誰も気づけません。"
+            hint="1 行に 1 件。空だと予約送信などの失敗に誰も気づけません。"
           >
             <TextArea name="alert_recipients" rows={2} defaultValue={listToText(settings.alert_recipients)} />
           </Field>

@@ -183,8 +183,8 @@ export async function updateInvoiceFeature(
     { invoice_enabled: enabled },
     null,
     enabled
-      ? '請求書を有効にしました。メニューに「請求書」（発行・受領）と、設定に「取引先」が出ます。'
-      : '請求書を無効にしました。請求書・受け取った請求書・取引先のメニューが出なくなります。作った請求書と取引先は残っています。',
+      ? '請求書を有効にしました。メニューに「請求書」（発行・未入金）と、設定に「取引先」が出ます。'
+      : '請求書を無効にしました。請求書・取引先のメニューが出なくなります。作った請求書と取引先は残っています。',
   )
 }
 
@@ -201,7 +201,6 @@ export async function updateMailSettings(
       mail_from_address: text(formData, 'mail_from_address'),
       mail_from_name: text(formData, 'mail_from_name'),
       mail_bcc: list(formData, 'mail_bcc'),
-      inbound_address: text(formData, 'inbound_address'),
       alert_recipients: list(formData, 'alert_recipients'),
     },
     null,

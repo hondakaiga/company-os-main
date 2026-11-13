@@ -138,7 +138,7 @@ Sheets 側でセルを消されても列を動かされても、次回同期で�
 | `mail_from_address` | 差出人アドレス |
 | `mail_from_name` | 差出人表示名 |
 | `mail_bcc` | 控えの BCC 先（複数可） |
-| `inbound_address` | 受領請求書の転送先 |
+| `inbound_address` | 使っていない（受領請求書の取り込みは外した。ADR 0034） |
 | `invoice_mail_subject_template` | 件名テンプレート |
 | `invoice_mail_body_template` | 本文テンプレート |
 
@@ -195,53 +195,15 @@ select * from invoices
 `MAIL_SAFE_MODE=true` のとき、宛先を `MAIL_SAFE_ADDRESS` に強制的に差し替えます。
 **開発・ステージング・Preview 環境では必ず有効**にしてください。
 
-### 5-8. 受領請求書（Inbound）
+### 5-8. 受領請求書（Inbound）… 外した
 
-```
-取引先 → 顧客のメールアドレス
-   ↓ 顧客が転送設定
-invoice@{サブドメイン}
-   ↓ Resend Inbound Webhook（★署名検証必須）
-Company OS
-   ↓
-PDF 添付を抽出 → files へ保存
-   ↓
-AI で読取（発行元・請求書番号・金額・支払期日）
-   ↓
-received_invoices（status = 'unconfirmed'）
-```
+**2026-11-13 に外しました**（ADR 0034。利用者の指示「請求書の受信だけ全機能なしにできますか？ 責任が負えないためです」）。
 
-- 実装: `src/app/api/webhooks/resend/route.ts` → `src/modules/received-invoices/inbound/process.ts`
-- **Webhook の署名検証は必須。** 検証しないと誰でも偽の請求書を投入できます
-  （Svix 形式。`src/modules/received-invoices/domain/webhook-signature.ts`。svix ライブラリと同じ署名になることを確認済み）
-- 宛先を会社設定 `inbound_address` と照合して会社を決めます。一致しない・複数に一致するメールは取り込みません
-- 添付の中身は Webhook に入っていないため、`GET /emails/receiving/{email_id}/attachments` で取得します
-- Resend の再送で二重に取り込まないよう、メール ID と添付 ID の組で一意にしています
-- 郵送・手渡しの請求書は、画面（受領請求書 → 請求書を登録）から PDF・写真で登録します
-- 状態は 未確認 → 確認済 → 支払済 の順にしか進めません（DB のトリガ `app.guard_received_invoice`）
-- **AI の抽出結果を自動で支払済にしません**（要件 6-8）。必ず人が確認します
-- 添付がない・PDF でないメールも `raw_email` として記録し、「要確認」として一覧に出します
-- Gmail API は使いません。制限付きスコープの審査が必要で SaaS 提供に不向きなためです
-
-#### 請求書でないメールの扱い（「対象外」）
-
-受信アドレスに届いたメールは、**請求書かどうかを判定せずに全件登録します**。
-AI に判定させて自動で捨てる作りにはしていません。
-広告メールが 1 行並ぶ損害より、**本物の請求書を捨てて支払いを落とす損害**の方が重いためです。
-
-仕分けは 2 段で行います。
-
-1. **添付の有無で自動的に弾く**（上記）。広告・連絡のメールはここで落ちます
-2. **転送する側のフィルタ**（Gmail などで「添付あり」等の条件を付けて転送）。
-   関係ないメールがそもそも届かないので、さらに確実です
-3. **画面で「対象外にする」**（017）。理由を書いて一覧から外します。
-   - 行は削除しません。`dismissed_at` / `dismiss_reason` / `dismissed_by` を入れるだけです
-   - 外せるのは **未確認** のものだけ。確認済・支払済は会計上の記録なので外せません
-   - 対象外のまま確認済にはできません（先に「対象外から戻す」）
-   - **普段の一覧（未払い・未確認・支払済・すべて）には一切出ません。**
-     「対象外」タブは **管理者（`received_invoice.manage`）にだけ**表示し、
-     間違えて外したときに戻せるようにしています
-   - 監査ログに `received_invoice.dismissed` / `restored` を記録します
+- メール転送の取り込み・AI での読み取り・受領請求書の画面（一覧・登録・確認・支払済・対象外）はありません
+- `/api/webhooks/resend` は送信したメールの配信結果（`email.delivered` など）だけを記録します。
+  `email.received` が届いても何もせず 200 を返します（Resend に再送させない）。実装: `src/modules/mail/resend-webhook.ts`
+- 署名検証（Svix 形式）は今までどおり必須です（`src/modules/mail/domain/webhook-signature.ts`）
+- DB の `received_invoices`・RLS・取り込み済みのデータは残しています（電子帳簿保存法の保存期間のため）
 
 ---
 

@@ -368,11 +368,11 @@ export async function resendEnsureDomain(key: string, name: string): Promise<Res
   return resend<ResendDomain>(key, 'POST', '/domains', 'ドメインの作成', { name, region: 'ap-northeast-1' })
 }
 
-/** 受け取りの Webhook を作り、署名の秘密の値を返す（画面には出さない）。 */
+/** 配信結果の Webhook を作り、署名の秘密の値を返す（画面には出さない）。受信の取り込み（email.received）は外した（ADR 0034） */
 export async function resendCreateWebhook(key: string, endpoint: string): Promise<{ id: string; secret: string }> {
   const created = await resend<{ id: string; signing_secret?: string }>(key, 'POST', '/webhooks', 'Webhook の作成', {
     endpoint,
-    events: ['email.received', 'email.delivered', 'email.bounced', 'email.complained'],
+    events: ['email.delivered', 'email.bounced', 'email.complained'],
   })
   if (!created.signing_secret) throw new SetupError('Webhook の署名の値が返されませんでした')
   return { id: created.id, secret: created.signing_secret }

@@ -66,7 +66,10 @@ export const organizationSettingsSchema = z.object({
   mail_from_name: z.string().nullable().default(null),
   /** 控えの BCC 先。複数可。 */
   mail_bcc: z.array(z.string().email()).default([]),
-  /** 受領請求書の転送先アドレス。 */
+  /**
+   * 使っていない（受け取った請求書のメール取り込みは 2026-11-13 に外した。ADR 0034）。
+   * 入っている会社の設定を読めるように、キーだけ残す。画面では出さず、保存もしない。
+   */
   inbound_address: z.string().email().nullable().default(null),
   /**
    * 障害の通知先。予約送信や受領請求書の取込が失敗したときに知らせる。

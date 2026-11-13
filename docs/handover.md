@@ -49,7 +49,7 @@
 | 経費精算（申請 → 承認 → 精算） | 完成 | 有効 | `modules/expenses`, `approvals`, `settlements` |
 | 領収書の AI 読取 | 完成 | キー未設定なら手入力 | `modules/ai` |
 | 請求書の発行・送信・予約送信 | 完成 | 有効 | `modules/invoices` |
-| 受領請求書（メール転送で取り込む） | 完成 | 有効 | `modules/received-invoices` |
+| 受領請求書（メール転送で取り込む） | **外した**（2026-11-13・ADR 0034。表とデータは残す） | — | — |
 | 実績管理（携帯販売） | 完成 | **無効** | `modules/performance` |
 | 実績の複数事業（事業ごとに段の呼び名・項目） | 完成（ADR 0019） | 実績と同じ | `performance/domain/business.ts`, `performance/scope.ts` |
 | 出勤予定（シフト制） | 完成 | — | `/performance/schedule` |
@@ -104,6 +104,7 @@
 - 最初の機能は「役職を自由に作る」（`custom_roles`）。Vertex に入れる
 - 権限の判定は `app.has_capability` / `can(context.access, …)` に一本化した。**新しい画面・ポリシーでは `has_role` / `canViewAll` / `can(context.role, …)` を使わない**（単体テストが落ちる）。足す操作は `CAPABILITIES`（roles.ts）と `app.capabilities_all()`（DB）の両方に足す
 - **2026-11-09: 役職は鍵の無い標準の機能になった**（046・ADR 0032。利用者の指示「役職は鍵にはしません。基本に組み込み各自編集にします」）。どの会社でもオーナーが作れる。鍵の仕組みはこれからの有料機能のために残す
+- **2026-11-13: 受け取った請求書（受領）の機能を外した**（ADR 0034。利用者の指示「請求書の受信だけ全機能なしに。責任が負えないため」）。画面・メール取り込み・AI 読み取り・役職の 2 項目を外し、DB の表・RLS・データは残す。`received_invoice.*` は `RETIRED_CAPABILITIES`。Resend の Webhook は配信結果だけ
 - **2026-11-12: 請求書・取引先・受け取った請求書・添付ファイルは権限のある人だけ**（048・ADR 0033）。標準のメンバーは経費と実績だけ。files・Storage は紐づく行が見える人と置いた本人だけ。新しく添付ファイルを持つ表を作ったら、`files_select`（と Storage の `documents_select`）にその表を足すこと
 - **2026-11-09: できることを 17 → 28 に分けた**（047）。代理入力・提出設定・入金・メールの記録・給与の 4 つ・マスタの 4 つ・集計と CSV を別々に付けられる。今ある役職は同じことができるように付け替えた。DB とアプリの一覧が一致することは単体テストで確かめる
 
