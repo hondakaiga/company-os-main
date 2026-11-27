@@ -351,7 +351,7 @@ DATABASE_URL="<復元先の Connection string>" bash scripts/restore.sh backups/
 
 ### 6-6. コード
 
-GitHub に push された時点で守られています（`kaihonda0704/company-os`）。
+GitHub に push された時点で守られています（`hondakaiga/company-os-main`）。
 Vercel の環境変数は GitHub に入りません。**値の控えを別に保管してください。**
 
 ---
