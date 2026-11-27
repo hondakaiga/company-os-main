@@ -81,7 +81,7 @@ const taxRound = org.settings.tax_round  // DBから取得
 | Node.js | v26 |
 | Git | 2.54 |
 | 作業フォルダ | `~/Documents/company-os` |
-| GitHub | `kaihonda0704` |
+| GitHub | `hondakaiga` |
 
 ---
 
