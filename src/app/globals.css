@@ -908,9 +908,14 @@ td .badge { margin-right: 4px; }
 .line-status-blocked { background: var(--danger-tint); color: var(--danger); }
 .line-status-pending { background: var(--warning-tint); color: var(--warning); }
 
+.line-qr-hint-phone { display: none; }
+
+/* スマホでも QR コードを出す（スクリーンショットして社員に配れるように。2026-11-29 利用者の指示）。
+   案内文だけ PC 用とスマホ用で切り替える */
 @media (max-width: 640px) {
   .line-join { grid-template-columns: 1fr; gap: 20px; }
-  .line-qr, .line-join-friend .hint { display: none; }
+  .line-qr-hint-pc { display: none; }
+  .line-qr-hint-phone { display: block; }
 }
 
 /* =============================================================================

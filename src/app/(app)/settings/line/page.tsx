@@ -133,7 +133,10 @@ export default async function LinePage({
               >
                 友だち追加する
               </a>
-              <p className="hint">PC ではスマホで QR コードを読み取ってください。</p>
+              <p className="hint line-qr-hint-pc">PC ではスマホで QR コードを読み取ってください。</p>
+              <p className="hint line-qr-hint-phone">
+                この QR コードはスクリーンショットで保存して配れます。読み取る人は、LINE の QR コードリーダーで保存した写真を選んでください。
+              </p>
             </>
           )}
         </div>
