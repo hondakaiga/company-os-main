@@ -1308,6 +1308,51 @@ export async function setSubmissionSchedule(input: {
   return parsed.data
 }
 
+/**
+ * シフト表の取り込み（049・ADR 0035）。1 か月ぶんを、渡した人の分だけ置き換える。
+ * 判定（取り込める人か・会社のメンバーか・日付がその月か）は DB の app.import_shift_schedules が行う。
+ */
+export async function importShiftSchedules(input: {
+  organizationId: string
+  year: number
+  month: number
+  entries: ReadonlyArray<{ memberId: string; dates: readonly string[] }>
+}): Promise<PerformanceRpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('import_shift_schedules', {
+    target_organization_id: input.organizationId,
+    target_year: input.year,
+    target_month: input.month,
+    entries: input.entries.map((entry) => ({ member_id: entry.memberId, dates: [...entry.dates] })),
+  })
+
+  if (error) throw new Error(`シフト表の取り込みに失敗しました: ${error.message}`)
+
+  const parsed = rpcResultSchema.safeParse(data)
+  if (!parsed.success) throw new Error('シフト表の取り込みの結果を解釈できませんでした')
+  return parsed.data
+}
+
+/** シフト表の読み方の指定を会社ごとに覚える（049）。 */
+export async function saveShiftImportPreset(input: {
+  organizationId: string
+  preset: { orientation: string | null; symbols: Record<string, string>; names: Record<string, string> }
+}): Promise<PerformanceRpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('save_shift_import_preset', {
+    target_organization_id: input.organizationId,
+    preset: input.preset,
+  })
+
+  if (error) throw new Error(`シフト表の読み方の保存に失敗しました: ${error.message}`)
+
+  const parsed = rpcResultSchema.safeParse(data)
+  if (!parsed.success) throw new Error('シフト表の読み方の保存の結果を解釈できませんでした')
+  return parsed.data
+}
+
 // =============================================================================
 // マスタの書き込み（通常のテーブル操作。RLS が admin 以上に限る）
 // =============================================================================

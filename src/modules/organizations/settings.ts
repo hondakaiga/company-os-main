@@ -331,6 +331,19 @@ export const organizationSettingsSchema = z.object({
    * 追加用の枠（extra1〜4）は、会社が名前を付けて使うまで隠しておく。
    */
   performance_items_hidden: z.array(z.string()).default(['extra1', 'extra2', 'extra3', 'extra4']),
+  /**
+   * シフト表の取り込みで、表の読み方の指定を覚えておく（049・ADR 0035）。
+   * 取り込みの画面で人が直した指定（人の並び・記号ごとの出勤／休み・表の名前とメンバーの対応）。
+   * 会社設定の画面では出さない。書くのは取り込みの画面だけ（DB の app.save_shift_import_preset）。
+   */
+  performance_shift_import_preset: z
+    .object({
+      orientation: z.enum(['people_rows', 'people_cols']).nullable().default(null),
+      symbols: z.record(z.string().max(60), z.enum(['work', 'off'])).default({}),
+      names: z.record(z.string().max(80), z.string().max(64)).default({}),
+    })
+    .nullable()
+    .default(null),
 
   // ── 認証 ──────────────────────────────────────────────────
   /** 許可するメールドメイン。空配列なら制限しない（メンバー登録は別途必要）。 */

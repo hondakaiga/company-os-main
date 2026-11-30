@@ -93,14 +93,14 @@ organization_members に登録済み
 ### 3-2-2. 役職（043・046・047・ADR 0030・0032）
 
 どの会社でも、オーナーが会社ごとの**役職**（名前・数は自由）を作り、
-役職ごとに「できること」（Capability。`src/modules/auth/domain/roles.ts` の `CAPABILITIES`、28 項目）を選べます。
+役職ごとに「できること」（Capability。`src/modules/auth/domain/roles.ts` の `CAPABILITIES`、29 項目。049 でシフト表の取り込みを足した）を選べます。
 2026-11-09 から鍵は要りません（046。利用者の指示「役職は鍵にはしません。基本に組み込み各自編集にします」）。
 
 - 判定は DB の `app.has_capability(org, cap)` とアプリの `can(context.access, cap)` に集約しています（同じ規則）
   - owner → 常に可
   - 役職がある → 役職の `capabilities`（操作に要る「見る」「作る」は操作から引き継ぐ。`app.role_grants` とアプリの `IMPLIED_BY`）。止めた役職は何もできない
   - それ以外 → ロールの既定（`app.capability_default`。上の表と 3-2 と同じ結果）
-- できることは 28 項目（047 で 17 から分けた）。性格の違う操作を別々に付けられるようにしている
+- できることは 29 項目（047 で 17 から分けた。049 で「シフト表を取り込む」を足した）。性格の違う操作を別々に付けられるようにしている
 
   | 分野 | できること |
   |---|---|

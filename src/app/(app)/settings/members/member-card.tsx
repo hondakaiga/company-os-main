@@ -61,6 +61,9 @@ export function MemberCard(props: MemberCardProps) {
   const baseOptions = props.roleOptions.filter((option) => option.group === undefined)
   const customOptions = props.roleOptions.filter((option) => option.group !== undefined)
   const hasCustomRoles = customOptions.length > 0
+  // 今の値が選択肢に無い（役職の無いメンバー・使わなくなった役職）ときは「選んでください」を出す。
+  // 出さないと、先頭の選択肢（オーナー）が選ばれて見え、そのまま「変更」を押すとオーナーになってしまう
+  const currentListed = props.roleOptions.some((option) => option.value === props.role)
   const status = !props.isActive
     ? { label: '停止中', tone: 'muted' }
     : props.hasSignedIn
@@ -126,6 +129,11 @@ export function MemberCard(props: MemberCardProps) {
           （選んだ値で作り直さないと、続けて「変更」を押したときに前の値へ戻してしまう）
         */}
         <select key={props.role} id={roleId} name="role" form={roleFormId} defaultValue={props.role}>
+          {!currentListed && (
+            <option value={props.role} disabled>
+              役職を選んでください
+            </option>
+          )}
           {/* カードの中では短い名前にする（スマホで切れないように）。何ができるかは招待欄の選択肢と説明書 0 章 */}
           {baseOptions.map((option) => (
             <option key={option.value} value={option.value}>

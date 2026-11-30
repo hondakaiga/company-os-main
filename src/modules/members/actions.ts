@@ -15,7 +15,7 @@ import { recordAudit } from '@/modules/audit/record'
 import { requireCapability, requireMember } from '@/modules/auth/context'
 import { ROLE_LABELS } from '@/modules/auth/domain/roles'
 import { unlinkLineAccount } from '@/modules/line/repository'
-import { parseRoleChoice } from '@/modules/roles/domain/custom-roles'
+import { parseAssignableRoleChoice } from '@/modules/roles/domain/custom-roles'
 import { listCustomRoles } from '@/modules/roles/repository'
 import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { checkbox, requiredText, text } from '@/modules/shared/form-data'
@@ -33,13 +33,23 @@ export async function inviteMember(
   const context = await requireMember()
   requireCapability(context, 'organization.manage')
 
+  // 選べるのはオーナーか役職だけ（標準のメンバーは 2026-11-30 に外した。ADR 0036）
+  const choice = parseAssignableRoleChoice(requiredText(formData, 'role'))
+  if (!choice.ok) return failure(choice.message, { role: choice.message })
+  if (choice.customRoleId !== null) {
+    const customRole = (await listCustomRoles(context.organizationId)).find((item) => item.id === choice.customRoleId)
+    if (customRole === undefined || !customRole.isActive) {
+      return failure('その役職は使えません。画面を開き直してください。', { role: 'その役職は使えません。' })
+    }
+  }
+
   const members = await listMembers(context.organizationId)
 
   const validation = validateInvite(
     {
       email: requiredText(formData, 'email'),
       displayName: text(formData, 'display_name'),
-      role: requiredText(formData, 'role'),
+      role: choice.role,
     },
     members.map((member) => member.invitedEmail),
     members.filter((member) => !member.isActive).map((member) => member.invitedEmail),
@@ -49,13 +59,14 @@ export async function inviteMember(
     return failure(validation.message, { [validation.field]: validation.message })
   }
 
-  const memberId = await insertMember(context.organizationId, context.userId, validation.invite)
+  const invite = { ...validation.invite, customRoleId: choice.customRoleId }
+  const memberId = await insertMember(context.organizationId, context.userId, invite)
 
   await recordAudit(context, {
     action: 'member.added',
     targetType: 'organization_member',
     targetId: memberId,
-    after: validation.invite,
+    after: { email: invite.email, displayName: invite.displayName, role: invite.role, custom_role_id: invite.customRoleId },
   })
 
   revalidatePath(MEMBERS_PATH)
@@ -92,9 +103,9 @@ export async function changeMemberRole(
   requireCapability(context, 'organization.manage')
 
   const memberId = requiredText(formData, 'member_id')
-  // ロール（member / admin / viewer / owner）か、役職（custom:<役職の番号>。鍵のある会社だけ。ADR 0030）
-  const choice = parseRoleChoice(requiredText(formData, 'role'))
-  if (!choice.ok) return failure('ロールを選択してください。')
+  // オーナーか役職（custom:<役職の番号>）。標準のメンバー（役職なし）には戻せない（2026-11-30。ADR 0036）
+  const choice = parseAssignableRoleChoice(requiredText(formData, 'role'))
+  if (!choice.ok) return failure(choice.message)
   const { role, customRoleId } = choice
 
   let roleName: string = ROLE_LABELS[role]

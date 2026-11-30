@@ -2,7 +2,14 @@ import { redirect } from 'next/navigation'
 
 import { Form } from '@/components/form'
 import { requireMember } from '@/modules/auth/context'
-import { can, CAPABILITY_GROUPS, CAPABILITY_LABELS, impliedCapabilities, type Capability } from '@/modules/auth/domain/roles'
+import {
+  can,
+  CAPABILITY_DETAILS,
+  CAPABILITY_GROUPS,
+  CAPABILITY_LABELS,
+  impliedCapabilities,
+  type Capability,
+} from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
 import { createRoleAction, updateRoleAction } from '@/modules/roles/actions'
 import { ROLE_NAME_MAX } from '@/modules/roles/domain/custom-roles'
@@ -39,7 +46,27 @@ export default async function RolesPage() {
         自分の経費・実績・給与明細は、役職に関係なく見られます。請求書・取引先は、ここで選んだ人だけが見られます
         （「請求書を作る」だけの人は、自分が作った請求書だけ）。
         役職はメンバーの画面の「ロール・役職」で付けます。オーナーは常にすべてでき、役職は付けません。
+        オーナー以外の人は全員、どれかの役職を付けます。会社で使う役職を、先にすべて作ってください。
       </p>
+
+      {/* それぞれのできることで、具体的に何ができ・何が見えるか（2026-11-30 利用者の指示） */}
+      <details className="more role-details">
+        <summary>それぞれの「できること」で、できる操作と見られる画面</summary>
+        {CAPABILITY_GROUPS.map((group) => (
+          <section key={group.label} className="role-detail-group">
+            <h3>{group.label}</h3>
+            <dl>
+              {group.capabilities.map((capability) => (
+                <div key={capability}>
+                  <dt>{CAPABILITY_LABELS[capability]}</dt>
+                  <dd>{CAPABILITY_DETAILS[capability]}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+        <p className="hint">どの役職でも、自分の経費・実績・給与明細は見られます。会社設定・メンバー・役職はオーナーだけです。</p>
+      </details>
 
       <section className="panel">
         <h2>役職を追加する</h2>

@@ -146,11 +146,18 @@ export default async function SchedulePage({
     <main>
       <div className="page-head">
         <h1>カレンダー</h1>
-        {can(context.access, 'performance.view_all') && (
-          <Link href="/performance/summary" className="button secondary">
-            提出状況を見る
-          </Link>
-        )}
+        <div className="button-row">
+          {can(context.access, 'performance.shift') && (
+            <Link href="/performance/schedule/import" className="button secondary">
+              シフト表を取り込む
+            </Link>
+          )}
+          {can(context.access, 'performance.view_all') && (
+            <Link href="/performance/summary" className="button secondary">
+              提出状況を見る
+            </Link>
+          )}
+        </div>
       </div>
 
       <p className="muted">

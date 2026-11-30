@@ -72,3 +72,7 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/037_assert_spli
 echo "== 請求書・取引先・添付ファイルを権限のある人だけに（048） =="
 # メンバーには請求書・取引先・受け取った請求書が見えない／作る人は自分の分だけ／ファイルは紐づく行が見える人だけ
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/038_assert_invoice_visibility.sql
+
+echo "== シフト表の取り込み（049） =="
+# 渡した人の 1 か月ぶんだけ置き換わる／1 人でも不正なら書かない／取り込める人と指定の保存を確かめる。
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/039_assert_shift_import.sql

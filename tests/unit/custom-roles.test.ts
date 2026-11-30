@@ -8,6 +8,7 @@ import {
   accessOf,
   can,
   CAPABILITIES,
+  CAPABILITY_DETAILS,
   impliedCapabilities,
   MEMBER_ROLES,
   normalizeCapabilities,
@@ -16,7 +17,13 @@ import {
   type Capability,
 } from '@/modules/auth/domain/roles'
 import { buildMenu } from '@/modules/navigation/domain/menu'
-import { canDeactivateRole, customRoleChoice, parseRoleChoice, validateRoleInput } from '@/modules/roles/domain/custom-roles'
+import {
+  canDeactivateRole,
+  customRoleChoice,
+  parseAssignableRoleChoice,
+  parseRoleChoice,
+  validateRoleInput,
+} from '@/modules/roles/domain/custom-roles'
 
 const role = (capabilities: Capability[], name = '店長') => ({ id: '00000000-0000-4000-8000-000000000001', name, capabilities })
 
@@ -240,7 +247,7 @@ describe('できることを 28 項目に分けた（047・ADR 0032）', () => {
         const [target, ...sources] = quoted(line)
         return sources.map((source) => [target, source] as const)
       })
-      expect(pairs).toHaveLength(17)
+      expect(pairs).toHaveLength(18)
       for (const [target, source] of pairs) {
         expect([target, source, roleGrants([source as Capability], target as Capability)]).toEqual([target, source, true])
       }
@@ -251,5 +258,30 @@ describe('できることを 28 項目に分けた（047・ADR 0032）', () => {
         }
       }
     })
+  })
+})
+
+describe('招待・ロールの変更で選べるもの（2026-11-30。標準のメンバーを外した。ADR 0036）', () => {
+  const id = '9c1d2a8e-0f3b-4c55-9a7d-1e2f3a4b5c6d'
+
+  it('役職とオーナーは選べる', () => {
+    expect(parseAssignableRoleChoice(customRoleChoice(id))).toEqual({ ok: true, role: 'member', customRoleId: id })
+    expect(parseAssignableRoleChoice('owner')).toEqual({ ok: true, role: 'owner', customRoleId: null })
+  })
+
+  it('役職の無いメンバー・空・管理者・閲覧のみは選べない', () => {
+    for (const value of ['member', '', 'admin', 'viewer', 'custom:not-a-uuid']) {
+      expect(parseAssignableRoleChoice(value).ok).toBe(false)
+    }
+    const result = parseAssignableRoleChoice('member')
+    expect(result.ok === false && result.message).toContain('役職を選んでください')
+  })
+})
+
+describe('できることの説明（2026-11-30）', () => {
+  it('役職に付けられる項目には、すべて具体的な説明がある', () => {
+    for (const capability of ROLE_ASSIGNABLE_CAPABILITIES) {
+      expect(CAPABILITY_DETAILS[capability].length).toBeGreaterThan(10)
+    }
   })
 })

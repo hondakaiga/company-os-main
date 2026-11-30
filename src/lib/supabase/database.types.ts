@@ -2760,6 +2760,22 @@ export interface Database {
         }
         Returns: Json
       }
+      import_shift_schedules: {
+        Args: {
+          target_organization_id?: string | null
+          target_year?: number | null
+          target_month?: number | null
+          entries?: Json | null
+        }
+        Returns: Json
+      }
+      save_shift_import_preset: {
+        Args: {
+          target_organization_id?: string | null
+          preset?: Json | null
+        }
+        Returns: Json
+      }
       set_submission_schedule: {
         Args: {
           target_member_id?: string | null

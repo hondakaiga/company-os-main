@@ -78,7 +78,7 @@ export async function listMembers(organizationId: string): Promise<Member[]> {
 export async function insertMember(
   organizationId: string,
   createdBy: string,
-  invite: { email: string; displayName: string | null; role: MemberRole },
+  invite: { email: string; displayName: string | null; role: MemberRole; customRoleId?: string | null },
 ): Promise<string> {
   const supabase = await createClient()
 
@@ -89,6 +89,8 @@ export async function insertMember(
       invited_email: invite.email,
       display_name: invite.displayName,
       role: invite.role,
+      // 役職を付けて招待する（2026-11-30。ADR 0036）。役職が無いときは列を書かない
+      ...(invite.customRoleId ? { custom_role_id: invite.customRoleId } : {}),
       created_by: createdBy,
       updated_by: createdBy,
     })

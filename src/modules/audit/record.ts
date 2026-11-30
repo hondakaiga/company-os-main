@@ -142,6 +142,8 @@ export const AUDIT_ACTIONS = [
   // 「この人のこの日だけ対象外にした」という判断の記録。
   // 事後に外せる以上、誰がいつ外したのかは必ず残す必要がある。
   'performance_submission.exception_changed',
+  // シフト表から 1 か月ぶんの出勤予定をまとめて入れた（049・ADR 0035）。after に月・人数・出勤日数
+  'performance_schedule.imported',
   // LINE でログインした（ADR 0014）。Google 以外の入口から入ったことを後から追えるようにする。
   // after.via に入口（web: ログイン画面のボタン / liff: LINE の中）を残す
   'auth.line_login',

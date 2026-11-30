@@ -96,6 +96,7 @@ export const CAPABILITIES = [
   'performance.view_all',
   'performance.proxy',
   'performance.submission',
+  'performance.shift',
   // 給与
   'payslip.view_all',
   'payslip.manage',
@@ -137,6 +138,7 @@ export const CAPABILITY_LABELS: Record<Capability, string> = {
   'performance.view_all': '実績の全員分・提出状況・提出履歴を見る',
   'performance.proxy': '実績を代わりに登録する・過去の分を直す・消す',
   'performance.submission': '提出設定・全員の出勤予定・対象外の日を決める',
+  'performance.shift': 'シフト表を取り込む（全員の出勤予定をまとめて入れる）',
   'payslip.view_all': '給与明細の全員分を見る',
   'payslip.manage': '給与明細を作る・送る・訂正・破棄する',
   'payroll.profile': '人ごとの給与設定（生年月日・住民税・振込先）を見る・直す',
@@ -149,6 +151,43 @@ export const CAPABILITY_LABELS: Record<Capability, string> = {
   'line.manage': 'LINE 連携の状況を見る・解除する',
   'report.export': '月次集計・CSV を出す',
   'email.view': 'メール送信の記録を見る',
+  'organization.manage': '会社設定・メンバー・役職・外部連携（オーナーだけ）',
+}
+
+/**
+ * できることごとの、具体的にできる操作と見られる画面（2026-11-30 利用者の指示
+ * 「具体的なアクション内容や閲覧内容などあるとわかりやすいかも」）。
+ * 役職の画面の「それぞれのできること」と、管理者用の説明書 2-3 の表に同じ言葉で出す。
+ */
+export const CAPABILITY_DETAILS: Record<Capability, string> = {
+  'expense.create': '経費 →「一覧」の「経費を申請」と「交通費」で、自分の経費・交通費を出す。自分の申請と精算の状況を見る',
+  'expense.view_all': '経費 →「一覧」で全員分の申請と、まだ精算していない金額を見る（見るだけ）',
+  'expense.approve': '経費 →「承認待ち」で、経費を承認・差し戻し・却下する（自分の申請は、会社設定で許可したときだけ）',
+  'expense.proxy': 'ほかの人の経費・交通費を、本人の代わりに入れる',
+  'settlement.execute': '「精算」で、承認済みの経費を人ごとにまとめて精算済みにする',
+  'invoice.create': '請求書 →「発行」で請求書を作る・下書きを直す（見えるのは自分が作った請求書だけ）',
+  'invoice.view_all': '請求書 →「発行」「未入金」で、全員が作った請求書と未入金の一覧を見る（見るだけ）',
+  'invoice.send': '請求書を承認して取引先にメールで送る・送信を予約する・破棄する',
+  'invoice.payment': '請求書 →「未入金」で、入金があった請求書に入金を記録する・取り消す',
+  'received_invoice.create': '（使っていない機能）',
+  'received_invoice.manage': '（使っていない機能）',
+  'performance.create': '実績 →「自分の実績」で毎日の実績を登録し、「カレンダー」で自分の出勤予定を入れる',
+  'performance.view_all': '実績 →「全体」「提出履歴」「内訳」「週次」で、全員分の実績と提出状況を見る（見るだけ）',
+  'performance.proxy': '本人の代わりに実績を登録する。過去の実績を直す・消す',
+  'performance.submission': '実績 →「提出設定」で誰がいつ提出するかを決め、全員のカレンダーと日ごとの対象外を入れる',
+  'performance.shift': 'スプレッドシートのシフト表を貼って、全員の出勤予定を 1 か月分まとめて入れる',
+  'payslip.view_all': '全員の給与明細を見る（作る・送るは「給与明細を作る」）',
+  'payslip.manage': '給与明細を作る・本人に送る・訂正する・破棄する',
+  'payroll.profile': '給与 →「人」で、生年月日・住民税・振込先などの給与設定を見る・直す',
+  'payroll.year_end': '年末調整の申告を受け付け、源泉徴収票を交付する',
+  'master.partners': '取引先（請求先・支払先）と支払条件を登録する・直す',
+  'master.expense': '経費の分類（勘定科目）と部門を登録する・直す',
+  'master.bank': '請求書に載せる会社の振込先口座を登録する・直す',
+  'master.performance': '実績の事業・キャリア・現場・週の区切りを登録する・直す',
+  'audit.view': '誰がいつ何を変えたかの記録（監査ログ）を見る',
+  'line.manage': '全員の LINE 連携の状況と今月の通数を見る。連携を解除する',
+  'report.export': '経費の月次集計を見る・CSV を出す（経費の全員分を見るも要る）',
+  'email.view': '送ったメール（請求書など）の記録と、届いたかどうかを見る',
   'organization.manage': '会社設定・メンバー・役職・外部連携（オーナーだけ）',
 }
 
@@ -172,7 +211,7 @@ export const CAPABILITY_GROUPS: readonly { label: string; capabilities: readonly
     label: '請求書',
     capabilities: ['invoice.create', 'invoice.view_all', 'invoice.send', 'invoice.payment'],
   },
-  { label: '実績', capabilities: ['performance.create', 'performance.view_all', 'performance.proxy', 'performance.submission'] },
+  { label: '実績', capabilities: ['performance.create', 'performance.view_all', 'performance.proxy', 'performance.submission', 'performance.shift'] },
   { label: '給与', capabilities: ['payslip.view_all', 'payslip.manage', 'payroll.profile', 'payroll.year_end'] },
   { label: 'マスタ', capabilities: ['master.partners', 'master.expense', 'master.bank', 'master.performance'] },
   { label: 'その他', capabilities: ['audit.view', 'line.manage', 'report.export', 'email.view'] },
@@ -211,6 +250,7 @@ const REQUIRED_ROLE: Record<Exclude<Capability, (typeof VIEW_ALL_LIKE)[number]>,
   'performance.create': 'member',
   'performance.proxy': 'admin',
   'performance.submission': 'admin',
+  'performance.shift': 'admin',
   // 給与は owner だけ（2026-11-08 利用者の指示「給与明細の閲覧はオーナーのみ」。045）。
   // 本人は自分の分だけ見られる（RLS。025 / 027）。役職で担当を付けることはできる。
   // 給与は個人の収入そのものなので、「全員分を見る」（viewer を含む）は使わない。
@@ -240,6 +280,8 @@ const IMPLIED_BY: Partial<Record<Capability, readonly Capability[]>> = {
   'email.view': ['invoice.send'],
   'performance.view_all': ['performance.proxy', 'performance.submission'],
   'performance.create': ['performance.proxy', 'performance.submission'],
+  // 全員の出勤予定を 1 人ずつ入れられる人は、シフト表からまとめて入れることもできる（049・利用者の回答 2026-11-30）
+  'performance.shift': ['performance.submission'],
   // 給与明細を作る・年末調整をする人は、全員分の明細と人ごとの給与設定を見られないと計算できない
   'payslip.view_all': ['payslip.manage', 'payroll.year_end'],
   'payroll.profile': ['payslip.manage', 'payroll.year_end'],
