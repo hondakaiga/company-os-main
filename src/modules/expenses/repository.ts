@@ -232,6 +232,35 @@ export async function updateExpense(
   if (error) throw new Error(`経費の更新に失敗しました: ${error.message}`)
 }
 
+/**
+ * 承認待ちの経費の勘定科目だけを書き換える（承認する人が直す。2026-12-03）。
+ *
+ * 状態を条件に含めて 1 回の UPDATE で書く。画面を開いてから承認・差戻しされていた場合は
+ * 0 行になり false を返す（読んでから書くと、その間に状態が変わりうる）。
+ * 権限は RLS の expenses_update（expense.approve を持つ人）が判定する。
+ */
+export async function updatePendingExpenseCategory(
+  organizationId: string,
+  expenseId: string,
+  updatedBy: string,
+  categoryId: string,
+): Promise<boolean> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('expenses')
+    .update({ category_id: categoryId, updated_by: updatedBy })
+    .eq('id', expenseId)
+    .eq('organization_id', organizationId)
+    .eq('status', 'submitted')
+    .is('deleted_at', null)
+    .select('id')
+
+  if (error) throw new Error(`勘定科目の変更に失敗しました: ${error.message}`)
+
+  return (data ?? []).length > 0
+}
+
 // ---------------------------------------------------------------------------
 // 領収書
 // ---------------------------------------------------------------------------

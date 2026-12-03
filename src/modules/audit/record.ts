@@ -45,6 +45,8 @@ export const AUDIT_ACTIONS = [
   'expense.submitted',
   // 下書き・差戻しの経費を本人が直した。差戻し後に金額を変えた場合などを追えるようにする
   'expense.updated',
+  // 承認待ちの経費の勘定科目を、承認する人が直した（2026-12-03）。before / after に科目の ID と名前
+  'expense.category_changed',
   'expense.approved',
   'expense.returned',
   'expense.rejected',

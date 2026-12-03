@@ -331,7 +331,15 @@ export default async function PerformanceSummaryPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {submission.rows.map((row) => {
+                  {submission.targetCount === 0 && (
+                    <tr>
+                      <td colSpan={6} className="muted">
+                        本日の提出対象の人はいません。
+                      </td>
+                    </tr>
+                  )}
+                  {/* 対象外の人（その日にシフトが無い人など）は表に並べない。下の「▶ 本日の対象外」にたたむ（2026-12-03） */}
+                  {submission.rows.filter((row) => row.state !== 'excluded').map((row) => {
                     const own = monthly.find((item) => item.memberId === row.memberId)
                     const tone = submissionStateTone(row.state)
 
@@ -415,6 +423,38 @@ export default async function PerformanceSummaryPage({
                 </tbody>
               </table>
             </div>
+
+            {/*
+              対象外の人はふだん見る必要がない（2026-12-03 利用者の要望「シフトがない人を一覧に出さないで」）。
+              ただ、外したのが誤りだったときに「この日は対象」で戻せるよう、たたんで残す。
+            */}
+            {submission.excluded.length > 0 && (
+              <details className="more">
+                <summary>本日の対象外（{submission.excluded.length} 名）</summary>
+                <div className="stack" style={{ marginTop: 16 }}>
+                  <ul className="plain-list">
+                    {submission.excluded.map((row) => (
+                      <li key={row.memberId} className="row-actions">
+                        <Link href={`/performance/members/${row.memberId}`}>{row.displayName}</Link>
+                        {row.note !== null && row.note !== '' && <span className="muted">{row.note}</span>}
+                        {canManage && (
+                          <DayDecisionButton
+                            memberId={row.memberId}
+                            workDate={today}
+                            decision="required"
+                            label="この日は対象"
+                            pendingLabel="設定しています…"
+                          />
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="hint">
+                    出勤予定が無い日・提出しない曜日・「この日は対象外」にした人です。出てもらった日は「この日は対象」で提出対象に戻せます。
+                  </p>
+                </div>
+              </details>
+            )}
 
             {yesterdaySubmission !== null && yesterdaySubmission.notSubmitted.length > 0 && (
               <details className="more">

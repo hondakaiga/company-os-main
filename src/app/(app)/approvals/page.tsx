@@ -10,10 +10,12 @@ import { getExpense, listExpenses } from '@/modules/expenses/repository'
 import { formatDate, formatJstDateTime } from '@/modules/invoices/domain/invoice'
 import { listMembers } from '@/modules/members/repository'
 
+import { canChangeCategory } from '@/modules/approvals/domain/category-change'
 import { describeBulkResult, pickBulkTransportApprovals, summarizeByPayer } from '@/modules/approvals/domain/bulk'
 import { describeDecisionSuccess, isApprovalAction } from '@/modules/approvals/domain/decision'
 
 import { BulkTransportForm } from './bulk-transport-form'
+import { CategoryChangeForm } from './category-change-form'
 import { DecisionForm } from './decision-form'
 
 export const metadata = { title: '承認待ち' }
@@ -51,6 +53,11 @@ export default async function ApprovalsPage({
 
   const categoryById = new Map(categories.map((category) => [category.id, category]))
   const memberById = new Map(members.map((member) => [member.id, member]))
+
+  // 勘定科目を直すときに選べるもの（有効なものだけ）
+  const categoryOptions = categories
+    .filter((category) => category.isActive)
+    .map((category) => ({ id: category.id, name: category.name }))
 
   const total = pending.reduce((sum, expense) => sum + expense.amount, 0)
 
@@ -151,6 +158,15 @@ export default async function ApprovalsPage({
 
           const isSelf = expense.payerMemberId === context.memberId
 
+          // 「わからない」などで申請された勘定科目を、承認する側がその場で直せる（2026-12-03）
+          const categoryEditable = canChangeCategory({
+            canApprove: true,
+            status: expense.status,
+            isTransport: expense.isTransport,
+            isSelf,
+            allowSelfApproval: context.settings.allow_self_approval,
+          })
+
           return (
             <article className="approval" key={expense.id}>
               {/* 誰の・何の・いくら。金額は名前と同じ行の右端に置き、行の見出しとして読ませる */}
@@ -182,10 +198,20 @@ export default async function ApprovalsPage({
                     <dd>{expense.note}</dd>
                   </div>
                 )}
-                <div>
-                  <dt>勘定科目</dt>
-                  <dd>{category?.name ?? '—'}</dd>
-                </div>
+                {categoryEditable ? (
+                  <CategoryChangeForm
+                    label="勘定科目"
+                    expenseId={expense.id}
+                    currentCategoryId={expense.categoryId}
+                    currentName={category?.name ?? '—'}
+                    categories={categoryOptions}
+                  />
+                ) : (
+                  <div>
+                    <dt>勘定科目</dt>
+                    <dd>{category?.name ?? '—'}</dd>
+                  </div>
+                )}
                 <div>
                   <dt>支払方法</dt>
                   <dd>
