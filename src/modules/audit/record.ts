@@ -146,6 +146,10 @@ export const AUDIT_ACTIONS = [
   'performance_submission.exception_changed',
   // シフト表から 1 か月ぶんの出勤予定をまとめて入れた（049・ADR 0035）。after に月・人数・出勤日数
   'performance_schedule.imported',
+  // シフト表のスプレッドシートを登録した・連携をやめた（051・ADR 0038）。after に ID・シート名の決まり・記号
+  'performance_shift_sheet.updated',
+  // 承認した希望休をシフト表のスプレッドシートに書き込んだ（051）。after に結果（written / conflict / failed）と書いた場所
+  'leave_request.sheet_synced',
   // LINE でログインした（ADR 0014）。Google 以外の入口から入ったことを後から追えるようにする。
   // after.via に入口（web: ログイン画面のボタン / liff: LINE の中）を残す
   'auth.line_login',

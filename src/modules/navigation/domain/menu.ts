@@ -93,6 +93,8 @@ export type FeatureFlag =
   /** 実績の月ごとの集計（内訳）・週ごとの集計（週次）を使うか（ADR 0029） */
   | 'performanceMonthly'
   | 'performanceWeekly'
+  /** 希望休の申請を使う（050・ADR 0037。Vertex の 049・ADR 0035） */
+  | 'performanceLeave'
   /** 会社設定で請求書を止めている（invoice_enabled = false。2026-11-12） */
   | 'invoicesOff'
   /** 取引先のマスタを使わない（請求書を止めていて、実績のクライアントも使わない） */
@@ -120,6 +122,8 @@ const SECTIONS: SectionDefinition[] = [
       // 出勤予定は本人も入れる（シフト制の会社では提出対象そのものになる）。
       // 実績を登録しない閲覧者には予定も無いので、member 以上に出す。
       { href: '/performance/schedule', label: 'カレンダー', capability: 'performance.create' },
+      // 希望休の一覧（未対応・対応済み）。「希望休に対応する」役職の人とオーナーだけ（2026-11-16。050・ADR 0037）
+      { href: '/performance/leave', label: '希望休', capability: 'performance.leave', featureFlag: 'performanceLeave' },
       // 全体サマリーと提出状況。組織全体を見られる人だけ
       { href: '/performance/summary', label: '全体', capability: 'performance.view_all' },
       // 過去の提出の見える化（2026-11-07）。日ごとの提出・未提出・遅れを社員ごとのカレンダーで見る

@@ -375,6 +375,25 @@ export function PerformanceTab({ settings }: { settings: OrganizationSettings })
                 label="実績にクライアント（発注元）も記録する"
                 defaultChecked={settings.performance_client_enabled}
               />
+              {/* 希望休（050・ADR 0037。Vertex の 049・ADR 0035） */}
+              <Checkbox
+                name="performance_leave_request_enabled"
+                label="希望休の申請を使う"
+                defaultChecked={settings.performance_leave_request_enabled}
+              />
+              <Field
+                label="希望休の締め切り（前月の何日まで）"
+                name="performance_leave_request_deadline_day"
+                hint="例: 20 と入れると、12 月の希望休は 11 月 20 日まで出せます。空なら締め切りなし。承認・却下するのは、役職で「希望休に対応する」を付けた人とオーナーです。"
+              >
+                <TextInput
+                  name="performance_leave_request_deadline_day"
+                  type="number"
+                  placeholder="20"
+                  defaultValue={settings.performance_leave_request_deadline_day}
+                  hint
+                />
+              </Field>
               {/* 集計の区切り（ADR 0029）。使わない方のタブ（内訳・週次）と、全体の画面の月の欄が出なくなる */}
               <fieldset className="field">
                 <legend>集計の区切り（少なくとも一方）</legend>

@@ -314,6 +314,16 @@ export const organizationSettingsSchema = z.object({
    */
   performance_client_enabled: z.boolean().default(false),
   /**
+   * 希望休の申請（2026-11-16 利用者の指示。050・ADR 0037）。
+   * 本人が 実績 →「自分の実績」から休みたい日を申請し、「希望休に対応する」役職の人が承認・却下する。
+   * 承認するとその日は本人の提出対象（出勤予定）から外れる。使わない会社の方が多いため、既定は無効。
+   */
+  performance_leave_request_enabled: z.boolean().default(false),
+  /**
+   * 希望休の締め切り（1〜28）。「その月の希望休は前月の N 日まで」。null は締め切りなし（既定）。
+   */
+  performance_leave_request_deadline_day: z.number().int().min(1).max(28).nullable().default(null),
+  /**
    * 実績の集計の区切り（2026-11-01 利用者の指示「週次集計と月次集計を会社ごとに選択式に」。ADR 0029）。
    *   performance_monthly_view … 月ごとの集計（実績 →「内訳」と、「全体」の月の数字・推移・社員別）を使う
    *   performance_weekly_view  … 週ごとの集計（実績 →「週次」と、現場ごとの週の区切り）を使う
@@ -341,6 +351,22 @@ export const organizationSettingsSchema = z.object({
       orientation: z.enum(['people_rows', 'people_cols']).nullable().default(null),
       symbols: z.record(z.string().max(60), z.enum(['work', 'off'])).default({}),
       names: z.record(z.string().max(80), z.string().max(64)).default({}),
+    })
+    .nullable()
+    .default(null),
+  /**
+   * シフト表のスプレッドシート（2026-12-04 利用者の指示。051・ADR 0038）。
+   * 会社が Rakumy のサービスアカウントに編集者として共有したスプレッドシートを、
+   * 取り込みの画面で直接読み、承認した希望休をその日のマスに書き込む。null は連携しない（既定）。
+   *   sheet_name   … シート名の決まり（{year}・{month}・{mm} を月に置き換える）。null なら月の名前のシートを探す
+   *   leave_symbol … 希望休を書き込むときの記号（日本の勤務表で広く使う「休」を既定にする）
+   * 会社設定の画面では出さない。書くのは取り込みの画面だけ（DB の app.save_shift_sheet_source）。
+   */
+  performance_shift_sheet: z
+    .object({
+      spreadsheet_id: z.string().regex(/^[a-zA-Z0-9_-]{10,}$/),
+      sheet_name: z.string().trim().min(1).max(100).nullable().default(null),
+      leave_symbol: z.string().trim().min(1).max(10).default('休'),
     })
     .nullable()
     .default(null),

@@ -150,3 +150,45 @@ export async function checkSpreadsheetAccess(spreadsheetId: string): Promise<{
     }
   }
 }
+
+// -----------------------------------------------------------------------------
+// シフト表の読み書き（051・ADR 0038）
+//
+//   上の書き出し（一方向・上書き）とは別の使い方。会社が管理しているシフト表を読み、
+//   承認した希望休の 1 マスだけを書く。シートを消したり、ほかのマスを書き換えたりはしない。
+// -----------------------------------------------------------------------------
+
+/** スプレッドシートのシート名の一覧。 */
+export async function listSheetTitles(spreadsheetId: string): Promise<{ title: string; sheets: string[] }> {
+  const meta = await getMeta(spreadsheetId)
+  return { title: meta.title, sheets: meta.sheets.map((sheet) => sheet.title) }
+}
+
+/**
+ * シート全体の値を読む（画面に見えているとおりの文字。日付の見出しも「12/1」のように表示どおり）。
+ * 行ごとに長さがそろっていない（末尾の空欄は返らない）。
+ */
+export async function readSheetValues(spreadsheetId: string, sheetName: string): Promise<unknown[][]> {
+  const search = new URLSearchParams({ valueRenderOption: 'FORMATTED_VALUE', majorDimension: 'ROWS' })
+  const response = await fetch(
+    `${ENDPOINT}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(sheetRange(sheetName))}?${search.toString()}`,
+    { headers: await authHeaders() },
+  )
+  if (!response.ok) await fail(response, 'シートの読み取り')
+  const body = (await response.json()) as { values?: unknown[][] }
+  return Array.isArray(body.values) ? body.values : []
+}
+
+/** 1 マスだけを書く（文字のまま。数式として解釈させない）。range は A1 記法（シート名付き）。 */
+export async function writeCell(spreadsheetId: string, range: string, value: string): Promise<void> {
+  const search = new URLSearchParams({ valueInputOption: 'RAW' })
+  const response = await fetch(
+    `${ENDPOINT}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}?${search.toString()}`,
+    {
+      method: 'PUT',
+      headers: await authHeaders(),
+      body: JSON.stringify({ range, majorDimension: 'ROWS', values: [[value]] }),
+    },
+  )
+  if (!response.ok) await fail(response, 'シートへの書き込み')
+}

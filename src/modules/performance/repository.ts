@@ -1353,6 +1353,28 @@ export async function saveShiftImportPreset(input: {
   return parsed.data
 }
 
+/**
+ * シフト表のスプレッドシートを会社ごとに保存する（051）。null で連携をやめる。
+ * 「シフトを取り込む」の人だけ（DB の app.save_shift_sheet_source が確かめる）。
+ */
+export async function saveShiftSheetSource(input: {
+  organizationId: string
+  source: { spreadsheet_id: string; sheet_name: string | null; leave_symbol: string } | null
+}): Promise<PerformanceRpcResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('save_shift_sheet_source', {
+    target_organization_id: input.organizationId,
+    source: input.source,
+  })
+
+  if (error) throw new Error(`シフト表のスプレッドシートの保存に失敗しました: ${error.message}`)
+
+  const parsed = rpcResultSchema.safeParse(data)
+  if (!parsed.success) throw new Error('シフト表のスプレッドシートの保存の結果を解釈できませんでした')
+  return parsed.data
+}
+
 // =============================================================================
 // マスタの書き込み（通常のテーブル操作。RLS が admin 以上に限る）
 // =============================================================================

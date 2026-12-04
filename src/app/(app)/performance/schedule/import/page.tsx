@@ -10,6 +10,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { serviceAccountEmail } from '@/lib/google/credentials'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
@@ -18,6 +19,7 @@ import { listSubmissionExceptionRange, listSubmissionSettings } from '@/modules/
 import { monthRange, nextYearMonth, previousYearMonth, yearMonthOfDate } from '@/modules/shared/domain/month'
 
 import { ShiftImporter, type ImporterMember } from './shift-importer'
+import { ShiftSheetPanel } from './shift-sheet-panel'
 
 export const metadata = { title: 'シフト表の取り込み' }
 
@@ -43,6 +45,7 @@ export default async function ShiftImportPage() {
     }),
   ])
 
+  const sheet = context.settings.performance_shift_sheet
   const settingOf = new Map(settings.map((setting) => [setting.memberId, setting]))
   const importerMembers: ImporterMember[] = members
     .filter((member) => member.isActive)
@@ -73,10 +76,20 @@ export default async function ShiftImportPage() {
       </div>
 
       <p className="muted">
-        スプレッドシート（Google スプレッドシート・Excel など）のシフト表をコピーして貼ると、
+        スプレッドシート（Google スプレッドシート・Excel など）のシフト表をコピーして貼る（または登録したスプレッドシートから読み込む）と、
         1 か月ぶんの出勤予定（カレンダー）をまとめて入れます。表に載っている人のその月の予定は、
-        表のとおりに置き換わります（空欄の日は休み）。表に載っていない人の予定には触りません。
+        表のとおりに置き換わります（空欄の日は休み）。表に載っていない人の予定には触りません。承認した希望休の日は、表で出勤になっていても休みのまま残ります。
       </p>
+
+      <ShiftSheetPanel
+        key={sheet === null ? 'none' : `${sheet.spreadsheet_id}|${sheet.sheet_name ?? ''}|${sheet.leave_symbol}`}
+        source={
+          sheet === null
+            ? null
+            : { spreadsheetId: sheet.spreadsheet_id, sheetName: sheet.sheet_name, leaveSymbol: sheet.leave_symbol }
+        }
+        serviceAccountEmail={serviceAccountEmail()}
+      />
 
       <ShiftImporter
         months={months}
@@ -84,6 +97,7 @@ export default async function ShiftImportPage() {
         members={importerMembers}
         notes={notes}
         preset={context.settings.performance_shift_import_preset ?? EMPTY_PRESET}
+        sheetLinked={sheet !== null}
       />
     </main>
   )

@@ -7,7 +7,7 @@
  * 読み取りは domain/shift-import.ts（純粋関数）。サーバーに送るのは人ごとの出勤日と、覚える指定だけ。
  */
 
-import { useActionState, useMemo, useState } from 'react'
+import { useActionState, useMemo, useState, useTransition } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import {
@@ -24,9 +24,12 @@ import {
   type ShiftImportPreset,
   type ShiftLayout,
   type ShiftMark,
+  type Grid,
   type ShiftOrientation,
 } from '@/modules/performance/domain/shift-import'
+import { columnLetter } from '@/modules/performance/domain/shift-sheet'
 import { importShiftAction } from '@/modules/performance/shift-actions'
+import { loadShiftSheetAction } from '@/modules/performance/shift-sheet-actions'
 import { IDLE } from '@/modules/shared/action-result'
 import type { YearMonth } from '@/modules/shared/domain/month'
 
@@ -57,16 +60,8 @@ interface Manual {
 const MAX_SYMBOL_KEY = 60
 const MAX_NAME_KEY = 80
 
-function columnLetter(index: number): string {
-  let n = index + 1
-  let out = ''
-  while (n > 0) {
-    const r = (n - 1) % 26
-    out = String.fromCharCode(65 + r) + out
-    n = Math.floor((n - 1) / 26)
-  }
-  return out
-}
+/** 承認した希望休のメモ（DB の app.decide_leave_request と同じ文）。取り込み直しても消えない（051） */
+const APPROVED_LEAVE_NOTE = '希望休（承認）'
 
 /** 見出しの線・名前の位置の選択肢に出す、中身の見本（先頭の数個）。 */
 function preview(cells: readonly string[]): string {
@@ -86,12 +81,15 @@ export function ShiftImporter({
   members,
   notes,
   preset,
+  sheetLinked,
 }: {
   months: YearMonth[]
   initialMonthIndex: number
   members: ImporterMember[]
   notes: Note[]
   preset: ShiftImportPreset
+  /** シフト表のスプレッドシートが登録されているか（051） */
+  sheetLinked: boolean
 }) {
   const [monthIndex, setMonthIndex] = useState(initialMonthIndex)
   const [text, setText] = useState('')
@@ -100,9 +98,31 @@ export function ShiftImporter({
   const [names, setNames] = useState<Record<string, string>>(preset.names)
   const [confirmed, setConfirmed] = useState(false)
   const [state, formAction] = useActionState(importShiftAction, IDLE)
+  // スプレッドシートから読んだ表（読んだら貼り付けの代わりに使う。051）
+  const [loaded, setLoaded] = useState<{ grid: Grid; sheetTitle: string; month: number; year: number } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loading, startLoading] = useTransition()
 
   const target = months[monthIndex] ?? months[0]!
-  const grid = useMemo(() => parseClipboardTable(text), [text])
+  const loadedGrid = loaded !== null && loaded.year === target.year && loaded.month === target.month ? loaded.grid : null
+  const pasted = useMemo(() => parseClipboardTable(text), [text])
+  const grid = loadedGrid ?? pasted
+
+  const loadFromSheet = () => {
+    setLoadError(null)
+    startLoading(async () => {
+      const result = await loadShiftSheetAction(target.year, target.month)
+      if (result.ok) {
+        setLoaded({ grid: result.grid, sheetTitle: result.sheetTitle, year: target.year, month: target.month })
+        setText('')
+        setManual(null)
+        setConfirmed(false)
+      } else {
+        setLoaded(null)
+        setLoadError(result.message)
+      }
+    })
+  }
 
   // 推測は覚えている指定で行う（名前を選び直すたびに表の読み方が変わらないように）
   const detected = useMemo(
@@ -154,6 +174,7 @@ export function ShiftImporter({
 
   const changeText = (value: string) => {
     setText(value)
+    setLoaded(null)
     setManual(null)
     setConfirmed(false)
   }
@@ -213,6 +234,8 @@ export function ShiftImporter({
             value={monthIndex}
             onChange={(event) => {
               setMonthIndex(Number(event.target.value))
+              setLoaded(null)
+              setLoadError(null)
               setManual(null)
               setConfirmed(false)
             }}
@@ -224,6 +247,27 @@ export function ShiftImporter({
             ))}
           </select>
         </div>
+        {sheetLinked && (
+          <div className="field">
+            <span className="field-label">スプレッドシートから読む</span>
+            <div>
+              <button type="button" className="button secondary" onClick={loadFromSheet} disabled={loading}>
+                {loading ? '読み込んでいます…' : `${target.year}年${target.month}月のシートを読み込む`}
+              </button>
+            </div>
+            {loadedGrid !== null && loaded !== null && (
+              <p className="notice success" role="status">
+                「{loaded.sheetTitle}」を読み込みました（{loadedGrid.length} 行）。下で読み方を確かめてから取り込んでください。
+              </p>
+            )}
+            {loadError !== null && (
+              <p className="notice error" role="status">
+                {loadError}
+              </p>
+            )}
+            <p className="hint">登録したスプレッドシートを直接読みます。下に貼り付けても取り込めます。</p>
+          </div>
+        )}
         <div className="field">
           <label htmlFor="shift-text">シフト表</label>
           <textarea
@@ -240,7 +284,7 @@ export function ShiftImporter({
         </div>
       </section>
 
-      {text.trim() !== '' && layout === null && (
+      {(text.trim() !== '' || loadedGrid !== null) && layout === null && (
         <p className="notice error" role="status">
           {target.year}年{target.month}月の日付が並んだ行（または列）が見つかりません。
           日付の見出しを含めてコピーしたか、取り込む月が合っているかを確かめてください。
@@ -395,9 +439,11 @@ export function ShiftImporter({
               <ul className="shift-plan">
                 {plan.entries.map((entry) => {
                   const member = memberOf.get(entry.memberId)
-                  const lost = notes.filter(
+                  const inMonth = notes.filter(
                     (item) => item.memberId === entry.memberId && item.workDate.startsWith(monthPrefix),
                   )
+                  const lost = inMonth.filter((item) => item.note !== APPROVED_LEAVE_NOTE)
+                  const keptLeave = inMonth.filter((item) => item.note === APPROVED_LEAVE_NOTE)
                   return (
                     <li key={entry.memberId}>
                       <div className="shift-plan-head">
@@ -410,6 +456,11 @@ export function ShiftImporter({
                       )}
                       {member?.submission === 'excluded' && (
                         <p className="warning">提出対象から外れているため、取り込んでも提出状況には出ません。</p>
+                      )}
+                      {keptLeave.length > 0 && (
+                        <p className="hint">
+                          承認した希望休（{keptLeave.map((item) => `${Number(item.workDate.slice(8))}日`).join('・')}）は、表で出勤でも休みのまま残ります。
+                        </p>
                       )}
                       {lost.length > 0 && (
                         <p className="warning">
