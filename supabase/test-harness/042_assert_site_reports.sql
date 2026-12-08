@@ -1,12 +1,13 @@
 -- =============================================================================
--- 052 店舗の実績（店舗の日報。ADR 0039）
+-- 052・053 店舗の実績（店舗の日報。ADR 0039・0041）
 -- 010 の検証データ（A 社: owner 111 / member 113 / viewer 114、B 社: owner 221）を使う。最後に元に戻す。
 --
 -- 【ここで確かめること】
---   - 会社設定で使う会社だけ。実績を登録できる人なら誰でも入れられる（自分の店舗でなくても）
---   - 同じ店舗・同じ日は上書きになり、前の数字は監査ログに残る
---   - 店舗のキャリアで使わない項目・範囲外・未来の日・入れられる日数を過ぎた日は弾く（代理入力できる人は過去も可）
---   - 会社の全員が見られ、他社からは見えない・入れられない
+--   - 会社設定で使う会社だけ。まだ入っていない日は、実績を登録できる人なら誰でも入れられる（自分の店舗でなくても）
+--   - 入力済みの日の上書きと過去の日は「店舗の実績を直す」の人だけ。上書きした前の数字は監査ログに残る（053）
+--   - うちブース（MNP・新規）は全体を超えられない（053）
+--   - 店舗のキャリアで使わない項目・範囲外・未来の日は弾く
+--   - 見えるのは「店舗の実績を見る」の人だけ。他社からは見えない・入れられない（053）
 -- =============================================================================
 
 \set ON_ERROR_STOP on
@@ -58,22 +59,32 @@ begin
   -- ── 誰でも入れられる・上書き ─────────────────────────────
   perform auth.set_test_user(member_a);
   r := app.save_site_report(site, today, '{"mnp": 3, "new": 2, "extra1": 1}'::jsonb, ' 雨で来店少なめ ');
-  perform pg_temp.assert(coalesce((r->>'ok')::boolean, false) and not (r->>'overwritten')::boolean, '一般の人も店舗の実績を入れられる');
+  perform pg_temp.assert(coalesce((r->>'ok')::boolean, false) and not (r->>'overwritten')::boolean, '一般の人も、まだ入っていない日の店舗の実績を入れられる');
+  perform set_config('role', 'postgres', true);
   perform pg_temp.assert(exists (
       select 1 from public.performance_site_reports
        where site_id = site and work_date = today and mnp_count = 3 and new_count = 2 and extra1_count = 1
          and up_count = 0 and note = '雨で来店少なめ' and carrier_id = carrier),
     '入れた数字とメモが入る（無い項目は 0、メモは前後の空白を落とす）');
+  perform set_config('role', 'authenticated', true);
+
+  r := app.save_site_report(site, today, '{"mnp": 9}'::jsonb, null);
+  perform pg_temp.assert(r->>'reason' = 'already_entered', '一般の人は、入力済みの日を直せない（053）');
 
   perform auth.set_test_user(owner_a);
-  r := app.save_site_report(site, today, '{"mnp": 5, "new": 0}'::jsonb, '');
-  perform pg_temp.assert(coalesce((r->>'ok')::boolean, false) and (r->>'overwritten')::boolean, '別の人が入れると上書きになる');
+  r := app.save_site_report(site, today, '{"mnp": 5, "new": 0, "mnp_booth": 2}'::jsonb, '');
+  perform pg_temp.assert(coalesce((r->>'ok')::boolean, false) and (r->>'overwritten')::boolean, '直す権限のある人は上書きできる');
   select count(*) into seen from public.performance_site_reports where site_id = site and work_date = today;
   perform pg_temp.assert(seen = 1, '1 店舗 1 日は 1 行のまま');
   perform pg_temp.assert(exists (
       select 1 from public.performance_site_reports
-       where site_id = site and work_date = today and mnp_count = 5 and new_count = 0 and extra1_count = 0 and note is null),
-    'あとから入れた数字が正になる');
+       where site_id = site and work_date = today and mnp_count = 5 and new_count = 0 and extra1_count = 0 and note is null
+         and mnp_booth_count = 2 and new_booth_count = 0),
+    'あとから入れた数字が正になる（うちブースも入る）');
+  r := app.save_site_report(site, today, '{"mnp": 5, "mnp_booth": 6}'::jsonb, null);
+  perform pg_temp.assert(r->>'reason' = 'booth_over_total' and r->>'item' = 'mnp_booth', 'うちブースは全体を超えられない');
+  r := app.save_site_report(site, today, '{"new": 1, "new_booth": -1}'::jsonb, null);
+  perform pg_temp.assert(r->>'reason' = 'count_out_of_range', 'うちブースもマイナスは入れられない');
 
   perform set_config('role', 'postgres', true);
   perform pg_temp.assert(exists (
@@ -104,7 +115,7 @@ begin
 
   perform auth.set_test_user(owner_a);
   r := app.save_site_report(site, today - 30, '{"mnp": 1}'::jsonb, null);
-  perform pg_temp.assert(coalesce((r->>'ok')::boolean, false), '代理入力できる人は過去の日も入れられる');
+  perform pg_temp.assert(coalesce((r->>'ok')::boolean, false), '直す権限のある人は過去の日も入れられる（12 月 1 日からの手入力など）');
 
   perform auth.set_test_user(viewer_a);
   if not app.has_capability(org_a, 'performance.create') then
@@ -112,10 +123,18 @@ begin
     perform pg_temp.assert(r->>'reason' = 'insufficient_role', '実績を登録できない人は入れられない');
   end if;
 
-  -- ── 見える範囲 ─────────────────────────────────────────
+  -- ── 見える範囲（053）─────────────────────────────────────
   perform auth.set_test_user(member_a);
   select count(*) into seen from public.performance_site_reports where site_id = site;
-  perform pg_temp.assert(seen = 2, '会社の全員が店舗の実績を見られる');
+  perform pg_temp.assert(seen = 0, '「店舗の実績を見る」が無い人には見えない');
+  perform pg_temp.assert(not app.has_capability(org_a, 'performance.store_view') and not app.has_capability(org_a, 'performance.store_edit'),
+    '一般の人の既定は、見る・直すとも無し');
+
+  perform auth.set_test_user(owner_a);
+  select count(*) into seen from public.performance_site_reports where site_id = site;
+  perform pg_temp.assert(seen = 2, '見る権限のある人は見られる');
+  perform pg_temp.assert(app.role_grants(array['performance.store_edit'], 'performance.store_view'),
+    '直す人には見るも付く');
 
   perform auth.set_test_user(owner_b);
   select count(*) into seen from public.performance_site_reports where site_id = site;
@@ -144,4 +163,4 @@ begin
 end;
 $$;
 
-\echo ' 店舗の実績（052）に合格しました'
+\echo ' 店舗の実績（052・053）に合格しました'

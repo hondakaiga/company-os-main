@@ -1816,6 +1816,8 @@ export interface Database {
           extra2_count: number
           extra3_count: number
           extra4_count: number
+          mnp_booth_count: number
+          new_booth_count: number
           note: string | null
           created_at: string
           updated_at: string
@@ -1838,6 +1840,8 @@ export interface Database {
           extra2_count?: number
           extra3_count?: number
           extra4_count?: number
+          mnp_booth_count?: number
+          new_booth_count?: number
           note?: string | null
           created_at?: string
           updated_at?: string
@@ -1860,6 +1864,8 @@ export interface Database {
           extra2_count?: number
           extra3_count?: number
           extra4_count?: number
+          mnp_booth_count?: number
+          new_booth_count?: number
           note?: string | null
           created_at?: string
           updated_at?: string

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { Fragment } from 'react'
 
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
@@ -41,7 +42,7 @@ import {
   weekdayOf,
   type SubmissionException,
 } from '@/modules/performance/domain/submission'
-import { grandTotal, storeItems, sumByStore } from '@/modules/performance/domain/store-report'
+import { BOOTH_ITEMS, grandTotal, storeItems, sumByStore, type BoothItem } from '@/modules/performance/domain/store-report'
 import {
   listCarriers,
   listDayRecordsInRange,
@@ -91,6 +92,9 @@ function previousDay(date: string): string {
  *   稼働日数の多い人の影響が大きくなるのが正しい（1 日だけ出た人の 10.0 と
  *   20 日出た人の 2.0 を同じ重みで平均してはいけない）。画面にも注記する。
  */
+/** うちブースを並べて出す項目（MNP・新規。054・ADR 0041） */
+const isBooth = (item: string): item is BoothItem => (BOOTH_ITEMS as readonly string[]).includes(item)
+
 export default async function PerformanceSummaryPage({
   searchParams,
 }: {
@@ -264,7 +268,7 @@ export default async function PerformanceSummaryPage({
 
   // 店舗別（店舗の実績の数字だけで出す。個人の実績の合計は使わない。052・ADR 0039）
   const storeView =
-    monthlyView && !overview && context.settings.performance_store_reports_enabled
+    monthlyView && !overview && context.settings.performance_store_reports_enabled && can(context.access, 'performance.store_view')
       ? await (async () => {
           const [storeCarriers, storeSites, reports] = await Promise.all([
             listCarriers(context.organizationId, business.id === '' ? {} : { businessId: business.id }),
@@ -877,6 +881,7 @@ export default async function PerformanceSummaryPage({
           </h2>
           <p className="muted">
             「店舗の実績」で入れた数字です（個人の実績の合計ではありません）。入れた日数は、その月に店舗の実績を入れた日の数です。
+            うちブースは全体に含まれる数です（足し合わせていません）。
           </p>
           {storeView.rows.length === 0 ? (
             <p className="muted">{business.levels.level3}がまだありません。</p>
@@ -889,9 +894,10 @@ export default async function PerformanceSummaryPage({
                     <th className="amount">入れた日数</th>
                     <th className="amount">案件数</th>
                     {itemSet.visible.map((item) => (
-                      <th key={item} className="amount">
-                        {itemSet.labels[item]}
-                      </th>
+                      <Fragment key={item}>
+                        <th className="amount">{itemSet.labels[item]}</th>
+                        {isBooth(item) && <th className="amount">うちブース</th>}
+                      </Fragment>
                     ))}
                   </tr>
                 </thead>
@@ -905,9 +911,16 @@ export default async function PerformanceSummaryPage({
                       <td className="amount">{row.total?.days ?? 0}</td>
                       <td className="amount">{row.total === null ? '—' : caseCount(row.total.counts, rule)}</td>
                       {itemSet.visible.map((item) => (
-                        <td key={item} className="amount">
-                          {!row.items.includes(item) ? '' : row.total === null ? '—' : row.total.counts[item]}
-                        </td>
+                        <Fragment key={item}>
+                          <td className="amount">
+                            {!row.items.includes(item) ? '' : row.total === null ? '—' : row.total.counts[item]}
+                          </td>
+                          {isBooth(item) && (
+                            <td className="amount muted">
+                              {!row.items.includes(item) ? '' : row.total === null ? '—' : row.total.booth[item]}
+                            </td>
+                          )}
+                        </Fragment>
                       ))}
                     </tr>
                   ))}
@@ -918,9 +931,10 @@ export default async function PerformanceSummaryPage({
                     <td className="amount">{storeView.sum.days}</td>
                     <td className="amount">{caseCount(storeView.sum.counts, rule)}</td>
                     {itemSet.visible.map((item) => (
-                      <td key={item} className="amount">
-                        {storeView.sum.counts[item]}
-                      </td>
+                      <Fragment key={item}>
+                        <td className="amount">{storeView.sum.counts[item]}</td>
+                        {isBooth(item) && <td className="amount muted">{storeView.sum.booth[item]}</td>}
+                      </Fragment>
                     ))}
                   </tr>
                 </tfoot>

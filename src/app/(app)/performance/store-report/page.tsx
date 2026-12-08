@@ -1,9 +1,10 @@
 /**
  * 店舗の実績を入れる（店舗の日報。2026-12-08 利用者の指示。052・ADR 0039）。
  *
- * 実績を登録できる人なら誰でも、どの店舗（現場）の分でも入れられる。
- * 同じ店舗・同じ日は上書き（前の数字と入れた人は監査ログに残る）。項目は個人の実績と同じ。
- * 日付と店舗を選ぶと、すでに入っている数字が入った状態で開く。
+ * まだ入っていない日は、実績を登録できる人なら誰でも、どの店舗（現場）の分でも入れられる。
+ * 入力済みの日の上書き・過去の日は「店舗の実績を直す」の人だけ。入っている数字を見られるのは
+ * 「店舗の実績を見る」の人だけ（2026-12-08 利用者の指示。053・ADR 0041）。
+ * 項目は個人の実績と同じ。MNP と新規は「全体」と「うちブース」の 2 つ（足し合わせない）。
  */
 
 import { redirect } from 'next/navigation'
@@ -11,7 +12,7 @@ import { redirect } from 'next/navigation'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
 import { listMembers } from '@/modules/members/repository'
-import { storeItems } from '@/modules/performance/domain/store-report'
+import { BOOTH_ITEMS, storeItems, type BoothItem } from '@/modules/performance/domain/store-report'
 import { getSiteReport, listCarriers, listSites } from '@/modules/performance/repository'
 import { businessChoices, loadPerformanceScope } from '@/modules/performance/scope'
 import { todayInJst } from '@/modules/shared/domain/month'
@@ -38,7 +39,9 @@ export default async function StoreReportPage({
   if (!context.settings.performance_enabled || !context.settings.performance_store_reports_enabled) {
     redirect('/performance/new')
   }
-  if (!can(context.access, 'performance.create')) redirect('/settings/no-permission')
+  const canEdit = can(context.access, 'performance.store_edit')
+  const canView = can(context.access, 'performance.store_view')
+  if (!can(context.access, 'performance.create') && !canEdit) redirect('/settings/no-permission')
 
   const { date, site } = await searchParams
   const today = todayInJst()
@@ -71,8 +74,9 @@ export default async function StoreReportPage({
 
   const selected = choices.find((item) => item.id === site) ?? null
   const [existing, members] = await Promise.all([
-    selected === null ? Promise.resolve(null) : getSiteReport(context.organizationId, selected.id, workDate),
-    selected === null ? Promise.resolve([]) : listMembers(context.organizationId),
+    // 入っている数字は「店舗の実績を見る」の人だけに出す（RLS でも見えない）
+    selected === null || !canView ? Promise.resolve(null) : getSiteReport(context.organizationId, selected.id, workDate),
+    selected === null || !canView ? Promise.resolve([]) : listMembers(context.organizationId),
   ])
   const updatedByName =
     existing?.updatedBy == null
@@ -91,14 +95,17 @@ export default async function StoreReportPage({
       <ReportTabs current="store" date={workDate} />
 
       <p className="muted">
-        {level3}ごとの 1 日の実績を入れます。誰が入れても構いません。同じ{level3}・同じ日は、あとから入れた数字で上書きします
-        （前の数字と入れた人は記録に残ります）。店舗ごとの集計は、ここで入れた数字で出します。
+        {level3}ごとの 1 日の実績を入れます。MNP と新規は「全体」と「うちブース」を入れます（ブースは全体に含まれる数です）。
+        {canEdit
+          ? '入力済みの日も直せます（前の数字と入れた人は記録に残ります）。過去の日も入れられます。'
+          : 'まだ入っていない日を入れられます。入力済みの日を直すときは、権限のある人に頼んでください。'}
       </p>
 
       <form method="get" className="panel stack" action="/performance/store-report">
         <div className="field">
           <label htmlFor="store-date">日付</label>
           <input id="store-date" name="date" type="date" defaultValue={workDate} max={today} required />
+          {!canEdit && <p className="hint">過去の日は、直近の日まで入れられます（それより前は権限のある人が入れます）。</p>}
         </div>
         <div className="field">
           <label htmlFor="store-site">{level3}</label>
@@ -139,7 +146,12 @@ export default async function StoreReportPage({
             key: item,
             label: selected.business.itemSet.labels[item],
             value: existing === null ? '' : String(existing.counts[item]),
+            booth: (BOOTH_ITEMS as readonly string[]).includes(item)
+              ? { value: existing === null ? '' : String(existing.booth[item as BoothItem]) }
+              : null,
           }))}
+          canView={canView}
+          canEdit={canEdit}
           note={existing?.note ?? ''}
           lastSaved={
             existing === null

@@ -28,6 +28,7 @@ import {
 import { toBusiness, type PerformanceBusiness } from './domain/business'
 import { ZERO_COUNTS, type CarrierItemUsage, type PerformanceCounts } from './domain/performance'
 import type { MonthlyTotals } from './domain/productivity'
+import type { BoothCounts } from './domain/store-report'
 
 // =============================================================================
 // 事業（032）
@@ -1594,6 +1595,8 @@ export interface SiteReport {
   carrierId: string
   workDate: string
   counts: PerformanceCounts
+  /** うちブース（MNP・新規。全体に含まれる。054） */
+  booth: BoothCounts
   note: string | null
   updatedAt: string
   /** 最後に入れた人（users.id） */
@@ -1601,7 +1604,7 @@ export interface SiteReport {
 }
 
 const SITE_REPORT_SELECT =
-  'site_id, carrier_id, work_date, mnp_count, new_count, up_count, card_count, denki_count, hikari_count, extra1_count, extra2_count, extra3_count, extra4_count, note, updated_at, updated_by'
+  'site_id, carrier_id, work_date, mnp_count, new_count, up_count, card_count, denki_count, hikari_count, extra1_count, extra2_count, extra3_count, extra4_count, mnp_booth_count, new_booth_count, note, updated_at, updated_by'
 
 const siteReportRowSchema = z.object({
   site_id: z.string(),
@@ -1617,6 +1620,8 @@ const siteReportRowSchema = z.object({
   extra2_count: z.number(),
   extra3_count: z.number(),
   extra4_count: z.number(),
+  mnp_booth_count: z.number(),
+  new_booth_count: z.number(),
   note: z.string().nullable(),
   updated_at: z.string(),
   updated_by: z.string().nullable(),
@@ -1639,6 +1644,7 @@ function toSiteReport(row: z.infer<typeof siteReportRowSchema>): SiteReport {
       extra3: row.extra3_count,
       extra4: row.extra4_count,
     },
+    booth: { mnp: row.mnp_booth_count, new: row.new_booth_count },
     note: row.note,
     updatedAt: row.updated_at,
     updatedBy: row.updated_by,
@@ -1690,13 +1696,14 @@ export async function saveSiteReport(input: {
   siteId: string
   workDate: string
   counts: PerformanceCounts
+  booth: BoothCounts
   note: string | null
 }): Promise<PerformanceRpcResult> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('save_site_report', {
     target_site_id: input.siteId,
     target_work_date: input.workDate,
-    target_counts: input.counts,
+    target_counts: { ...input.counts, mnp_booth: input.booth.mnp, new_booth: input.booth.new },
     target_note: input.note ?? '',
   })
   if (error) throw new Error(`店舗の実績の保存に失敗しました: ${error.message}`)
