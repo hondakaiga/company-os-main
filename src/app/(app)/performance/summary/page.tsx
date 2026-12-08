@@ -92,7 +92,7 @@ function previousDay(date: string): string {
  *   稼働日数の多い人の影響が大きくなるのが正しい（1 日だけ出た人の 10.0 と
  *   20 日出た人の 2.0 を同じ重みで平均してはいけない）。画面にも注記する。
  */
-/** うちブースを並べて出す項目（MNP・新規。054・ADR 0041） */
+/** ブースを並べて出す項目（MNP・新規。054・ADR 0041） */
 const isBooth = (item: string): item is BoothItem => (BOOTH_ITEMS as readonly string[]).includes(item)
 
 export default async function PerformanceSummaryPage({
@@ -881,7 +881,7 @@ export default async function PerformanceSummaryPage({
           </h2>
           <p className="muted">
             「店舗の実績」で入れた数字です（個人の実績の合計ではありません）。入れた日数は、その月に店舗の実績を入れた日の数です。
-            うちブースは全体に含まれる数です（足し合わせていません）。
+            ブースは全体に含まれる数です（足し合わせていません）。
           </p>
           {storeView.rows.length === 0 ? (
             <p className="muted">{business.levels.level3}がまだありません。</p>
@@ -896,7 +896,7 @@ export default async function PerformanceSummaryPage({
                     {itemSet.visible.map((item) => (
                       <Fragment key={item}>
                         <th className="amount">{itemSet.labels[item]}</th>
-                        {isBooth(item) && <th className="amount">うちブース</th>}
+                        {isBooth(item) && <th className="amount">ブース</th>}
                       </Fragment>
                     ))}
                   </tr>

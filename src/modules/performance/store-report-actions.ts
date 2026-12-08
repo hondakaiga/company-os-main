@@ -22,7 +22,7 @@ const REASONS: Record<string, string> = {
   disabled: '店舗の実績は使わない設定です（会社設定 →「実績」）。',
   insufficient_role: '店舗の実績を入れる権限がありません。',
   already_entered: 'この日のこの店舗は、すでに入力されています。直すときは「店舗の実績を直す」権限のある人に頼んでください。',
-  booth_over_total: 'うちブースは全体以下で入れてください。',
+  booth_over_total: 'ブースは全体以下で入れてください。',
   date_required: '日付を選んでください。',
   future_date: '未来の日の実績は入れられません。',
   window_closed: 'この日の店舗の実績は、もう入れられません（直近の日だけ入れられます。過去の日は「店舗の実績を直す」権限のある人に頼んでください）。',

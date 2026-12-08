@@ -5,7 +5,7 @@
  *   個人の実績とは別に、店舗の実績を誰でも入れられるようにし、集計で店舗ごとに見えるようにする。
  *   項目は個人と同じ。同じ店舗・同じ日は上書き。店舗の集計は店舗の実績の数字だけで出す。
  *
- * 【うちブース（053・ADR 0041）】MNP と新規だけ、全体とは別に「うちブース」を入れる。
+ * 【ブース（053・ADR 0041）】MNP と新規だけ、全体とは別に「ブース」を入れる。
  *   ブースは全体に含まれる数なので、足し合わせず、そのまま出す（ブース ≦ 全体）。
  *
  * 【会社固有の値は持たない】項目の名前・使う項目は事業とキャリアのマスタから受け取る。
@@ -30,7 +30,7 @@ export function storeItems(itemSet: ItemSettings, usage: CarrierItemUsage): Perf
   return itemSet.visible.filter((item) => usage[item])
 }
 
-/** うちブースを入れる項目（全体に含まれる数。053） */
+/** ブースを入れる項目（全体に含まれる数。053） */
 export const BOOTH_ITEMS = ['mnp', 'new'] as const satisfies readonly PerformanceItem[]
 export type BoothItem = (typeof BOOTH_ITEMS)[number]
 export type BoothCounts = Record<BoothItem, number>
@@ -70,7 +70,7 @@ export function parseStoreCounts(
     const value = toNumber(raw[key])
     if (value === 'invalid') return { ok: false, item: key, message: '0 以上の整数で入れてください' }
     if (value === 'over') return { ok: false, item: key, message: `${STORE_COUNT_MAX} 以下で入れてください` }
-    if (value > counts[item]) return { ok: false, item: key, message: 'うちブースは全体以下で入れてください' }
+    if (value > counts[item]) return { ok: false, item: key, message: 'ブースは全体以下で入れてください' }
     booth[item] = value
   }
   return { ok: true, counts, booth }
@@ -81,7 +81,7 @@ export interface StoreTotal {
   /** 店舗の実績を入れた日数 */
   days: number
   counts: PerformanceCounts
-  /** うちブース（全体に含まれる） */
+  /** ブース（全体に含まれる） */
   booth: BoothCounts
 }
 

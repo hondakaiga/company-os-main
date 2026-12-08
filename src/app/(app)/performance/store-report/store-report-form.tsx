@@ -20,7 +20,7 @@ export function StoreReportForm({
   siteId: string
   siteName: string
   workDate: string
-  /** booth があるのは MNP と新規（全体とは別に「うちブース」を入れる。053） */
+  /** booth があるのは MNP と新規（全体とは別に「ブース」を入れる。053） */
   items: { key: string; label: string; value: string; booth: { value: string } | null }[]
   note: string
   /** すでに入っているとき「12/8 18:30 に 山田 が入力」 */
@@ -72,7 +72,7 @@ export function StoreReportForm({
                   <CountInput name={`count_${item.key}`} value={item.value} />
                 </span>
                 <span>
-                  <label htmlFor={`count_${item.key}_booth`}>うちブース</label>
+                  <label htmlFor={`count_${item.key}_booth`}>ブース</label>
                   <CountInput name={`count_${item.key}_booth`} value={item.booth.value} />
                 </span>
               </fieldset>
@@ -80,7 +80,7 @@ export function StoreReportForm({
           )}
         </div>
         <p className="hint">
-          空欄の項目は 0 件として保存します。うちブースは全体に含まれる数です（全体とは足し合わせません）。{items.length === 0 && 'この店舗で使う項目がありません。'}</p>
+          空欄の項目は 0 件として保存します。ブースは全体に含まれる数です（全体とは足し合わせません）。{items.length === 0 && 'この店舗で使う項目がありません。'}</p>
       </div>
 
       <div className="field">

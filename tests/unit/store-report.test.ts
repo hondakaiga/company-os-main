@@ -25,7 +25,7 @@ describe('parseStoreCounts', () => {
     expect(parseStoreCounts({ mnp: '100000' }, ['mnp'])).toMatchObject({ ok: false, item: 'mnp' })
     expect(parseStoreCounts({ mnp: '99999' }, ['mnp'])).toMatchObject({ ok: true })
   })
-  it('うちブースは全体以下。足し合わせずにそのまま持つ', () => {
+  it('ブースは全体以下。足し合わせずにそのまま持つ', () => {
     expect(parseStoreCounts({ mnp: '5', mnp_booth: '2', new: '3', new_booth: '３' }, ['mnp', 'new'])).toEqual({
       ok: true,
       counts: { ...ZERO_COUNTS, mnp: 5, new: 3 },

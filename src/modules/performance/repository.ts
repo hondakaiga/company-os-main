@@ -1595,7 +1595,7 @@ export interface SiteReport {
   carrierId: string
   workDate: string
   counts: PerformanceCounts
-  /** うちブース（MNP・新規。全体に含まれる。054） */
+  /** ブース（MNP・新規。全体に含まれる。054） */
   booth: BoothCounts
   note: string | null
   updatedAt: string
