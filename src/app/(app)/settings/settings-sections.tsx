@@ -375,6 +375,16 @@ export function PerformanceTab({ settings }: { settings: OrganizationSettings })
                 label="実績にクライアント（発注元）も記録する"
                 defaultChecked={settings.performance_client_enabled}
               />
+              {/* 店舗の実績（052・ADR 0039） */}
+              <Checkbox
+                name="performance_store_reports_enabled"
+                label="店舗の実績を入れる（実績の登録に「店舗の実績」の欄。誰でも入れられる）"
+                defaultChecked={settings.performance_store_reports_enabled}
+              />
+              <p className="hint">
+                店舗（現場）ごとに 1 日の件数を入れます。同じ店舗・同じ日は、あとから入れた数字で上書きします。
+                「全体」の店舗別は、この数字で集計します（個人の実績の合計は使いません）。
+              </p>
               {/* 希望休（050・ADR 0037。Vertex の 049・ADR 0035） */}
               <Checkbox
                 name="performance_leave_request_enabled"

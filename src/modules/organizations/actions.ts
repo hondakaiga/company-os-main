@@ -247,6 +247,7 @@ export async function updatePerformanceSettings(
   const transportInput = checkbox(formData, 'performance_transport_input')
   const clientEnabled = checkbox(formData, 'performance_client_enabled')
   const leaveEnabled = checkbox(formData, 'performance_leave_request_enabled')
+  const storeReports = checkbox(formData, 'performance_store_reports_enabled')
   const leaveDeadlineRaw = text(formData, 'performance_leave_request_deadline_day')
   const leaveDeadline = leaveDeadlineRaw === null ? null : Number(leaveDeadlineRaw)
   if (leaveDeadline !== null && !(Number.isInteger(leaveDeadline) && leaveDeadline >= 1 && leaveDeadline <= 28)) {
@@ -280,6 +281,7 @@ export async function updatePerformanceSettings(
             performance_monthly_view: monthlyView,
             performance_weekly_view: weeklyView,
             performance_leave_request_enabled: leaveEnabled,
+            performance_store_reports_enabled: storeReports,
             performance_leave_request_deadline_day: leaveDeadline,
           }
         : {}),

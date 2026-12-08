@@ -84,3 +84,7 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/040_assert_leav
 echo "== シフト表とスプレッドシートの連携（051） =="
 # 取り込み直しても承認した希望休が残る／書き込みの結果を残せる人／スプレッドシートを登録できる人を確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/041_assert_shift_sheet.sql
+
+echo "== 店舗の実績（052） =="
+# 会社設定・誰でも入れられること・上書きと監査ログ・使わない項目・日付・見える範囲を確かめる。
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/042_assert_site_reports.sql

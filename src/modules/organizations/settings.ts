@@ -320,6 +320,12 @@ export const organizationSettingsSchema = z.object({
    */
   performance_leave_request_enabled: z.boolean().default(false),
   /**
+   * 店舗の実績（2026-12-08 利用者の指示。052・ADR 0039）。
+   * 実績の登録画面に「店舗の実績」の欄を出し、誰でも（実績を登録できる人なら）店舗の 1 日の件数を入れられる。
+   * 同じ店舗・同じ日は上書き。「全体」の店舗別はこの数字だけで出す。既定は無効。
+   */
+  performance_store_reports_enabled: z.boolean().default(false),
+  /**
    * 希望休の締め切り（1〜28）。「その月の希望休は前月の N 日まで」。null は締め切りなし（既定）。
    */
   performance_leave_request_deadline_day: z.number().int().min(1).max(28).nullable().default(null),

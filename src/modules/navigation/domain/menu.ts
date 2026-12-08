@@ -95,6 +95,8 @@ export type FeatureFlag =
   | 'performanceWeekly'
   /** 希望休の申請を使う（050・ADR 0037。Vertex の 049・ADR 0035） */
   | 'performanceLeave'
+  /** 店舗の実績（店舗の日報）を入れる（052・ADR 0039） */
+  | 'performanceStoreReports'
   /** 会社設定で請求書を止めている（invoice_enabled = false。2026-11-12） */
   | 'invoicesOff'
   /** 取引先のマスタを使わない（請求書を止めていて、実績のクライアントも使わない） */

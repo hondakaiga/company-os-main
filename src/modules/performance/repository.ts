@@ -1583,3 +1583,124 @@ export async function saveSiteWeekStarts(
     throw new Error(`週の区切りの保存に失敗しました: ${error.message}`)
   }
 }
+
+// =============================================================================
+// 店舗の実績（店舗の日報。052・ADR 0039）
+//   1 店舗（現場）1 日 1 行。会社の全員が見られる。書き込みは app.save_site_report だけ。
+// =============================================================================
+
+export interface SiteReport {
+  siteId: string
+  carrierId: string
+  workDate: string
+  counts: PerformanceCounts
+  note: string | null
+  updatedAt: string
+  /** 最後に入れた人（users.id） */
+  updatedBy: string | null
+}
+
+const SITE_REPORT_SELECT =
+  'site_id, carrier_id, work_date, mnp_count, new_count, up_count, card_count, denki_count, hikari_count, extra1_count, extra2_count, extra3_count, extra4_count, note, updated_at, updated_by'
+
+const siteReportRowSchema = z.object({
+  site_id: z.string(),
+  carrier_id: z.string(),
+  work_date: z.string(),
+  mnp_count: z.number(),
+  new_count: z.number(),
+  up_count: z.number(),
+  card_count: z.number(),
+  denki_count: z.number(),
+  hikari_count: z.number(),
+  extra1_count: z.number(),
+  extra2_count: z.number(),
+  extra3_count: z.number(),
+  extra4_count: z.number(),
+  note: z.string().nullable(),
+  updated_at: z.string(),
+  updated_by: z.string().nullable(),
+})
+
+function toSiteReport(row: z.infer<typeof siteReportRowSchema>): SiteReport {
+  return {
+    siteId: row.site_id,
+    carrierId: row.carrier_id,
+    workDate: row.work_date,
+    counts: {
+      mnp: row.mnp_count,
+      new: row.new_count,
+      up: row.up_count,
+      card: row.card_count,
+      denki: row.denki_count,
+      hikari: row.hikari_count,
+      extra1: row.extra1_count,
+      extra2: row.extra2_count,
+      extra3: row.extra3_count,
+      extra4: row.extra4_count,
+    },
+    note: row.note,
+    updatedAt: row.updated_at,
+    updatedBy: row.updated_by,
+  }
+}
+
+/** 期間（両端を含む）の店舗の実績。 */
+export async function listSiteReports(
+  organizationId: string,
+  range: { from: string; to: string },
+): Promise<SiteReport[]> {
+  const supabase = await createClient()
+  const PAGE = 1000
+  const rows: SiteReport[] = []
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await supabase
+      .from('performance_site_reports')
+      .select(SITE_REPORT_SELECT)
+      .eq('organization_id', organizationId)
+      .gte('work_date', range.from)
+      .lte('work_date', range.to)
+      .order('work_date', { ascending: true })
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE - 1)
+    if (error) throw new Error(`店舗の実績の取得に失敗しました: ${error.message}`)
+    const page = z.array(siteReportRowSchema).parse(data ?? [])
+    rows.push(...page.map(toSiteReport))
+    if (page.length < PAGE) break
+  }
+  return rows
+}
+
+/** 1 店舗の 1 日の実績（無ければ null）。 */
+export async function getSiteReport(organizationId: string, siteId: string, workDate: string): Promise<SiteReport | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('performance_site_reports')
+    .select(SITE_REPORT_SELECT)
+    .eq('organization_id', organizationId)
+    .eq('site_id', siteId)
+    .eq('work_date', workDate)
+    .maybeSingle()
+  if (error) throw new Error(`店舗の実績の取得に失敗しました: ${error.message}`)
+  return data === null ? null : toSiteReport(siteReportRowSchema.parse(data))
+}
+
+/** 店舗の 1 日の実績を入れる・上書きする（DB の app.save_site_report）。 */
+export async function saveSiteReport(input: {
+  siteId: string
+  workDate: string
+  counts: PerformanceCounts
+  note: string | null
+}): Promise<PerformanceRpcResult> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('save_site_report', {
+    target_site_id: input.siteId,
+    target_work_date: input.workDate,
+    target_counts: input.counts,
+    target_note: input.note ?? '',
+  })
+  if (error) throw new Error(`店舗の実績の保存に失敗しました: ${error.message}`)
+  const parsed = rpcResultSchema.safeParse(data)
+  if (!parsed.success) throw new Error('店舗の実績の保存の結果を解釈できませんでした')
+  return parsed.data
+}
