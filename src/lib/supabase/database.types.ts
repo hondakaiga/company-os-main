@@ -2909,10 +2909,6 @@ export interface Database {
         Args: { target_site_id: string; target_work_date: string; target_counts: Json; target_note: string }
         Returns: Json
       }
-      save_site_report: {
-        Args: { target_site_id: string; target_work_date: string; target_counts: Json; target_note: string }
-        Returns: Json
-      }
       save_shift_sheet_source: {
         Args: {
           target_organization_id?: string | null
