@@ -247,7 +247,7 @@ describe('できることを 28 項目に分けた（047・ADR 0032）', () => {
         const [target, ...sources] = quoted(line)
         return sources.map((source) => [target, source] as const)
       })
-      expect(pairs).toHaveLength(18)
+      expect(pairs).toHaveLength(19)
       for (const [target, source] of pairs) {
         expect([target, source, roleGrants([source as Capability], target as Capability)]).toEqual([target, source, true])
       }

@@ -134,6 +134,12 @@ export default async function PerformancePage({
                 : '別の日の実績を登録'}
           </Link>
         )}
+        {/* 店舗の実績（052・ADR 0039）。誰でも入れられる */}
+        {canCreate && context.settings.performance_store_reports_enabled && (
+          <Link href="/performance/store-report" className="button secondary">
+            店舗の実績を入れる
+          </Link>
+        )}
       </div>
 
       {/* 詳細画面での削除はここへ戻ってくる（削除した画面はもう開けないため） */}

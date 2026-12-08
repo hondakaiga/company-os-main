@@ -99,6 +99,9 @@ export const CAPABILITIES = [
   'performance.shift',
   // 希望休に対応する（承認・却下。2026-12-04 Vertex から移した。050・ADR 0037）
   'performance.leave',
+  // 店舗の実績を見る・直す（2026-12-08。053・ADR 0041）
+  'performance.store_view',
+  'performance.store_edit',
   // 給与
   'payslip.view_all',
   'payslip.manage',
@@ -142,6 +145,8 @@ export const CAPABILITY_LABELS: Record<Capability, string> = {
   'performance.submission': '提出設定・全員の出勤予定・対象外の日を決める',
   'performance.shift': 'シフト表を取り込む（全員の出勤予定をまとめて入れる）',
   'performance.leave': '希望休に対応する（承認・却下）',
+  'performance.store_view': '店舗の実績を見る',
+  'performance.store_edit': '店舗の実績を直す（入力済みの日・過去の日）',
   'payslip.view_all': '給与明細の全員分を見る',
   'payslip.manage': '給与明細を作る・送る・訂正・破棄する',
   'payroll.profile': '人ごとの給与設定（生年月日・住民税・振込先）を見る・直す',
@@ -180,6 +185,8 @@ export const CAPABILITY_DETAILS: Record<Capability, string> = {
   'performance.submission': '実績 →「提出設定」で誰がいつ提出するかを決め、全員のカレンダーと日ごとの対象外を入れる',
   'performance.shift': 'スプレッドシートのシフト表を貼って（または登録したスプレッドシートから読んで）、全員の出勤予定を 1 か月分まとめて入れる',
   'performance.leave': '実績 →「希望休」で、社員の希望休を承認・却下する（シフト表と連携していれば、承認した日を書き込む）',
+  'performance.store_view': '店舗の実績の数字（入力欄に入っている数字・「全体」の店舗別）を見る',
+  'performance.store_edit': '店舗の実績の入力済みの日を直す・過去の日を入れる（見るも一緒に付く）',
   'payslip.view_all': '全員の給与明細を見る（作る・送るは「給与明細を作る」）',
   'payslip.manage': '給与明細を作る・本人に送る・訂正する・破棄する',
   'payroll.profile': '給与 →「人」で、生年月日・住民税・振込先などの給与設定を見る・直す',
@@ -215,7 +222,7 @@ export const CAPABILITY_GROUPS: readonly { label: string; capabilities: readonly
     label: '請求書',
     capabilities: ['invoice.create', 'invoice.view_all', 'invoice.send', 'invoice.payment'],
   },
-  { label: '実績', capabilities: ['performance.create', 'performance.view_all', 'performance.proxy', 'performance.submission', 'performance.shift', 'performance.leave'] },
+  { label: '実績', capabilities: ['performance.create', 'performance.view_all', 'performance.proxy', 'performance.submission', 'performance.shift', 'performance.leave', 'performance.store_view', 'performance.store_edit'] },
   { label: '給与', capabilities: ['payslip.view_all', 'payslip.manage', 'payroll.profile', 'payroll.year_end'] },
   { label: 'マスタ', capabilities: ['master.partners', 'master.expense', 'master.bank', 'master.performance'] },
   { label: 'その他', capabilities: ['audit.view', 'line.manage', 'report.export', 'email.view'] },
@@ -256,6 +263,8 @@ const REQUIRED_ROLE: Record<Exclude<Capability, (typeof VIEW_ALL_LIKE)[number]>,
   'performance.submission': 'admin',
   'performance.shift': 'admin',
   'performance.leave': 'admin',
+  'performance.store_view': 'admin',
+  'performance.store_edit': 'admin',
   // 給与は owner だけ（2026-11-08 利用者の指示「給与明細の閲覧はオーナーのみ」。045）。
   // 本人は自分の分だけ見られる（RLS。025 / 027）。役職で担当を付けることはできる。
   // 給与は個人の収入そのものなので、「全員分を見る」（viewer を含む）は使わない。
@@ -287,6 +296,8 @@ const IMPLIED_BY: Partial<Record<Capability, readonly Capability[]>> = {
   'performance.create': ['performance.proxy', 'performance.submission'],
   // 全員の出勤予定を 1 人ずつ入れられる人は、シフト表からまとめて入れることもできる（049・利用者の回答 2026-11-30）
   'performance.shift': ['performance.submission'],
+  // 店舗の実績を直す人は、直す前の数字が見えないと直せない（053）
+  'performance.store_view': ['performance.store_edit'],
   // 給与明細を作る・年末調整をする人は、全員分の明細と人ごとの給与設定を見られないと計算できない
   'payslip.view_all': ['payslip.manage', 'payroll.year_end'],
   'payroll.profile': ['payslip.manage', 'payroll.year_end'],

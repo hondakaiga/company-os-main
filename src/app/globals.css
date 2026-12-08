@@ -948,6 +948,11 @@ td .badge { margin-right: 4px; }
 .month-switch a:last-child { justify-self: end; }
 .month-switch strong { font-family: var(--font-display); font-size: 1.1rem; letter-spacing: 0.02em; }
 .month-note { text-align: center; margin: 0 0 8px; font-size: 0.82rem; }
+/* 店舗の実績の MNP・新規（全体とブース。054・ADR 0041） */
+.store-booth { display: inline-flex; gap: 8px; align-items: flex-end; border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px 8px; margin: 0; }
+.store-booth legend { font-size: 0.82rem; padding: 0 4px; }
+.store-booth span { display: inline-block; width: 88px; }
+.store-booth label { display: block; font-size: 0.75rem; color: var(--text-muted, inherit); }
 
 .panel.summary-strip {
   display: grid;

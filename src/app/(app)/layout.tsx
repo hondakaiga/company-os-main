@@ -43,6 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       performanceMonthly: context.settings.performance_monthly_view,
       performanceWeekly: context.settings.performance_weekly_view,
       performanceLeave: context.settings.performance_leave_request_enabled,
+      performanceStoreReports: context.settings.performance_store_reports_enabled,
       invoicesOff: !context.settings.invoice_enabled,
       partnersOff: !partnersMasterEnabled(context.settings),
     },

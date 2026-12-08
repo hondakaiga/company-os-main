@@ -19342,6 +19342,499 @@ $$;
 comment on function app.import_shift_schedules is
   'シフト表の取り込み（049・051）。1 か月ぶんを、渡した人の分だけ置き換える。承認した希望休の日は休みのまま残す。「シフトを取り込む」の人。1 人でも不正なら何も書かない。';
 
+-- ═══════════════════════════════════════════════════════════════════════
+-- 052_performance_site_reports.sql
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- =============================================================================
+-- 052. 店舗の実績（店舗の日報。2026-12-08。ADR 0039。Vertex の 053 と同じ）
+--
+-- 【利用者の指示 2026-12-08】
+--   「日報をフォームから毎日入力できるが、入力しているのは個人実績で、店舗実績を見える化したい。
+--    個人フォームの横に店舗実績欄を追加し誰でも入力できるようにしたい。
+--    集計の欄に個人とは別で店舗ごとに実績を見える化したい」
+--   確かめたこと: 項目は個人と同じ／同じ店舗・同じ日は上書き（前の数字と入れた人は記録に残す）／
+--   店舗の集計は店舗実績欄の数字だけで出す（個人の日報の合計は使わない）／元本と Vertex の両方
+--
+-- 「店舗」はアプリの「現場」（performance_sites）。1 行 = 1 店舗の 1 日。
+-- 項目は個人の明細（performance_entries）と同じ 10 枠（MNP・新規・UP・クレカ・でんき・光・追加 1〜4）。
+-- 店舗のキャリアで使わない項目は 0 しか入れられない（個人と同じ）。
+--
+-- 会社設定 performance_store_reports_enabled（既定 false）で使う会社だけに出す。
+-- 書き込みは関数 app.save_site_report だけ。何度流しても同じ結果になる。
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. 表
+-- -----------------------------------------------------------------------------
+
+create table if not exists public.performance_site_reports (
+  organization_id uuid not null references public.organizations (id) on delete restrict,
+  id              uuid primary key default gen_random_uuid(),
+  -- site_id は carrier_id との複合で張る（明細と同じ。店舗のキャリアと必ず合う）
+  site_id         uuid not null,
+  carrier_id      uuid not null references public.performance_carriers (id) on delete restrict,
+  work_date       date not null,
+  mnp_count    integer not null default 0,
+  new_count    integer not null default 0,
+  up_count     integer not null default 0,
+  card_count   integer not null default 0,
+  denki_count  integer not null default 0,
+  hikari_count integer not null default 0,
+  extra1_count integer not null default 0,
+  extra2_count integer not null default 0,
+  extra3_count integer not null default 0,
+  extra4_count integer not null default 0,
+  note         text,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  created_by   uuid references public.users (id),
+  updated_by   uuid references public.users (id),
+  constraint performance_site_reports_site_carrier_fk
+    foreign key (site_id, carrier_id)
+    references public.performance_sites (id, carrier_id) on delete restrict,
+  constraint performance_site_reports_unique unique (site_id, work_date),
+  constraint performance_site_reports_date_floor check (work_date >= date '2020-01-01'),
+  -- 店舗の 1 日の件数。個人（0〜999）より大きくなるので上限を広げる
+  constraint performance_site_reports_counts_range check (
+    mnp_count between 0 and 99999 and new_count between 0 and 99999 and up_count between 0 and 99999
+    and card_count between 0 and 99999 and denki_count between 0 and 99999 and hikari_count between 0 and 99999
+    and extra1_count between 0 and 99999 and extra2_count between 0 and 99999
+    and extra3_count between 0 and 99999 and extra4_count between 0 and 99999
+  ),
+  constraint performance_site_reports_note_length check (note is null or char_length(note) <= 500)
+);
+
+comment on table public.performance_site_reports is
+  '店舗（現場）の 1 日の実績（053・ADR 0039）。1 店舗 1 日 1 行。誰でも入れられ、あとから入れた数字で上書きする（前の数字は監査ログ）。店舗の集計はこの表だけで出す。';
+
+create index if not exists performance_site_reports_org_date_idx
+  on public.performance_site_reports (organization_id, work_date);
+
+drop trigger if exists performance_site_reports_set_updated_at on public.performance_site_reports;
+create trigger performance_site_reports_set_updated_at
+  before update on public.performance_site_reports
+  for each row execute function app.set_updated_at();
+
+alter table public.performance_site_reports enable row level security;
+alter table public.performance_site_reports force row level security;
+revoke all on public.performance_site_reports from anon, authenticated;
+-- 書き込みは関数だけ（店舗のキャリアで使う項目か・入れられる日かを確かめるため）
+grant select on public.performance_site_reports to authenticated;
+
+-- 見るのは会社の全員（入力欄に、すでに入っている数字を出すため。店舗の数字で、個人の数字ではない）
+drop policy if exists performance_site_reports_select on public.performance_site_reports;
+create policy performance_site_reports_select on public.performance_site_reports
+  for select to authenticated
+  using ((select app.is_member(organization_id)));
+
+-- -----------------------------------------------------------------------------
+-- 2. 店舗の実績を入れる・上書きする
+--   target_counts: {"mnp": 3, "new": 1, ...}（無い項目は 0）
+--   入れられる人: 実績を登録できる人（performance.create）。会社設定で使う会社だけ
+--   入れられる日: 未来は不可。代理入力できる人（performance.proxy）以外は、個人の新規登録と同じ日数まで
+-- -----------------------------------------------------------------------------
+
+create or replace function app.save_site_report(
+  target_site_id uuid,
+  target_work_date date,
+  target_counts jsonb,
+  target_note text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  site      public.performance_sites%rowtype;
+  carrier   public.performance_carriers%rowtype;
+  previous  public.performance_site_reports%rowtype;
+  enabled   boolean;
+  item      text;
+  n         integer;
+  counts    jsonb := '{}'::jsonb;
+  note_     text := nullif(btrim(coalesce(target_note, '')), '');
+  saved_id  uuid;
+begin
+  select * into site from public.performance_sites where id = target_site_id and deleted_at is null;
+  if not found or not app.is_member(site.organization_id) then
+    return jsonb_build_object('ok', false, 'reason', 'site_not_found');
+  end if;
+
+  enabled := coalesce((select (value #>> '{}')::boolean from public.organization_settings
+                        where organization_id = site.organization_id and key = 'performance_store_reports_enabled'), false);
+  if not enabled then
+    return jsonb_build_object('ok', false, 'reason', 'disabled');
+  end if;
+  if not app.has_capability(site.organization_id, 'performance.create') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+
+  if target_work_date is null or target_work_date < date '2020-01-01' then
+    return jsonb_build_object('ok', false, 'reason', 'date_required');
+  end if;
+  if target_work_date > app.today_jst() then
+    return jsonb_build_object('ok', false, 'reason', 'future_date');
+  end if;
+  if not app.has_capability(site.organization_id, 'performance.proxy')
+     and app.today_jst() - target_work_date > app.performance_submit_window_days() then
+    return jsonb_build_object('ok', false, 'reason', 'window_closed');
+  end if;
+
+  if target_counts is null or jsonb_typeof(target_counts) <> 'object' then
+    return jsonb_build_object('ok', false, 'reason', 'counts_invalid');
+  end if;
+  if note_ is not null and char_length(note_) > 500 then
+    return jsonb_build_object('ok', false, 'reason', 'note_too_long');
+  end if;
+
+  select * into carrier from public.performance_carriers where id = site.carrier_id;
+
+  -- 10 項目を確かめる（数・範囲・店舗のキャリアで使う項目か）
+  foreach item in array array['mnp', 'new', 'up', 'card', 'denki', 'hikari', 'extra1', 'extra2', 'extra3', 'extra4'] loop
+    if target_counts ? item and jsonb_typeof(target_counts -> item) not in ('number', 'null') then
+      return jsonb_build_object('ok', false, 'reason', 'counts_invalid', 'item', item);
+    end if;
+    begin
+      n := coalesce((target_counts ->> item)::integer, 0);
+    exception when others then
+      return jsonb_build_object('ok', false, 'reason', 'counts_invalid', 'item', item);
+    end;
+    if n < 0 or n > 99999 then
+      return jsonb_build_object('ok', false, 'reason', 'count_out_of_range', 'item', item);
+    end if;
+    if n > 0 and not coalesce((to_jsonb(carrier) ->> ('uses_' || item))::boolean, false) then
+      return jsonb_build_object('ok', false, 'reason', 'item_not_used', 'item', item);
+    end if;
+    counts := counts || jsonb_build_object(item, n);
+  end loop;
+
+  select * into previous from public.performance_site_reports
+   where site_id = site.id and work_date = target_work_date
+   for update;
+
+  insert into public.performance_site_reports (
+    organization_id, site_id, carrier_id, work_date,
+    mnp_count, new_count, up_count, card_count, denki_count, hikari_count,
+    extra1_count, extra2_count, extra3_count, extra4_count,
+    note, created_by, updated_by
+  ) values (
+    site.organization_id, site.id, site.carrier_id, target_work_date,
+    (counts ->> 'mnp')::int, (counts ->> 'new')::int, (counts ->> 'up')::int,
+    (counts ->> 'card')::int, (counts ->> 'denki')::int, (counts ->> 'hikari')::int,
+    (counts ->> 'extra1')::int, (counts ->> 'extra2')::int, (counts ->> 'extra3')::int, (counts ->> 'extra4')::int,
+    note_, auth.uid(), auth.uid()
+  )
+  on conflict (site_id, work_date) do update set
+    carrier_id = excluded.carrier_id,
+    mnp_count = excluded.mnp_count, new_count = excluded.new_count, up_count = excluded.up_count,
+    card_count = excluded.card_count, denki_count = excluded.denki_count, hikari_count = excluded.hikari_count,
+    extra1_count = excluded.extra1_count, extra2_count = excluded.extra2_count,
+    extra3_count = excluded.extra3_count, extra4_count = excluded.extra4_count,
+    note = excluded.note, updated_by = auth.uid()
+  returning id into saved_id;
+
+  -- 上書きしたら、前の数字と入れた人を残す（誰がいつ何を何に変えたか）
+  insert into public.audit_logs (organization_id, actor_user_id, action, target_type, target_id, before, after)
+  values (
+    site.organization_id, auth.uid(),
+    case when previous.id is null then 'performance.site_report_created' else 'performance.site_report_updated' end,
+    'performance_site', site.id::text,
+    case when previous.id is null then null else jsonb_build_object(
+      'work_date', previous.work_date, 'note', previous.note, 'updated_by', previous.updated_by,
+      'counts', jsonb_build_object(
+        'mnp', previous.mnp_count, 'new', previous.new_count, 'up', previous.up_count,
+        'card', previous.card_count, 'denki', previous.denki_count, 'hikari', previous.hikari_count,
+        'extra1', previous.extra1_count, 'extra2', previous.extra2_count,
+        'extra3', previous.extra3_count, 'extra4', previous.extra4_count)) end,
+    jsonb_build_object('work_date', target_work_date, 'note', note_, 'counts', counts)
+  );
+
+  return jsonb_build_object('ok', true, 'id', saved_id, 'overwritten', previous.id is not null);
+end;
+$$;
+
+comment on function app.save_site_report is
+  '店舗（現場）の 1 日の実績を入れる・上書きする（052）。実績を登録できる人なら誰でも。会社設定で使う会社だけ。上書きした前の数字は監査ログに残す。';
+
+create or replace function public.save_site_report(target_site_id uuid, target_work_date date, target_counts jsonb, target_note text)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.save_site_report(target_site_id, target_work_date, target_counts, target_note);
+$$;
+
+revoke execute on function app.save_site_report(uuid, date, jsonb, text) from public, anon;
+revoke execute on function public.save_site_report(uuid, date, jsonb, text) from public, anon;
+grant execute on function app.save_site_report(uuid, date, jsonb, text) to authenticated;
+grant execute on function public.save_site_report(uuid, date, jsonb, text) to authenticated;
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- 053_site_reports_booth_and_access.sql
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- =============================================================================
+-- 053. 店舗の実績: ブースの欄と、見る・直す人の権限（2026-12-08。ADR 0041。Vertex の 054 と同じ）
+--
+-- 【利用者の指示 2026-12-08】
+--   「店舗ごとのフォームで新規とMNPだけ入力欄を二つ設けて全体とブースの二つにして欲しいです。
+--    ただ全体の中にブースの数字がある感じなので足したりはせずに数字だけ出す感じになります」
+--   「編集できるのは権限がある人のみです。閲覧も権限つきで全員が見えるのは避けてください」
+--   確かめたこと: 入れるのは全員可能、見られる人は役職で分ける
+--
+-- 【この migration ですること】
+--   1. MNP と新規に「うちブース」の列を足す（全体に含まれる数。足し合わせない。ブース ≦ 全体）
+--   2. できることに 2 つ足す（30 → 32 項目）
+--        performance.store_view … 店舗の実績を見る（入力欄の数字・「全体」の店舗別・「店舗」タブ）
+--        performance.store_edit … 店舗の実績を直す（入力済みの日の上書き・過去の日の入力）。見るも一緒に付く
+--      役職の無い人の既定は管理者以上（047 の app.capability_default のとおり）
+--   3. 見えるのは store_view の人だけにする（052 では会社の全員だった）
+--   4. app.save_site_report を作り直す
+--        まだ入っていない日 … 実績を登録できる人なら誰でも（今日と、個人の新規登録と同じ日数まで）
+--        入力済みの日の上書き・それより前の日 … store_edit の人だけ
+--
+-- 何度流しても同じ結果になる。
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. ブースの列
+-- -----------------------------------------------------------------------------
+
+alter table public.performance_site_reports
+  add column if not exists mnp_booth_count integer not null default 0,
+  add column if not exists new_booth_count integer not null default 0;
+
+alter table public.performance_site_reports
+  drop constraint if exists performance_site_reports_booth_range;
+alter table public.performance_site_reports
+  add constraint performance_site_reports_booth_range check (
+    mnp_booth_count between 0 and 99999 and new_booth_count between 0 and 99999
+    and mnp_booth_count <= mnp_count and new_booth_count <= new_count
+  );
+
+comment on column public.performance_site_reports.mnp_booth_count is
+  'MNP のうちブースの数（053）。mnp_count（全体）に含まれる。足し合わせない';
+comment on column public.performance_site_reports.new_booth_count is
+  '新規のうちブースの数（053）。new_count（全体）に含まれる。足し合わせない';
+
+-- -----------------------------------------------------------------------------
+-- 2. できることの一覧と引き継ぎ（050 の内容に 2 つ足す）
+-- -----------------------------------------------------------------------------
+
+create or replace function app.capabilities_all()
+returns text[]
+language sql
+immutable
+as $$
+  select array[
+    'expense.create', 'expense.view_all', 'expense.approve', 'expense.proxy', 'settlement.execute',
+    'invoice.create', 'invoice.view_all', 'invoice.send', 'invoice.payment',
+    'received_invoice.create', 'received_invoice.manage',
+    'performance.create', 'performance.view_all', 'performance.proxy', 'performance.submission',
+    'performance.shift', 'performance.leave',
+    'performance.store_view', 'performance.store_edit',
+    'payslip.view_all', 'payslip.manage', 'payroll.profile', 'payroll.year_end',
+    'master.partners', 'master.expense', 'master.bank', 'master.performance',
+    'audit.view', 'line.manage', 'report.export', 'email.view',
+    'organization.manage'
+  ]::text[];
+$$;
+
+create or replace function app.role_grants(caps text[], cap text)
+returns boolean
+language sql
+immutable
+as $$
+  select cap = any (caps)
+      or (cap = 'expense.view_all' and caps && array['expense.approve', 'expense.proxy', 'settlement.execute']::text[])
+      or (cap = 'expense.create' and caps && array['expense.approve', 'expense.proxy']::text[])
+      or (cap = 'invoice.view_all' and caps && array['invoice.send', 'invoice.payment']::text[])
+      or (cap = 'invoice.create' and caps && array['invoice.send']::text[])
+      or (cap = 'email.view' and caps && array['invoice.send']::text[])
+      or (cap = 'performance.view_all' and caps && array['performance.proxy', 'performance.submission']::text[])
+      or (cap = 'performance.create' and caps && array['performance.proxy', 'performance.submission']::text[])
+      or (cap = 'performance.shift' and caps && array['performance.submission']::text[])
+      -- 店舗の実績を直す人は、直す前の数字が見えないと直せない（053）
+      or (cap = 'performance.store_view' and caps && array['performance.store_edit']::text[])
+      -- 明細を作る・年末調整をする人は、全員分の明細と人ごとの給与設定を見られないと計算できない
+      or (cap = 'payslip.view_all' and caps && array['payslip.manage', 'payroll.year_end']::text[])
+      or (cap = 'payroll.profile' and caps && array['payslip.manage', 'payroll.year_end']::text[]);
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 3. 見えるのは「店舗の実績を見る」の人だけ
+-- -----------------------------------------------------------------------------
+
+drop policy if exists performance_site_reports_select on public.performance_site_reports;
+create policy performance_site_reports_select on public.performance_site_reports
+  for select to authenticated
+  using ((select app.has_capability(organization_id, 'performance.store_view')));
+
+-- -----------------------------------------------------------------------------
+-- 4. 入れる・直す（052 の作り直し）
+--   target_counts に mnp_booth・new_booth（全体に含まれる数）を足した
+-- -----------------------------------------------------------------------------
+
+create or replace function app.save_site_report(
+  target_site_id uuid,
+  target_work_date date,
+  target_counts jsonb,
+  target_note text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  site      public.performance_sites%rowtype;
+  carrier   public.performance_carriers%rowtype;
+  previous  public.performance_site_reports%rowtype;
+  enabled   boolean;
+  item      text;
+  n         integer;
+  counts    jsonb := '{}'::jsonb;
+  note_     text := nullif(btrim(coalesce(target_note, '')), '');
+  saved_id  uuid;
+  can_edit  boolean;
+  booth     integer;
+begin
+  select * into site from public.performance_sites where id = target_site_id and deleted_at is null;
+  if not found or not app.is_member(site.organization_id) then
+    return jsonb_build_object('ok', false, 'reason', 'site_not_found');
+  end if;
+
+  enabled := coalesce((select (value #>> '{}')::boolean from public.organization_settings
+                        where organization_id = site.organization_id and key = 'performance_store_reports_enabled'), false);
+  if not enabled then
+    return jsonb_build_object('ok', false, 'reason', 'disabled');
+  end if;
+  -- 直せる人（入力済みの日の上書き・過去の日）と、入れられる人（まだ入っていない日）（053）
+  can_edit := app.has_capability(site.organization_id, 'performance.store_edit');
+  if not can_edit and not app.has_capability(site.organization_id, 'performance.create') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+
+  if target_work_date is null or target_work_date < date '2020-01-01' then
+    return jsonb_build_object('ok', false, 'reason', 'date_required');
+  end if;
+  if target_work_date > app.today_jst() then
+    return jsonb_build_object('ok', false, 'reason', 'future_date');
+  end if;
+  if not can_edit
+     and app.today_jst() - target_work_date > app.performance_submit_window_days() then
+    return jsonb_build_object('ok', false, 'reason', 'window_closed');
+  end if;
+
+  if target_counts is null or jsonb_typeof(target_counts) <> 'object' then
+    return jsonb_build_object('ok', false, 'reason', 'counts_invalid');
+  end if;
+  if note_ is not null and char_length(note_) > 500 then
+    return jsonb_build_object('ok', false, 'reason', 'note_too_long');
+  end if;
+
+  select * into carrier from public.performance_carriers where id = site.carrier_id;
+
+  -- 10 項目を確かめる（数・範囲・店舗のキャリアで使う項目か）
+  foreach item in array array['mnp', 'new', 'up', 'card', 'denki', 'hikari', 'extra1', 'extra2', 'extra3', 'extra4'] loop
+    if target_counts ? item and jsonb_typeof(target_counts -> item) not in ('number', 'null') then
+      return jsonb_build_object('ok', false, 'reason', 'counts_invalid', 'item', item);
+    end if;
+    begin
+      n := coalesce((target_counts ->> item)::integer, 0);
+    exception when others then
+      return jsonb_build_object('ok', false, 'reason', 'counts_invalid', 'item', item);
+    end;
+    if n < 0 or n > 99999 then
+      return jsonb_build_object('ok', false, 'reason', 'count_out_of_range', 'item', item);
+    end if;
+    if n > 0 and not coalesce((to_jsonb(carrier) ->> ('uses_' || item))::boolean, false) then
+      return jsonb_build_object('ok', false, 'reason', 'item_not_used', 'item', item);
+    end if;
+    counts := counts || jsonb_build_object(item, n);
+  end loop;
+
+  -- うちブース（MNP・新規だけ。全体に含まれる数なので、全体を超えない。053）
+  foreach item in array array['mnp', 'new'] loop
+    if target_counts ? (item || '_booth') and jsonb_typeof(target_counts -> (item || '_booth')) not in ('number', 'null') then
+      return jsonb_build_object('ok', false, 'reason', 'counts_invalid', 'item', item || '_booth');
+    end if;
+    begin
+      booth := coalesce((target_counts ->> (item || '_booth'))::integer, 0);
+    exception when others then
+      return jsonb_build_object('ok', false, 'reason', 'counts_invalid', 'item', item || '_booth');
+    end;
+    if booth < 0 or booth > 99999 then
+      return jsonb_build_object('ok', false, 'reason', 'count_out_of_range', 'item', item || '_booth');
+    end if;
+    if booth > (counts ->> item)::int then
+      return jsonb_build_object('ok', false, 'reason', 'booth_over_total', 'item', item || '_booth');
+    end if;
+    counts := counts || jsonb_build_object(item || '_booth', booth);
+  end loop;
+
+  select * into previous from public.performance_site_reports
+   where site_id = site.id and work_date = target_work_date
+   for update;
+
+  -- 入力済みの日を直せるのは「店舗の実績を直す」の人だけ（053。前の数字も見せない）
+  if previous.id is not null and not can_edit then
+    return jsonb_build_object('ok', false, 'reason', 'already_entered');
+  end if;
+
+  insert into public.performance_site_reports (
+    organization_id, site_id, carrier_id, work_date,
+    mnp_count, new_count, up_count, card_count, denki_count, hikari_count,
+    extra1_count, extra2_count, extra3_count, extra4_count,
+    mnp_booth_count, new_booth_count,
+    note, created_by, updated_by
+  ) values (
+    site.organization_id, site.id, site.carrier_id, target_work_date,
+    (counts ->> 'mnp')::int, (counts ->> 'new')::int, (counts ->> 'up')::int,
+    (counts ->> 'card')::int, (counts ->> 'denki')::int, (counts ->> 'hikari')::int,
+    (counts ->> 'extra1')::int, (counts ->> 'extra2')::int, (counts ->> 'extra3')::int, (counts ->> 'extra4')::int,
+    (counts ->> 'mnp_booth')::int, (counts ->> 'new_booth')::int,
+    note_, auth.uid(), auth.uid()
+  )
+  on conflict (site_id, work_date) do update set
+    carrier_id = excluded.carrier_id,
+    mnp_count = excluded.mnp_count, new_count = excluded.new_count, up_count = excluded.up_count,
+    card_count = excluded.card_count, denki_count = excluded.denki_count, hikari_count = excluded.hikari_count,
+    extra1_count = excluded.extra1_count, extra2_count = excluded.extra2_count,
+    extra3_count = excluded.extra3_count, extra4_count = excluded.extra4_count,
+    mnp_booth_count = excluded.mnp_booth_count, new_booth_count = excluded.new_booth_count,
+    note = excluded.note, updated_by = auth.uid()
+  -- 直せない人が同時に入れたときに上書きしない（先に入った方を残す）
+  where can_edit
+  returning id into saved_id;
+
+  if saved_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'already_entered');
+  end if;
+
+  -- 上書きしたら、前の数字と入れた人を残す（誰がいつ何を何に変えたか）
+  insert into public.audit_logs (organization_id, actor_user_id, action, target_type, target_id, before, after)
+  values (
+    site.organization_id, auth.uid(),
+    case when previous.id is null then 'performance.site_report_created' else 'performance.site_report_updated' end,
+    'performance_site', site.id::text,
+    case when previous.id is null then null else jsonb_build_object(
+      'work_date', previous.work_date, 'note', previous.note, 'updated_by', previous.updated_by,
+      'counts', jsonb_build_object(
+        'mnp', previous.mnp_count, 'new', previous.new_count, 'up', previous.up_count,
+        'card', previous.card_count, 'denki', previous.denki_count, 'hikari', previous.hikari_count,
+        'extra1', previous.extra1_count, 'extra2', previous.extra2_count,
+        'extra3', previous.extra3_count, 'extra4', previous.extra4_count,
+        'mnp_booth', previous.mnp_booth_count, 'new_booth', previous.new_booth_count)) end,
+    jsonb_build_object('work_date', target_work_date, 'note', note_, 'counts', counts)
+  );
+
+  return jsonb_build_object('ok', true, 'id', saved_id, 'overwritten', previous.id is not null);
+end;
+$$;
+
+comment on function app.save_site_report is
+  '店舗（現場）の 1 日の実績を入れる・直す（052・053）。まだ入っていない日は実績を登録できる人なら誰でも。入力済みの日・過去の日は「店舗の実績を直す」の人だけ。上書きした前の数字は監査ログに残す。';
+
 -- =============================================================================
 -- 完了確認
 --

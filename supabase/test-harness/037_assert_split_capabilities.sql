@@ -26,7 +26,7 @@ set role postgres;
 -- ── 1. 置き換え ─────────────────────────────────────────────
 do $$
 begin
-  perform pg_temp.assert(array_length(app.capabilities_all(), 1) = 30, 'できることは 30 項目（049 でシフトの取り込み、050 で希望休を足した）');
+  perform pg_temp.assert(array_length(app.capabilities_all(), 1) = 32, 'できることは 32 項目（049 でシフトの取り込み、050 で希望休、053 で店舗の実績の見る・直すを足した）');
   perform pg_temp.assert(not ('organization.manage' = any (app.capabilities_for_roles())), '会社設定は役職に付けられない');
   perform pg_temp.assert(
     app.split_legacy_capabilities(array['performance.manage']) = array['performance.proxy', 'performance.submission', 'report.export'],

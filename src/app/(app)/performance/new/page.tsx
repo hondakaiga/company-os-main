@@ -14,6 +14,7 @@ import {
 import { openSubmitDates } from '@/modules/performance/domain/validate'
 import { businessChoices, loadPerformanceScope } from '@/modules/performance/scope'
 
+import { ReportTabs } from '../report-tabs'
 import { transportFieldFor } from '../transport-field'
 import { PerformanceForm, type RecentCombination } from './performance-form'
 
@@ -97,6 +98,8 @@ export default async function NewPerformancePage({
   return (
     <main>
       <h1>実績を登録</h1>
+      {/* 店舗の実績（052・ADR 0039）を使う会社では、個人と店舗を切り替えられる。代理入力のときは出さない */}
+      {context.settings.performance_store_reports_enabled && !onBehalf && <ReportTabs current="member" date={workDate} />}
 
       <p className="muted">
         稼働した日は{scope.multiple ? '事業・' : ''}{scope.business.levels.level1}・{scope.business.levels.level3}{useClients ? '・クライアント' : ''}ごとに件数を入力します。

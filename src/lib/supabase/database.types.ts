@@ -1799,6 +1799,81 @@ export interface Database {
         }
         Relationships: []
       }
+      performance_site_reports: {
+        Row: {
+          organization_id: string
+          id: string
+          site_id: string
+          carrier_id: string
+          work_date: string
+          mnp_count: number
+          new_count: number
+          up_count: number
+          card_count: number
+          denki_count: number
+          hikari_count: number
+          extra1_count: number
+          extra2_count: number
+          extra3_count: number
+          extra4_count: number
+          mnp_booth_count: number
+          new_booth_count: number
+          note: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          site_id: string
+          carrier_id: string
+          work_date: string
+          mnp_count?: number
+          new_count?: number
+          up_count?: number
+          card_count?: number
+          denki_count?: number
+          hikari_count?: number
+          extra1_count?: number
+          extra2_count?: number
+          extra3_count?: number
+          extra4_count?: number
+          mnp_booth_count?: number
+          new_booth_count?: number
+          note?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          site_id?: string
+          carrier_id?: string
+          work_date?: string
+          mnp_count?: number
+          new_count?: number
+          up_count?: number
+          card_count?: number
+          denki_count?: number
+          hikari_count?: number
+          extra1_count?: number
+          extra2_count?: number
+          extra3_count?: number
+          extra4_count?: number
+          mnp_booth_count?: number
+          new_booth_count?: number
+          note?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       performance_sites: {
         Row: {
           organization_id: string
@@ -2834,6 +2909,10 @@ export interface Database {
           target_organization_id?: string | null
           preset?: Json | null
         }
+        Returns: Json
+      }
+      save_site_report: {
+        Args: { target_site_id: string; target_work_date: string; target_counts: Json; target_note: string }
         Returns: Json
       }
       save_shift_sheet_source: {
