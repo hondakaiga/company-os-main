@@ -246,6 +246,14 @@ export async function updatePerformanceSettings(
   const enabled = checkbox(formData, 'performance_enabled')
   const transportInput = checkbox(formData, 'performance_transport_input')
   const clientEnabled = checkbox(formData, 'performance_client_enabled')
+  const leaveEnabled = checkbox(formData, 'performance_leave_request_enabled')
+  const leaveDeadlineRaw = text(formData, 'performance_leave_request_deadline_day')
+  const leaveDeadline = leaveDeadlineRaw === null ? null : Number(leaveDeadlineRaw)
+  if (leaveDeadline !== null && !(Number.isInteger(leaveDeadline) && leaveDeadline >= 1 && leaveDeadline <= 28)) {
+    return failure('希望休の締め切りは 1〜28 の数字で入れてください（空なら締め切りなし）。', {
+      performance_leave_request_deadline_day: '1〜28',
+    })
+  }
   const monthlyView = checkbox(formData, 'performance_monthly_view')
   const weeklyView = checkbox(formData, 'performance_weekly_view')
   // 集計が 1 つも無いと、全体を見る画面が提出状況だけになる。どちらかは必ず使う
@@ -267,7 +275,14 @@ export async function updatePerformanceSettings(
       performance_transport_input: transportInput,
       performance_client_enabled: clientEnabled,
       // 実績を使わない会社では欄が出ないので、そのときは今の値（既定は両方オン）を残す
-      ...(enabled ? { performance_monthly_view: monthlyView, performance_weekly_view: weeklyView } : {}),
+      ...(enabled
+        ? {
+            performance_monthly_view: monthlyView,
+            performance_weekly_view: weeklyView,
+            performance_leave_request_enabled: leaveEnabled,
+            performance_leave_request_deadline_day: leaveDeadline,
+          }
+        : {}),
       ...(overviewLabel !== null ? { performance_overview_label: overviewLabel } : {}),
     },
     null,

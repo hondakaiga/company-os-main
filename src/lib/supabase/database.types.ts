@@ -1739,6 +1739,66 @@ export interface Database {
         }
         Relationships: []
       }
+      performance_leave_requests: {
+        Row: {
+          organization_id: string
+          id: string
+          member_id: string
+          leave_date: string
+          batch_id: string
+          reason: string | null
+          status: string
+          decided_by: string | null
+          decided_at: string | null
+          decision_note: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+          sheet_status: string | null
+          sheet_note: string | null
+          sheet_checked_at: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          member_id: string
+          leave_date: string
+          batch_id: string
+          reason?: string | null
+          status?: string
+          decided_by?: string | null
+          decided_at?: string | null
+          decision_note?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+          sheet_status?: string | null
+          sheet_note?: string | null
+          sheet_checked_at?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          member_id?: string
+          leave_date?: string
+          batch_id?: string
+          reason?: string | null
+          status?: string
+          decided_by?: string | null
+          decided_at?: string | null
+          decision_note?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+          sheet_status?: string | null
+          sheet_note?: string | null
+          sheet_checked_at?: string | null
+        }
+        Relationships: []
+      }
       performance_sites: {
         Row: {
           organization_id: string
@@ -2774,6 +2834,25 @@ export interface Database {
           target_organization_id?: string | null
           preset?: Json | null
         }
+        Returns: Json
+      }
+      save_shift_sheet_source: {
+        Args: {
+          target_organization_id?: string | null
+          source?: Json | null
+        }
+        Returns: Json
+      }
+      record_leave_sheet_result: {
+        Args: { target_request_id: string; target_status: string; target_note: string }
+        Returns: Json
+      }
+      submit_leave_request: {
+        Args: { target_organization_id: string; target_dates: string[]; target_reason: string }
+        Returns: Json
+      }
+      decide_leave_request: {
+        Args: { target_request_id: string; target_approve: boolean; target_note: string }
         Returns: Json
       }
       set_submission_schedule: {

@@ -66,6 +66,11 @@ export function readServiceAccountKey(): ServiceAccountKey | null {
   }
 }
 
+/** 会社に共有してもらうサービスアカウントのメールアドレス。鍵が無ければ null。 */
+export function serviceAccountEmail(): string | null {
+  return readServiceAccountKey()?.clientEmail ?? null
+}
+
 export function hasGoogleCredentials(): boolean {
   return readServiceAccountKey() !== null
 }

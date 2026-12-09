@@ -72,12 +72,13 @@ export async function importShiftAction(_previous: ActionResult, formData: FormD
 
   const members = typeof result['members'] === 'number' ? result['members'] : entries.length
   const days = typeof result['required_days'] === 'number' ? result['required_days'] : 0
+  const kept = typeof result['leave_kept'] === 'number' ? result['leave_kept'] : 0
 
   await recordAudit(context, {
     action: 'performance_schedule.imported',
     targetType: 'organization',
     targetId: context.organizationId,
-    after: { year, month, members, required_days: days, member_ids: entries.map((entry) => entry.memberId) },
+    after: { year, month, members, required_days: days, leave_kept: kept, member_ids: entries.map((entry) => entry.memberId) },
   })
 
   // 読み方の指定は、取り込めたあとで覚える（失敗しても取り込みは済んでいるので、知らせるだけ）
@@ -95,5 +96,6 @@ export async function importShiftAction(_previous: ActionResult, formData: FormD
   revalidatePath('/performance/submission-settings')
   revalidatePath('/performance')
 
-  return success(`${year}年${month}月の出勤予定を ${members} 人分（出勤 ${days} 日）取り込みました。${presetNote}`)
+  const keptNote = kept > 0 ? `（表では出勤でも、承認した希望休の ${kept} 日は休みのままにしました）` : ''
+  return success(`${year}年${month}月の出勤予定を ${members} 人分（出勤 ${days} 日）取り込みました。${keptNote}${presetNote}`)
 }

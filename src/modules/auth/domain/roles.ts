@@ -97,6 +97,8 @@ export const CAPABILITIES = [
   'performance.proxy',
   'performance.submission',
   'performance.shift',
+  // 希望休に対応する（承認・却下。2026-12-04 導入先A社 から移した。050・ADR 0037）
+  'performance.leave',
   // 給与
   'payslip.view_all',
   'payslip.manage',
@@ -139,6 +141,7 @@ export const CAPABILITY_LABELS: Record<Capability, string> = {
   'performance.proxy': '実績を代わりに登録する・過去の分を直す・消す',
   'performance.submission': '提出設定・全員の出勤予定・対象外の日を決める',
   'performance.shift': 'シフト表を取り込む（全員の出勤予定をまとめて入れる）',
+  'performance.leave': '希望休に対応する（承認・却下）',
   'payslip.view_all': '給与明細の全員分を見る',
   'payslip.manage': '給与明細を作る・送る・訂正・破棄する',
   'payroll.profile': '人ごとの給与設定（生年月日・住民税・振込先）を見る・直す',
@@ -175,7 +178,8 @@ export const CAPABILITY_DETAILS: Record<Capability, string> = {
   'performance.view_all': '実績 →「全体」「提出履歴」「内訳」「週次」で、全員分の実績と提出状況を見る（見るだけ）',
   'performance.proxy': '本人の代わりに実績を登録する。過去の実績を直す・消す',
   'performance.submission': '実績 →「提出設定」で誰がいつ提出するかを決め、全員のカレンダーと日ごとの対象外を入れる',
-  'performance.shift': 'スプレッドシートのシフト表を貼って、全員の出勤予定を 1 か月分まとめて入れる',
+  'performance.shift': 'スプレッドシートのシフト表を貼って（または登録したスプレッドシートから読んで）、全員の出勤予定を 1 か月分まとめて入れる',
+  'performance.leave': '実績 →「希望休」で、社員の希望休を承認・却下する（シフト表と連携していれば、承認した日を書き込む）',
   'payslip.view_all': '全員の給与明細を見る（作る・送るは「給与明細を作る」）',
   'payslip.manage': '給与明細を作る・本人に送る・訂正する・破棄する',
   'payroll.profile': '給与 →「人」で、生年月日・住民税・振込先などの給与設定を見る・直す',
@@ -211,7 +215,7 @@ export const CAPABILITY_GROUPS: readonly { label: string; capabilities: readonly
     label: '請求書',
     capabilities: ['invoice.create', 'invoice.view_all', 'invoice.send', 'invoice.payment'],
   },
-  { label: '実績', capabilities: ['performance.create', 'performance.view_all', 'performance.proxy', 'performance.submission', 'performance.shift'] },
+  { label: '実績', capabilities: ['performance.create', 'performance.view_all', 'performance.proxy', 'performance.submission', 'performance.shift', 'performance.leave'] },
   { label: '給与', capabilities: ['payslip.view_all', 'payslip.manage', 'payroll.profile', 'payroll.year_end'] },
   { label: 'マスタ', capabilities: ['master.partners', 'master.expense', 'master.bank', 'master.performance'] },
   { label: 'その他', capabilities: ['audit.view', 'line.manage', 'report.export', 'email.view'] },
@@ -251,6 +255,7 @@ const REQUIRED_ROLE: Record<Exclude<Capability, (typeof VIEW_ALL_LIKE)[number]>,
   'performance.proxy': 'admin',
   'performance.submission': 'admin',
   'performance.shift': 'admin',
+  'performance.leave': 'admin',
   // 給与は owner だけ（2026-11-08 利用者の指示「給与明細の閲覧はオーナーのみ」。045）。
   // 本人は自分の分だけ見られる（RLS。025 / 027）。役職で担当を付けることはできる。
   // 給与は個人の収入そのものなので、「全員分を見る」（viewer を含む）は使わない。

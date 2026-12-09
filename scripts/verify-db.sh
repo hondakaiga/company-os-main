@@ -76,3 +76,11 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/038_assert_invo
 echo "== シフト表の取り込み（049） =="
 # 渡した人の 1 か月ぶんだけ置き換わる／1 人でも不正なら書かない／取り込める人と指定の保存を確かめる。
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/039_assert_shift_import.sql
+
+echo "== 希望休の申請（050） =="
+# 会社設定・締め切り・重複・見える人・承認で提出対象から外れること・自分の分・役職での対応を確かめる。
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/040_assert_leave_requests.sql
+
+echo "== シフト表とスプレッドシートの連携（051） =="
+# 取り込み直しても承認した希望休が残る／書き込みの結果を残せる人／スプレッドシートを登録できる人を確かめる。
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f supabase/test-harness/041_assert_shift_sheet.sql

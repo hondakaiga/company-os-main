@@ -5,6 +5,8 @@ import { MobileTables } from '@/components/mobile-tables'
 import { MainNav, SubNav } from '@/components/nav'
 import { ScreenSearch } from '@/components/screen-search'
 import { resolveAuth } from '@/modules/auth/context'
+import { can } from '@/modules/auth/domain/roles'
+import { countPendingLeaveRequests } from '@/modules/performance/leave-repository'
 import { partnersMasterEnabled } from '@/modules/organizations/settings'
 import { PRODUCT_LOGO_ON_DARK_SRC, PRODUCT_LOGO_RATIO, PRODUCT_NAME } from '@/modules/shared/product'
 import { accessLabel } from '@/modules/auth/domain/roles'
@@ -42,11 +44,30 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       line: context.settings.line_enabled,
       performanceMonthly: context.settings.performance_monthly_view,
       performanceWeekly: context.settings.performance_weekly_view,
+      performanceLeave: context.settings.performance_leave_request_enabled,
       invoicesOff: !context.settings.invoice_enabled,
       partnersOff: !partnersMasterEnabled(context.settings),
     },
   }
   const userName = context.displayName ?? context.email
+
+  /*
+    未対応の希望休の件数。承認できる人（「希望休に対応する」）にだけ、どの画面でも見えるように
+    上のメニューに赤い点で出す。RLS は本人の分も見せるので、権限の無い人には数えない（自分の申請が点にならないように）。
+    数えるのに失敗しても画面は止めない（点が出ないだけ）。
+  */
+  const badges: Record<string, number> = {}
+  if (
+    context.settings.performance_enabled &&
+    context.settings.performance_leave_request_enabled &&
+    can(context.access, 'performance.leave')
+  ) {
+    try {
+      badges['/performance/leave'] = await countPendingLeaveRequests(context.organizationId)
+    } catch {
+      // 件数が取れなくても、業務画面は開けるようにする
+    }
+  }
 
   return (
     <div className="shell">
@@ -71,7 +92,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </span>
         </div>
 
-        <MainNav {...navProps} />
+        <MainNav {...navProps} badges={badges} />
 
         <ScreenSearch {...navProps} />
 
@@ -104,7 +125,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </details>
       </header>
 
-      <SubNav {...navProps} />
+      <SubNav {...navProps} badges={badges} />
 
       {children}
       <MobileTables />

@@ -42,6 +42,8 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/performance/summary', label: '実績の全体', place: '実績', featureFlag: 'performance', capability: 'performance.view_all', keywords: ['じっせきのぜんたい', 'ぜんたい', 'ていしゅつ', 'みていしゅつ', '全体', 'サマリー', '提出状況', '未提出', '生産性'] },
   { href: '/performance/submissions', label: '提出履歴', place: '実績', featureFlag: 'performance', capability: 'performance.view_all', keywords: ['ていしゅつりれき', 'りれき', 'ていしゅつりつ', 'みていしゅつ', 'おくれ', '提出履歴', '履歴', '提出率', '未提出', '遅れ', '過去'] },
   { href: '/performance/carriers', label: '実績の内訳', place: '実績', featureFlag: ['performance', 'performanceMonthly'], capability: 'performance.view_all', keywords: ['うちわけ', 'きゃりあべつ', 'きゃりあ', 'キャリア別', 'キャリア', '会社別', '現場別'] },
+  { href: '/performance/leave', label: '希望休（承認・却下）', place: '実績', featureFlag: ['performance', 'performanceLeave'], capability: 'performance.leave', keywords: ['きぼうきゅう', 'やすみ', '休み', '希望休', '休暇'] },
+  { href: '/performance/leave/new', label: '希望休を申請する', place: '実績', featureFlag: ['performance', 'performanceLeave'], capability: 'performance.create', keywords: ['きぼうきゅう', 'やすみ', '休み', '希望休', '休暇', 'しんせい'] },
   { href: '/performance/weekly', label: '週次の集計', place: '実績', featureFlag: ['performance', 'performanceWeekly'], capability: 'performance.view_all', keywords: ['しゅうじのしゅうけい', 'しゅうじ', '週次', '週', '週報'] },
   { href: '/performance/submission-settings', label: '提出設定', place: '実績', featureFlag: 'performance', capability: 'performance.submission', keywords: ['ていしゅつせってい', 'ていしゅつ', '提出', '曜日', '締め'] },
 

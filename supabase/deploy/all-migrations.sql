@@ -18702,6 +18702,646 @@ revoke execute on function public.save_shift_import_preset(uuid, jsonb) from pub
 grant execute on function app.save_shift_import_preset(uuid, jsonb) to authenticated;
 grant execute on function public.save_shift_import_preset(uuid, jsonb) to authenticated;
 
+-- ═══════════════════════════════════════════════════════════════════════
+-- 050_performance_leave_requests.sql
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- =============================================================================
+-- 050. 希望休の申請（導入先A社 の 049・ADR 0035 を 2026-12-04 に元本へ移した。ADR 0037）
+--
+-- 【元本に入れた理由（利用者の指示 2026-12-04）】
+--   シフト表とスプレッドシートの連携（051）を元本と 導入先A社 の両方に入れるため、その前提の希望休も元本に入れる。
+--   内容は 導入先A社 の 049 と同じ。できることの一覧（capabilities_all）は、元本の 049（シフトの取り込み）に
+--   performance.leave を足したもの（30 項目）。
+--
+-- 以下は 導入先A社 の 049 の説明（そのまま）。
+--
+-- 【利用者の指示 2026-11-16】
+--   「導入先A社用に希望休の申請が日報欄からできるようにするのと、その申請をカレンダー欄の横に
+--    対応済みと未対応でわけ、役職ごとで対応できるようにしたいです」「元本はいじらなくていいです」
+--   確かめたこと: 対応 = 承認・却下（承認するとその日を本人の出勤予定から外す）／
+--   日付を複数選んで 1 回で申請（理由は任意。対応は 1 日ずつ）／対応できるのは新しい項目を付けた役職／
+--   締め切りを設ける（翌月分は前月の決めた日まで）
+--
+-- 会社ごとの切り替えは会社設定（どの会社にも決まった値を入れない）:
+--   performance_leave_request_enabled       … 希望休を使うか（既定 false）
+--   performance_leave_request_deadline_day  … 締め切り。「その月の希望休は前月の N 日まで」（既定なし = 締め切りなし）
+--
+-- 1 行 = 1 人の 1 日。まとめて出した申請は batch_id でつながる。
+-- 承認すると performance_submission_exceptions に「この日は対象外（希望休）」を入れる
+-- （曜日で決める人もシフト制の人も、同じ仕組みで提出対象から外れる。019・023）。
+-- 何度流しても同じ結果になる。
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. できること「希望休に対応する」（役職で付ける。既定は管理者以上 = 実質オーナー）
+-- -----------------------------------------------------------------------------
+
+create or replace function app.capabilities_all()
+returns text[]
+language sql
+immutable
+as $$
+  select array[
+    'expense.create', 'expense.view_all', 'expense.approve', 'expense.proxy', 'settlement.execute',
+    'invoice.create', 'invoice.view_all', 'invoice.send', 'invoice.payment',
+    'received_invoice.create', 'received_invoice.manage',
+    'performance.create', 'performance.view_all', 'performance.proxy', 'performance.submission',
+    'performance.shift', 'performance.leave',
+    'payslip.view_all', 'payslip.manage', 'payroll.profile', 'payroll.year_end',
+    'master.partners', 'master.expense', 'master.bank', 'master.performance',
+    'audit.view', 'line.manage', 'report.export', 'email.view',
+    'organization.manage'
+  ]::text[];
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 2. 表
+-- -----------------------------------------------------------------------------
+
+create table if not exists public.performance_leave_requests (
+  organization_id uuid not null references public.organizations (id) on delete restrict,
+  id              uuid primary key default gen_random_uuid(),
+
+  member_id       uuid not null references public.organization_members (id) on delete restrict,
+  leave_date      date not null,
+  -- まとめて出した申請のまとまり（同じ回に出した日は同じ値）
+  batch_id        uuid not null,
+  reason          text,
+
+  status          text not null default 'pending'
+                  check (status in ('pending', 'approved', 'rejected')),
+  decided_by      uuid references public.users (id),
+  decided_at      timestamptz,
+  -- 却下の理由（却下では必須）。承認のひとことにも使える
+  decision_note   text,
+
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references public.users (id),
+  updated_by uuid references public.users (id),
+
+  constraint performance_leave_requests_decided
+    check ((status = 'pending') = (decided_at is null))
+);
+
+comment on table public.performance_leave_requests is
+  '希望休の申請（1 行 = 1 人の 1 日。049・ADR 0035）。承認すると提出対象から外す例外を入れる。';
+
+-- 同じ人の同じ日は、未対応か承認済みが 1 件だけ（却下された日は出し直せる）
+create unique index if not exists performance_leave_requests_open_unique
+  on public.performance_leave_requests (organization_id, member_id, leave_date)
+  where status in ('pending', 'approved');
+
+create index if not exists performance_leave_requests_status_idx
+  on public.performance_leave_requests (organization_id, status, leave_date);
+
+drop trigger if exists performance_leave_requests_updated_at on public.performance_leave_requests;
+create trigger performance_leave_requests_updated_at
+  before update on public.performance_leave_requests
+  for each row execute function app.set_updated_at();
+
+alter table public.performance_leave_requests enable row level security;
+alter table public.performance_leave_requests force row level security;
+revoke all on public.performance_leave_requests from anon, authenticated;
+-- 書き込みは関数だけ（締め切り・重複・承認の反映を 1 か所で確かめるため）
+grant select on public.performance_leave_requests to authenticated;
+
+-- 見えるのは本人の分と、希望休に対応する人
+drop policy if exists performance_leave_requests_select on public.performance_leave_requests;
+create policy performance_leave_requests_select on public.performance_leave_requests
+  for select to authenticated
+  using (
+    (select app.has_capability(organization_id, 'performance.leave'))
+    or member_id = (select app.current_member_id(organization_id))
+  );
+
+-- -----------------------------------------------------------------------------
+-- 3. 申請する（本人）
+-- -----------------------------------------------------------------------------
+
+create or replace function app.submit_leave_request(
+  target_organization_id uuid,
+  target_dates date[],
+  target_reason text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  org         uuid := target_organization_id;
+  me          uuid;
+  enabled     boolean;
+  deadline    integer;
+  today       date := (now() at time zone 'Asia/Tokyo')::date;
+  d           date;
+  month_start date;
+  batch       uuid := gen_random_uuid();
+  added       integer := 0;
+  skipped     date[] := '{}';
+  clean       date[];
+  limit_date  date;
+begin
+  me := app.current_member_id(org);
+  if me is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+
+  enabled := coalesce((select (value #>> '{}')::boolean from public.organization_settings
+                        where organization_id = org and key = 'performance_leave_request_enabled'), false);
+  if not enabled then
+    return jsonb_build_object('ok', false, 'reason', 'leave_disabled');
+  end if;
+  if not app.has_capability(org, 'performance.create') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+
+  select array_agg(distinct x order by x) into clean from unnest(coalesce(target_dates, '{}')) as x where x is not null;
+  if clean is null or array_length(clean, 1) is null then
+    return jsonb_build_object('ok', false, 'reason', 'no_dates');
+  end if;
+  if array_length(clean, 1) > 62 then
+    return jsonb_build_object('ok', false, 'reason', 'too_many_dates');
+  end if;
+
+  deadline := (select (value #>> '{}')::integer from public.organization_settings
+                where organization_id = org and key = 'performance_leave_request_deadline_day');
+
+  foreach d in array clean loop
+    -- 今日より前と、1 年より先は受け付けない
+    if d < today or d > today + 366 then
+      return jsonb_build_object('ok', false, 'reason', 'date_out_of_range', 'date', d);
+    end if;
+    -- 締め切り: その月の希望休は前月の N 日まで（N 日を過ぎたら出せない）
+    if deadline is not null and deadline between 1 and 28 then
+      month_start := date_trunc('month', d)::date;
+      limit_date := (month_start - interval '1 month')::date + (deadline - 1);
+      if today > limit_date then
+        return jsonb_build_object('ok', false, 'reason', 'past_deadline', 'date', d, 'deadline', limit_date);
+      end if;
+    end if;
+  end loop;
+
+  foreach d in array clean loop
+    -- すでに未対応・承認済みの日は飛ばす（二重に出さない）
+    if exists (select 1 from public.performance_leave_requests
+                where organization_id = org and member_id = me and leave_date = d
+                  and status in ('pending', 'approved')) then
+      skipped := skipped || d;
+      continue;
+    end if;
+    insert into public.performance_leave_requests
+      (organization_id, member_id, leave_date, batch_id, reason, created_by, updated_by)
+    values
+      (org, me, d, batch, nullif(btrim(coalesce(target_reason, '')), ''), auth.uid(), auth.uid());
+    added := added + 1;
+  end loop;
+
+  return jsonb_build_object('ok', true, 'added', added, 'skipped', to_jsonb(skipped), 'batch_id', batch);
+end;
+$$;
+
+comment on function app.submit_leave_request is
+  '希望休を申請する（本人。049）。会社設定で有効な会社だけ。締め切り・重複を確かめる。';
+
+-- -----------------------------------------------------------------------------
+-- 4. 承認・却下する（希望休に対応する人）
+-- -----------------------------------------------------------------------------
+
+create or replace function app.decide_leave_request(
+  target_request_id uuid,
+  target_approve boolean,
+  target_note text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  req        public.performance_leave_requests%rowtype;
+  actor_id   uuid;
+  actor_role app.member_role;
+  note       text := nullif(btrim(coalesce(target_note, '')), '');
+  existing   uuid;
+begin
+  select * into req from public.performance_leave_requests where id = target_request_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'request_not_found');
+  end if;
+
+  select member_id, member_role into actor_id, actor_role from app.current_member(req.organization_id);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'request_not_found');
+  end if;
+  if not app.has_capability(req.organization_id, 'performance.leave') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+  -- 自分の希望休は自分で決めない（オーナーは最終の判断者なので除く）
+  if req.member_id = actor_id and actor_role <> 'owner' then
+    return jsonb_build_object('ok', false, 'reason', 'self_decision');
+  end if;
+  if req.status <> 'pending' then
+    return jsonb_build_object('ok', false, 'reason', 'already_decided');
+  end if;
+  if not coalesce(target_approve, false) and note is null then
+    return jsonb_build_object('ok', false, 'reason', 'note_required');
+  end if;
+
+  update public.performance_leave_requests
+     set status = case when target_approve then 'approved' else 'rejected' end,
+         decided_by = auth.uid(),
+         decided_at = now(),
+         decision_note = note,
+         updated_by = auth.uid()
+   where id = req.id;
+
+  -- 承認: その日を本人の提出対象から外す（出勤予定に入っていた日も外れる）
+  if target_approve then
+    select id into existing from public.performance_submission_exceptions
+     where organization_id = req.organization_id and member_id = req.member_id
+       and work_date = req.leave_date and deleted_at is null;
+    if existing is null then
+      insert into public.performance_submission_exceptions
+        (organization_id, member_id, work_date, is_required, note, created_by, updated_by)
+      values
+        (req.organization_id, req.member_id, req.leave_date, false, '希望休（承認）', auth.uid(), auth.uid());
+    else
+      update public.performance_submission_exceptions
+         set is_required = false, note = '希望休（承認）', updated_by = auth.uid()
+       where id = existing;
+    end if;
+  end if;
+
+  insert into public.audit_logs (organization_id, actor_user_id, action, target_type, target_id, before, after)
+  values (
+    req.organization_id, auth.uid(),
+    case when target_approve then 'leave_request.approved' else 'leave_request.rejected' end,
+    'performance_leave_request', req.id::text,
+    jsonb_build_object('status', 'pending', 'member_id', req.member_id, 'leave_date', req.leave_date),
+    jsonb_build_object('status', case when target_approve then 'approved' else 'rejected' end, 'note', note)
+  );
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+comment on function app.decide_leave_request is
+  '希望休を承認・却下する（049）。「希望休に対応する」の人。承認すると提出対象から外す。自分の分はオーナーのほかは決められない。';
+
+-- -----------------------------------------------------------------------------
+-- 5. 画面・API から呼ぶ入口と権限
+-- -----------------------------------------------------------------------------
+
+create or replace function public.submit_leave_request(target_organization_id uuid, target_dates date[], target_reason text)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.submit_leave_request(target_organization_id, target_dates, target_reason);
+$$;
+
+create or replace function public.decide_leave_request(target_request_id uuid, target_approve boolean, target_note text)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.decide_leave_request(target_request_id, target_approve, target_note);
+$$;
+
+revoke execute on function app.submit_leave_request(uuid, date[], text) from public, anon;
+revoke execute on function public.submit_leave_request(uuid, date[], text) from public, anon;
+revoke execute on function app.decide_leave_request(uuid, boolean, text) from public, anon;
+revoke execute on function public.decide_leave_request(uuid, boolean, text) from public, anon;
+grant execute on function app.submit_leave_request(uuid, date[], text) to authenticated;
+grant execute on function public.submit_leave_request(uuid, date[], text) to authenticated;
+grant execute on function app.decide_leave_request(uuid, boolean, text) to authenticated;
+grant execute on function public.decide_leave_request(uuid, boolean, text) to authenticated;
+
+-- ═══════════════════════════════════════════════════════════════════════
+-- 051_shift_sheet_link.sql
+-- ═══════════════════════════════════════════════════════════════════════
+
+-- =============================================================================
+-- 051. シフト表とスプレッドシートの連携（2026-12-04。ADR 0038。導入先A社 の 052 と同じ）
+--
+-- 【利用者の指示 2026-12-04】
+--   「シフトは基本的に各社スプシで管理している場合が多くそれを自動で読み取り反映できるような機能があると最強です。
+--    そこに今ではLINEや口頭で行っている希望休の提出をRakumyからでき、管理者以上がシフトに反映できるようになればいい」
+--   確かめたこと: スプレッドシートは会社が Rakumy のサービスアカウントに編集者として共有する（案 a）／
+--   Rakumy の画面だけで完結させる（案 A）／元本と 導入先A社 の両方
+--
+-- 【この migration ですること】
+--   1. 会社ごとのシフト表のスプレッドシート（organization_settings.performance_shift_sheet）を、
+--      「シフトを取り込む」の人が保存できるようにする（app.save_shift_sheet_source）
+--   2. 承認した希望休をスプレッドシートに書き込んだ結果を、申請の行に残す（sheet_status・sheet_note・sheet_checked_at）
+--      書くのは app.record_leave_sheet_result だけ（「希望休に対応する」の人。承認済みの申請だけ）
+--   3. シフト表を取り込み直しても、承認した希望休の日は休みのまま残す（app.import_shift_schedules を作り直す）
+--      これまでは取り込むと「希望休（承認）」のメモ付きの予定が消えていた（ADR 0035 の制限）
+--
+-- スプレッドシートを読む・書くのはアプリ（サーバー）。DB は設定と結果を持つだけ。
+-- 何度流しても同じ結果になる。
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. 希望休の申請に、スプレッドシートへの書き込みの結果を持たせる
+-- -----------------------------------------------------------------------------
+
+alter table public.performance_leave_requests
+  add column if not exists sheet_status text,
+  add column if not exists sheet_note text,
+  add column if not exists sheet_checked_at timestamptz;
+
+alter table public.performance_leave_requests
+  drop constraint if exists performance_leave_requests_sheet_status;
+alter table public.performance_leave_requests
+  add constraint performance_leave_requests_sheet_status
+  check (sheet_status is null or sheet_status in ('written', 'conflict', 'failed'));
+
+comment on column public.performance_leave_requests.sheet_status is
+  'スプレッドシートへの書き込み（051）。written = 休みにした（もともと休みも含む）／conflict = 出勤の記号があり上書きしていない／failed = 書けなかった（シートが無い・名前が当たらない・通信など）。null = まだ書いていない・連携なし';
+
+create or replace function app.record_leave_sheet_result(
+  target_request_id uuid,
+  target_status text,
+  target_note text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  req public.performance_leave_requests%rowtype;
+begin
+  select * into req from public.performance_leave_requests where id = target_request_id for update;
+  if not found or not app.is_member(req.organization_id) then
+    return jsonb_build_object('ok', false, 'reason', 'request_not_found');
+  end if;
+  if not app.has_capability(req.organization_id, 'performance.leave') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+  if req.status <> 'approved' then
+    return jsonb_build_object('ok', false, 'reason', 'not_approved');
+  end if;
+  if target_status is null or target_status not in ('written', 'conflict', 'failed') then
+    return jsonb_build_object('ok', false, 'reason', 'status_invalid');
+  end if;
+
+  update public.performance_leave_requests
+     set sheet_status = target_status,
+         sheet_note = left(nullif(btrim(coalesce(target_note, '')), ''), 300),
+         sheet_checked_at = now(),
+         updated_by = auth.uid()
+   where id = req.id;
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+comment on function app.record_leave_sheet_result is
+  '承認した希望休をスプレッドシートに書き込んだ結果を残す（051）。「希望休に対応する」の人。承認済みの申請だけ。';
+
+create or replace function public.record_leave_sheet_result(target_request_id uuid, target_status text, target_note text)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.record_leave_sheet_result(target_request_id, target_status, target_note);
+$$;
+
+revoke execute on function app.record_leave_sheet_result(uuid, text, text) from public, anon;
+revoke execute on function public.record_leave_sheet_result(uuid, text, text) from public, anon;
+grant execute on function app.record_leave_sheet_result(uuid, text, text) to authenticated;
+grant execute on function public.record_leave_sheet_result(uuid, text, text) to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 2. 会社ごとのシフト表のスプレッドシート
+--
+--   { "spreadsheet_id": "...", "sheet_name": "{month}月" | null, "leave_symbol": "休" }
+--   会社設定は本来オーナーだけが書く。シフトの取り込みの指定（049）と同じく、この 1 項目だけは
+--   「シフトを取り込む」の人が書ける。形は src/modules/organizations/settings.ts が確かめる。
+-- -----------------------------------------------------------------------------
+
+create or replace function app.save_shift_sheet_source(target_organization_id uuid, source jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  org uuid := target_organization_id;
+begin
+  if not app.is_member(org) then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if not app.has_capability(org, 'performance.shift') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+  if source is null or jsonb_typeof(source) not in ('object', 'null') then
+    return jsonb_build_object('ok', false, 'reason', 'source_invalid');
+  end if;
+  if octet_length(source::text) > 4096 then
+    return jsonb_build_object('ok', false, 'reason', 'source_invalid');
+  end if;
+
+  insert into public.organization_settings (organization_id, key, value, updated_by)
+  values (org, 'performance_shift_sheet', source, auth.uid())
+  on conflict (organization_id, key) do update
+    set value = excluded.value, updated_by = excluded.updated_by;
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+comment on function app.save_shift_sheet_source is
+  'シフト表のスプレッドシート（ID・シート名・希望休の記号）を会社ごとに保存する（051）。「シフトを取り込む」の人。null で連携をやめる。';
+
+create or replace function public.save_shift_sheet_source(target_organization_id uuid, source jsonb)
+returns jsonb language sql security invoker set search_path = public, pg_temp as $$
+  select app.save_shift_sheet_source(target_organization_id, source);
+$$;
+
+revoke execute on function app.save_shift_sheet_source(uuid, jsonb) from public, anon;
+revoke execute on function public.save_shift_sheet_source(uuid, jsonb) from public, anon;
+grant execute on function app.save_shift_sheet_source(uuid, jsonb) to authenticated;
+grant execute on function public.save_shift_sheet_source(uuid, jsonb) to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 3. シフト表の取り込み（049 の作り直し）
+--   承認した希望休の日は、表で出勤になっていても休み（「希望休（承認）」のメモ付きの対象外）のまま残す。
+--   結果に leave_kept（表では出勤だったが希望休を優先した日数）を足した。ほかは 049 と同じ。
+-- -----------------------------------------------------------------------------
+
+create or replace function app.import_shift_schedules(
+  target_organization_id uuid,
+  target_year            integer,
+  target_month           integer,
+  entries                jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  org           uuid := target_organization_id;
+  actor_id      uuid;
+  actor_role    app.member_role;
+  month_start   date;
+  month_end     date;
+  weekday_names text[] := array['mon','tue','wed','thu','fri','sat','sun']::text[];
+  entry         jsonb;
+  member_id_    uuid;
+  seen          uuid[] := '{}'::uuid[];
+  raw_date      jsonb;
+  chosen        date[];
+  setting       public.performance_submission_settings%rowtype;
+  day_          date;
+  wants         boolean;
+  weekday_due   boolean;
+  member_days   integer;
+  total_days    integer := 0;
+  member_count  integer := 0;
+  on_leave      boolean;
+  kept_total    integer := 0;
+begin
+  select member_id, member_role into actor_id, actor_role from app.current_member(org);
+  if actor_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_a_member');
+  end if;
+  if not app.has_capability(org, 'performance.shift') then
+    return jsonb_build_object('ok', false, 'reason', 'insufficient_role');
+  end if;
+
+  if target_year is null or target_month is null
+     or target_month < 1 or target_month > 12
+     or target_year < 2000 or target_year > 2999 then
+    return jsonb_build_object('ok', false, 'reason', 'invalid_month');
+  end if;
+  month_start := make_date(target_year, target_month, 1);
+  month_end   := (month_start + interval '1 month' - interval '1 day')::date;
+
+  if entries is null or jsonb_typeof(entries) <> 'array' or jsonb_array_length(entries) = 0 then
+    return jsonb_build_object('ok', false, 'reason', 'entries_invalid');
+  end if;
+  if jsonb_array_length(entries) > 1000 then
+    return jsonb_build_object('ok', false, 'reason', 'too_many_entries');
+  end if;
+
+  -- 先にすべて確かめる（会社のメンバーか・利用中か・同じ人が 2 回ないか・日付がその月か）
+  for entry in select value from jsonb_array_elements(entries) loop
+    if jsonb_typeof(entry) <> 'object'
+       or jsonb_typeof(entry -> 'member_id') <> 'string'
+       or jsonb_typeof(entry -> 'dates') <> 'array' then
+      return jsonb_build_object('ok', false, 'reason', 'entries_invalid');
+    end if;
+    begin
+      member_id_ := (entry ->> 'member_id')::uuid;
+    exception when invalid_text_representation then
+      return jsonb_build_object('ok', false, 'reason', 'entries_invalid');
+    end;
+    if member_id_ = any (seen) then
+      return jsonb_build_object('ok', false, 'reason', 'duplicate_member');
+    end if;
+    seen := seen || member_id_;
+    if not exists (
+      select 1 from public.organization_members m
+       where m.id = member_id_ and m.organization_id = org and m.deleted_at is null and m.is_active
+    ) then
+      return jsonb_build_object('ok', false, 'reason', 'member_not_found');
+    end if;
+    for raw_date in select value from jsonb_array_elements(entry -> 'dates') loop
+      if jsonb_typeof(raw_date) <> 'string' or (raw_date #>> '{}') !~ '^\d{4}-\d{2}-\d{2}$' then
+        return jsonb_build_object('ok', false, 'reason', 'date_invalid');
+      end if;
+      begin
+        day_ := (raw_date #>> '{}')::date;
+      exception when others then
+        return jsonb_build_object('ok', false, 'reason', 'date_invalid');
+      end;
+      if day_ < month_start or day_ > month_end then
+        return jsonb_build_object('ok', false, 'reason', 'date_out_of_month');
+      end if;
+    end loop;
+  end loop;
+
+  -- 書く（出勤予定の画面と同じ決まり。023 の set_submission_schedule の書き方を写した）
+  for entry in select value from jsonb_array_elements(entries) loop
+    member_id_ := (entry ->> 'member_id')::uuid;
+    select coalesce(array_agg(distinct (d #>> '{}')::date), '{}'::date[]) into chosen
+      from jsonb_array_elements(entry -> 'dates') as d;
+
+    setting := null;
+    select * into setting from public.performance_submission_settings
+     where organization_id = org and member_id = member_id_;
+
+    member_days := 0;
+    for day_ in select generate_series(month_start, month_end, interval '1 day')::date loop
+      wants := day_ = any (chosen);
+      weekday_due := setting.id is not null
+                     and setting.is_required
+                     and not coalesce(setting.uses_schedule, false)
+                     and weekday_names[extract(isodow from day_)::integer] = any (setting.weekdays);
+
+      -- 承認した希望休の日は、表で出勤になっていても休みのまま（希望休のメモも残す。051）
+      on_leave := exists (
+        select 1 from public.performance_leave_requests l
+         where l.organization_id = org and l.member_id = member_id_
+           and l.leave_date = day_ and l.status = 'approved'
+      );
+
+      if on_leave then
+        if wants then
+          kept_total := kept_total + 1;
+        end if;
+        update public.performance_submission_exceptions
+           set is_required = false, note = '希望休（承認）', deleted_at = null, updated_by = auth.uid()
+         where organization_id = org and member_id = member_id_ and work_date = day_;
+        if not found then
+          insert into public.performance_submission_exceptions
+            (organization_id, member_id, work_date, is_required, note, created_by, updated_by)
+          values (org, member_id_, day_, false, '希望休（承認）', auth.uid(), auth.uid());
+        end if;
+      elsif wants then
+        member_days := member_days + 1;
+        update public.performance_submission_exceptions
+           set is_required = true, note = null, deleted_at = null, updated_by = auth.uid()
+         where organization_id = org and member_id = member_id_ and work_date = day_;
+        if not found then
+          insert into public.performance_submission_exceptions
+            (organization_id, member_id, work_date, is_required, note, created_by, updated_by)
+          values (org, member_id_, day_, true, null, auth.uid(), auth.uid());
+        end if;
+      elsif weekday_due then
+        -- 曜日では対象になる日だが、シフトでは休み。明示的に「対象外」を残す
+        update public.performance_submission_exceptions
+           set is_required = false, note = null, deleted_at = null, updated_by = auth.uid()
+         where organization_id = org and member_id = member_id_ and work_date = day_;
+        if not found then
+          insert into public.performance_submission_exceptions
+            (organization_id, member_id, work_date, is_required, note, created_by, updated_by)
+          values (org, member_id_, day_, false, null, auth.uid(), auth.uid());
+        end if;
+      else
+        update public.performance_submission_exceptions
+           set deleted_at = now(), updated_by = auth.uid()
+         where organization_id = org and member_id = member_id_
+           and work_date = day_ and deleted_at is null;
+      end if;
+    end loop;
+
+    total_days := total_days + member_days;
+    member_count := member_count + 1;
+  end loop;
+
+  return jsonb_build_object(
+    'ok', true,
+    'year', target_year,
+    'month', target_month,
+    'members', member_count,
+    'required_days', total_days,
+    'leave_kept', kept_total
+  );
+end;
+$$;
+
+comment on function app.import_shift_schedules is
+  'シフト表の取り込み（049・051）。1 か月ぶんを、渡した人の分だけ置き換える。承認した希望休の日は休みのまま残す。「シフトを取り込む」の人。1 人でも不正なら何も書かない。';
+
 -- =============================================================================
 -- 完了確認
 --

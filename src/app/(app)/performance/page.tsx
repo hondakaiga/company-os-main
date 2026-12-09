@@ -188,6 +188,14 @@ export default async function PerformancePage({
         </p>
       )}
 
+      {/* 希望休の申請（2026-11-16 利用者の指示「希望休の申請が日報欄からできるように」。050・ADR 0037） */}
+      {canCreate && context.settings.performance_leave_request_enabled && (
+        <p className="muted">
+          休みたい日があるときは <Link href="/performance/leave/new">希望休を申請する</Link>
+          （承認されると、その日は出勤予定から外れます。結果も同じ画面で見られます）。
+        </p>
+      )}
+
       <BusinessTabs
         businesses={scope.businesses}
         selectedId={business.id}
