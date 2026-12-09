@@ -2,7 +2,7 @@
 /**
  * 有料オプションの鍵を発行する（ADR 0030）。提供する側の Mac で使う。
  *
- *   npm run license:issue -- --org <organizations.id> --feature custom_roles [--note "Vertex 役職"]
+ *   npm run license:issue -- --org <organizations.id> --feature custom_roles [--note "導入先A社 役職"]
  *
  * 鍵と、その会社の Supabase の SQL Editor に貼る SQL を表示する（鍵は秘密の情報ではない）。
  * 会社の番号は、その会社の SQL Editor で `select id, name from public.organizations;` を流して確かめる。

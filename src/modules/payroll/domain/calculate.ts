@@ -26,6 +26,7 @@ import { inferDeductionCategory, type DeductionCategory } from '@/modules/paysli
 import {
   CHILD_SUPPORT_RATES,
   CHILD_SUPPORT_START,
+  EXTRA_DEDUCTION_RULES,
   EMPLOYMENT_RATES,
   FEE_HIGH_RATE,
   FEE_RATE,
@@ -49,6 +50,7 @@ import {
   type EmploymentBusiness,
   type Prefecture,
 } from './rates'
+import { extraDeductionsFor } from './extra-deductions'
 import type { EmploymentType } from '@/modules/payslips/domain/payslip'
 
 import { commuteLimit, EMPTY_COMMUTE, type CommuteSetting } from './commute'
@@ -216,6 +218,8 @@ export type PayrollResult =
       basis: string[]
       /** 注意（自動で出せなかった項目など） */
       warnings: string[]
+      /** 自動で入れる行の名前（画面がもう一度計算するとき、この名前の行を置き換える。サーバーが付ける。ADR 0043） */
+      autoNames?: readonly string[]
     }
   | { ok: false; message: string }
 
@@ -230,6 +234,11 @@ export const AUTO_DEDUCTION_NAMES = [
   '住民税',
   '源泉徴収税',
 ] as const
+
+/** 自動で入れる控除の行の名前（上の名前と、追加の法定控除（ADR 0043）の名前） */
+export function autoDeductionNames(): string[] {
+  return [...new Set<string>([...AUTO_DEDUCTION_NAMES, ...EXTRA_DEDUCTION_RULES.map((rule) => rule.name)])]
+}
 
 // ---------------------------------------------------------------------------
 // 端数処理
@@ -568,6 +577,11 @@ export function calculatePayroll(
 
   // 1. 社会保険料
   let social = 0
+  // 追加の法定控除（ADR 0043）に使う。どの保険に入っているか、標準の額
+  let healthInsured = false
+  let pensionInsured = false
+  let employmentInsured = false
+  let standardBase: number | null = null
   const membership = profile.socialInsurance
     ? socialMembership(premium, profile.socialAcquiredOn, profile.socialLostOn)
     : null
@@ -597,6 +611,7 @@ export function calculatePayroll(
     const history = standardFor(premium, profile.standardHistory)
     const registered = history?.amount ?? profile.standardMonthly
     const standard = registered ?? standardMonthlyOf(gross)
+    standardBase = standard
     basis.push(
       history !== null
         ? `標準報酬月額 ${YEN.format(standard)} 円（${history.from.year}年${history.from.month}月から・${STANDARD_REASON_LABELS[history.reason]}）`
@@ -624,12 +639,14 @@ export function calculatePayroll(
       push('子ども・子育て支援金', parts.support)
       push('介護保険料', parts.care)
       social += parts.total
+      healthInsured = true
       if (status.care) basis.push('介護保険の対象（40〜64 歳）')
     } else {
       basis.push('75 歳以上のため健康保険料はかかりません（後期高齢者医療）')
     }
 
     if (status.pension) {
+      pensionInsured = true
       const pensionStandard = pensionStandardOf(standard)
       const pensionAmount = roundInsurance(pensionStandard * PENSION_RATE, RATE_UNIT * 2)
       push('厚生年金保険料', pensionAmount)
@@ -661,8 +678,21 @@ export function calculatePayroll(
     const amount = roundInsurance(gross * rate, RATE_UNIT)
     push('雇用保険料', amount)
     social += amount
+    employmentInsured = true
     basis.push(`雇用保険 ${formatRate(rate)}（${fiscalYear}年度・総額 ${YEN.format(gross)} 円に対して）`)
   }
+
+  // 2-2. 追加の法定控除（表が空なら何もしない。ADR 0043）
+  const extra = extraDeductionsFor({
+    rules: EXTRA_DEDUCTION_RULES,
+    month: premium,
+    insured: { health: healthInsured, pension: pensionInsured, employment: employmentInsured },
+    standard: standardBase,
+    gross,
+  })
+  deductions.push(...extra.lines)
+  social += extra.socialAmount
+  basis.push(...extra.basis)
 
   // 3. 所得税（支払日の年の税額表）。通勤手当は非課税限度額までを除く
   const limit = commuteLimit(profile.commute, input.payDate!)

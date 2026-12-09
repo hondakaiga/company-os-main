@@ -18,7 +18,7 @@ describe('parseOrganizationSettings', () => {
   })
 
   it('既定値は中立な値であり、特定の会社に寄せていない', () => {
-    // Vertex の tax_round = 'ceil' は seed で投入する値であって既定値ではない。
+    // 導入先A社 の tax_round = 'ceil' は seed で投入する値であって既定値ではない。
     // ここが 'ceil' になっていたら、実質的なハードコードになっている。
     expect(defaultOrganizationSettings().tax_round).toBe('round')
     expect(defaultOrganizationSettings().mail_from_name).toBeNull()
@@ -27,12 +27,12 @@ describe('parseOrganizationSettings', () => {
   it('DB の値で既定値を上書きする', () => {
     const { settings } = parseOrganizationSettings([
       { key: 'tax_round', value: 'ceil' },
-      { key: 'mail_from_name', value: 'Vertex 経理' },
+      { key: 'mail_from_name', value: 'サンプル経理' },
       { key: 'invoice_registration_number', value: 'T1270001009095' },
     ])
 
     expect(settings.tax_round).toBe('ceil')
-    expect(settings.mail_from_name).toBe('Vertex 経理')
+    expect(settings.mail_from_name).toBe('サンプル経理')
     expect(settings.invoice_registration_number).toBe('T1270001009095')
   })
 
@@ -49,11 +49,11 @@ describe('parseOrganizationSettings', () => {
   it('不正な値は既定値へフォールバックし、警告を返す', () => {
     const { settings, warnings } = parseOrganizationSettings([
       { key: 'tax_round', value: 'invalid_mode' },
-      { key: 'mail_from_name', value: 'Vertex 経理' },
+      { key: 'mail_from_name', value: 'サンプル経理' },
     ])
 
     expect(settings.tax_round).toBe('round')
-    expect(settings.mail_from_name).toBe('Vertex 経理') // 壊れた 1 件で全体が落ちない
+    expect(settings.mail_from_name).toBe('サンプル経理') // 壊れた 1 件で全体が落ちない
     expect(warnings.join('\n')).toContain('tax_round')
   })
 
@@ -86,9 +86,9 @@ describe('parseOrganizationSettings', () => {
 
 describe('toSettingRows', () => {
   it('保存用の行に変換できる', () => {
-    expect(toSettingRows({ tax_round: 'ceil', mail_from_name: 'Vertex 経理' })).toEqual([
+    expect(toSettingRows({ tax_round: 'ceil', mail_from_name: 'サンプル経理' })).toEqual([
       { key: 'tax_round', value: 'ceil' },
-      { key: 'mail_from_name', value: 'Vertex 経理' },
+      { key: 'mail_from_name', value: 'サンプル経理' },
     ])
   })
 })

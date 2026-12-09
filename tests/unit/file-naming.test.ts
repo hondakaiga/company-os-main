@@ -71,8 +71,8 @@ describe('buildInvoiceFilePath', () => {
   })
 
   it('同名衝突時は請求書番号を付与して回避する', () => {
-    const result = buildInvoiceFilePath({ ...base, disambiguator: 'Vertex-2026-0001' })
-    expect(result.fileName).toBe('20260827_8月分業務委託_Vertex-2026-0001.pdf')
+    const result = buildInvoiceFilePath({ ...base, disambiguator: 'INV-2026-0001' })
+    expect(result.fileName).toBe('20260827_8月分業務委託_INV-2026-0001.pdf')
   })
 
   it('取引先名と件名の危険な文字を除去する', () => {

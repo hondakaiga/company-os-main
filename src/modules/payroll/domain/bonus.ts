@@ -47,12 +47,14 @@ import { bonusLeaveExemption, LEAVE_KIND_LABELS, socialMembership } from './elig
 import {
   BONUS_HEALTH_ANNUAL_MAX,
   BONUS_PENSION_MONTHLY_MAX,
+  EXTRA_DEDUCTION_RULES,
   BONUS_RATE_TABLES,
   EMPLOYMENT_RATES,
   NON_RESIDENT_RATE,
   PENSION_RATE,
   monthIndex,
 } from './rates'
+import { extraDeductionsFor } from './extra-deductions'
 
 const YEN = new Intl.NumberFormat('ja-JP')
 
@@ -148,6 +150,10 @@ export function calculateBonus(input: BonusInput, profile: PayrollProfile, compa
 
   // 1. 社会保険料
   let social = 0
+  // 追加の法定控除（ADR 0043）に使う
+  let healthInsured = false
+  let pensionInsured = false
+  let employmentInsured = false
   if (profile.socialInsurance) {
     const membership = socialMembership(payMonth, profile.socialAcquiredOn, profile.socialLostOn)
     const leave = membership.covered ? bonusLeaveExemption(payMonth, profile.leaves) : null
@@ -188,6 +194,7 @@ export function calculateBonus(input: BonusInput, profile: PayrollProfile, compa
           push('子ども・子育て支援金', parts.support)
           push('介護保険料', parts.care)
           social += parts.total
+          healthInsured = true
           if (status.care) basis.push('介護保険の対象（40〜64 歳）')
         }
       } else {
@@ -200,6 +207,7 @@ export function calculateBonus(input: BonusInput, profile: PayrollProfile, compa
         const pension = roundInsurance(pensionBase * PENSION_RATE, RATE_UNIT * 2)
         push('厚生年金保険料', pension)
         social += pension
+        pensionInsured = true
         basis.push(
           `厚生年金 ${formatRate(PENSION_RATE)}（対象 ${YEN.format(pensionBase)} 円。1 か月の上限 ${YEN.format(BONUS_PENSION_MONTHLY_MAX)} 円${priorSameMonth > 0 ? `・同じ月のほかの賞与 ${YEN.format(priorSameMonth)} 円` : ''}）`,
         )
@@ -232,8 +240,21 @@ export function calculateBonus(input: BonusInput, profile: PayrollProfile, compa
     const amount = roundInsurance(gross * rate, RATE_UNIT)
     push('雇用保険料', amount)
     social += amount
+    employmentInsured = true
     basis.push(`雇用保険 ${formatRate(rate)}（${fiscalYear}年度・賞与 ${YEN.format(gross)} 円に対して）`)
   }
+
+  // 2-2. 追加の法定控除（表が空なら何もしない。ADR 0043）。かける額の「標準の額」は標準賞与額
+  const extra = extraDeductionsFor({
+    rules: EXTRA_DEDUCTION_RULES,
+    month: payMonth,
+    insured: { health: healthInsured, pension: pensionInsured, employment: employmentInsured },
+    standard,
+    gross,
+  })
+  deductions.push(...extra.lines)
+  social += extra.socialAmount
+  basis.push(...extra.basis)
 
   // 3. 所得税
   const afterSocial = Math.max(0, gross - social)

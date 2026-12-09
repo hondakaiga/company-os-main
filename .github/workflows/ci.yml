@@ -40,6 +40,10 @@ jobs:
       - name: ハードコード検査
         run: npm run check:hardcoding
 
+      # 公開する法令値ファイルの形。外れたファイルを公開すると、全社が新しい値を取り込めなくなる（ADR 0042）。
+      - name: 法令値ファイルの検査
+        run: npm run check:rules-pack
+
       # vercel.json の誤りはローカルのビルドでは検出されず、
       # デプロイした瞬間に初めて失敗する。CI で先に止める。
       - name: vercel.json の検査

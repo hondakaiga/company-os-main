@@ -627,6 +627,43 @@ export const BONUS_RATE_TABLES: readonly BonusRateTable[] = [
 ]
 
 // ---------------------------------------------------------------------------
+// 追加の法定控除（ADR 0043）
+//
+//   制度として新しい種類の控除が始まったとき（例: 2026 年 4 月の子ども・子育て支援金）に、
+//   コードを変えずに足せるようにするための表。公開された法令値ファイルの EXTRA_DEDUCTION_RULES で届く（rules-pack.ts）。
+//   いまは空。ここにある控除は、明細の自動の行として入り（名前で置き換えられる）、会社負担の見込みにも数える。
+//   足せるのは「率 × 標準報酬月額（賞与は標準賞与額）または総額」の形だけ。表の形が違う控除は、コードの変更が要る。
+// ---------------------------------------------------------------------------
+
+export const EXTRA_DEDUCTION_APPLIES_TO = ['health_insured', 'pension_insured', 'employment_insured'] as const
+export const EXTRA_DEDUCTION_BASES = ['standard', 'gross'] as const
+export const EXTRA_DEDUCTION_ROUNDINGS = ['insurance', 'floor', 'round'] as const
+
+export interface ExtraDeductionRule {
+  /** 識別子（英小文字・数字・_）。同じ識別子で期間の違う行を足せる */
+  code: string
+  /** 明細の控除の行の名前（20 文字まで）。もう一度計算したとき、この名前の行が置き換わる */
+  name: string
+  /** 保険料の対象月（給与）・支払った月（賞与）のうち、適用する最初と最後の月 */
+  from: { year: number; month: number }
+  to: { year: number; month: number }
+  /** かかる人: 健康保険に入っている・厚生年金に入っている・雇用保険に入っている（役員を除く） */
+  appliesTo: (typeof EXTRA_DEDUCTION_APPLIES_TO)[number]
+  /** かける額: 標準報酬月額（賞与は標準賞与額）・総額 */
+  base: (typeof EXTRA_DEDUCTION_BASES)[number]
+  /** 本人の負担率（10 万分率。1 = 0.001%） */
+  employeeRate: number
+  /** 会社の負担率（10 万分率。会社負担の見込みに使う。会社負担が無ければ 0） */
+  employerRate: number
+  /** 端数: insurance = 50 銭以下切り捨て・50 銭超切り上げ／floor = 切り捨て／round = 四捨五入 */
+  rounding: (typeof EXTRA_DEDUCTION_ROUNDINGS)[number]
+  /** 社会保険料として、所得税の計算で差し引くか（差し引く = 明細の種類は「社会保険料」） */
+  deductibleFromTax: boolean
+}
+
+export const EXTRA_DEDUCTION_RULES: readonly ExtraDeductionRule[] = []
+
+// ---------------------------------------------------------------------------
 // 法令の値を最後に確かめた日と、次に確かめる期限（2026-10-25）
 //
 //   料率・税額表・通勤手当の限度額は法令・告示・協会けんぽの公表値で、毎年（ときには年の途中にも）変わる。
@@ -637,10 +674,20 @@ export const BONUS_RATE_TABLES: readonly BonusRateTable[] = [
 //   更新したら REVIEWED_ON と REVIEW_BY を進める（docs/operations.md 3-10）。
 // ---------------------------------------------------------------------------
 
-/** 公表値をすべて確かめた日 */
-export const RULES_REVIEWED_ON = '2026-10-26'
-/** 次に確かめる期限（協会けんぽの翌年度の料率は 2 月ごろ公表・3 月分から） */
-export const RULES_REVIEW_BY = '2027-02-20'
+/**
+ * 公表値をすべて確かめた日。
+ * let にしているのは、公開された法令値ファイル（rules-pack.ts。ADR 0042）がより新しい日付を持つときに、
+ * 読み込んだ側から進められるようにするため。import した側には最新の値が見える（ES モジュールの live binding）。
+ */
+export let RULES_REVIEWED_ON = '2026-10-26'
+/** 次に確かめる期限（協会けんぽの翌年度の料率は 2 月ごろ公表・3 月分から）。上と同じく、公開された法令値ファイルが進める。 */
+export let RULES_REVIEW_BY = '2027-02-20'
+
+/** rules-pack.ts だけが呼ぶ。確かめた日と期限を、読み込んだ法令値ファイルの値に進める。 */
+export function setRulesReviewDates(reviewedOn: string, reviewBy: string): void {
+  RULES_REVIEWED_ON = reviewedOn
+  RULES_REVIEW_BY = reviewBy
+}
 
 /** 登録している表が、どこまでの月・年をカバーしているか（画面に出す） */
 export function rulesCoverage(): Array<{ label: string; until: string }> {
