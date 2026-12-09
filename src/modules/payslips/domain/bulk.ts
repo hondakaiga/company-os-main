@@ -12,7 +12,7 @@
  *   作った明細は送信待ちになるだけで、送るのは別の操作（中身を確かめてから）。
  */
 
-import { AUTO_DEDUCTION_NAMES, type PayrollLine } from '@/modules/payroll/domain/calculate'
+import { autoDeductionNames, type PayrollLine } from '@/modules/payroll/domain/calculate'
 import { daysInMonth, type YearMonth } from '@/modules/shared/domain/month'
 
 import { categoryOf, type ItemCategory } from './item-category'
@@ -73,7 +73,7 @@ export function replaceAutoDeductions(
   lines: readonly PayrollLine[],
   kind: PayslipKind,
 ): { items: PayslipItemInput[]; overlaps: string[] } {
-  const auto: readonly string[] = AUTO_DEDUCTION_NAMES
+  const auto: readonly string[] = autoDeductionNames()
   const earnings = items.filter((item) => item.section === 'earning')
   const kept = items.filter((item) => item.section === 'deduction' && !auto.includes(item.name.trim()))
   const overlaps = kept

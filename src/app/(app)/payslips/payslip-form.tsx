@@ -467,7 +467,8 @@ function PayrollCalculator({
       }
 
       // 自動の行だけ置き換え、手で足した行は残す
-      const kept = deductions.filter((row) => row.name.trim() !== '' && !AUTO_NAMES.includes(row.name.trim()))
+      const autoNames: readonly string[] = next.autoNames ?? AUTO_NAMES
+      const kept = deductions.filter((row) => row.name.trim() !== '' && !autoNames.includes(row.name.trim()))
       setDeductions([
         ...next.deductions.map((line) => ({ ...emptyRow(line.name, line.category), amount: String(line.amount), kindTouched: true })),
         ...kept,

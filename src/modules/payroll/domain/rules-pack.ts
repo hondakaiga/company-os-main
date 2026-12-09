@@ -25,6 +25,10 @@ import {
   COMMUTE_VEHICLE_TABLES,
   EMPLOYMENT_EMPLOYER_RATES,
   EMPLOYMENT_RATES,
+  EXTRA_DEDUCTION_APPLIES_TO,
+  EXTRA_DEDUCTION_BASES,
+  EXTRA_DEDUCTION_ROUNDINGS,
+  EXTRA_DEDUCTION_RULES,
   HEI_DAILY_TABLES,
   KYOKAI_CARE_RATES,
   KYOKAI_HEALTH_RATES,
@@ -36,6 +40,7 @@ import {
   monthIndex,
   setRulesReviewDates,
 } from './rates'
+import { AUTO_DEDUCTION_NAMES } from './calculate'
 
 // ---------------------------------------------------------------------------
 // 形の検査
@@ -146,6 +151,25 @@ const commuteRow = z
   })
   .strict()
 
+/** 追加の法定控除（ADR 0043）。名前は明細の行の名前になるので、自動の行の名前と重ならないものに限る */
+const extraDeductionRow = periodRow({
+  code: z.string().regex(/^[a-z][a-z0-9_]{1,31}$/),
+  name: z
+    .string()
+    .min(1)
+    .max(20)
+    .refine((name) => name === name.trim() && !/[\r\n\t]/.test(name), { message: '名前の前後に空白や改行があります' })
+    .refine((name) => !(AUTO_DEDUCTION_NAMES as readonly string[]).includes(name), {
+      message: '自動の行の名前と同じです',
+    }),
+  appliesTo: z.enum(EXTRA_DEDUCTION_APPLIES_TO),
+  base: z.enum(EXTRA_DEDUCTION_BASES),
+  employeeRate: int.min(0).max(5000),
+  employerRate: int.min(0).max(5000),
+  rounding: z.enum(EXTRA_DEDUCTION_ROUNDINGS),
+  deductibleFromTax: z.boolean(),
+}).refine((row) => row.employeeRate > 0, { message: '本人負担率が 0 です' })
+
 /** 表の名前 → 行の検査、同じ行かどうかのキー、足す先の表 */
 interface TableSpec {
   schema: z.ZodType<unknown>
@@ -173,6 +197,11 @@ const TABLES = {
   HEI_DAILY_TABLES: { schema: heiDailyRow, key: (row: { year: number }) => String(row.year), target: HEI_DAILY_TABLES },
   YEAR_END_TABLES: { schema: yearEndRow, key: (row: { year: number }) => String(row.year), target: YEAR_END_TABLES },
   BONUS_RATE_TABLES: { schema: bonusRow, key: (row: { year: number }) => String(row.year), target: BONUS_RATE_TABLES },
+  EXTRA_DEDUCTION_RULES: {
+    schema: extraDeductionRow,
+    key: (row: { code: string; from: { year: number; month: number } }) => `${row.code}:${row.from.year}-${row.from.month}`,
+    target: EXTRA_DEDUCTION_RULES,
+  },
   COMMUTE_VEHICLE_TABLES: { schema: commuteRow, key: (row: { from: string }) => row.from, target: COMMUTE_VEHICLE_TABLES },
 } as unknown as Record<string, TableSpec>
 
@@ -225,6 +254,27 @@ export function hideInfinity(value: unknown): unknown {
   return value
 }
 
+/** 追加の法定控除: 同じ識別子は同じ名前・名前は識別子ごとに 1 つ（いま入っている行とも照らす） */
+function extraDeductionNamesConsistent(pack: RulesPack): string | null {
+  const rows = (pack.tables['EXTRA_DEDUCTION_RULES'] ?? []) as Array<{ code: string; name: string }>
+  if (rows.length === 0) return null
+  const nameOf = new Map<string, string>()
+  const codeOf = new Map<string, string>()
+  for (const row of [...EXTRA_DEDUCTION_RULES, ...rows]) {
+    const knownName = nameOf.get(row.code)
+    if (knownName !== undefined && knownName !== row.name) {
+      return `追加の控除「${row.code}」の名前が食い違っています（${knownName}／${row.name}）`
+    }
+    nameOf.set(row.code, row.name)
+    const knownCode = codeOf.get(row.name)
+    if (knownCode !== undefined && knownCode !== row.code) {
+      return `追加の控除の名前「${row.name}」が、別の識別子（${knownCode}／${row.code}）で使われています`
+    }
+    codeOf.set(row.name, row.code)
+  }
+  return null
+}
+
 export type ParseRulesPackResult = { ok: true; pack: RulesPack } | { ok: false; message: string }
 
 /** 公開されたファイルの中身（JSON を読んだ値）を検べる。1 か所でも外れたら使わない。 */
@@ -235,7 +285,10 @@ export function parseRulesPack(raw: unknown): ParseRulesPackResult {
     const where = first ? first.path.join('.') : ''
     return { ok: false, message: `法令値ファイルの形が正しくありません（${where || '全体'}: ${first?.message ?? ''}）` }
   }
-  return { ok: true, pack: parsed.data as RulesPack }
+  const pack = parsed.data as RulesPack
+  const inconsistent = extraDeductionNamesConsistent(pack)
+  if (inconsistent !== null) return { ok: false, message: `法令値ファイルの形が正しくありません（${inconsistent}）` }
+  return { ok: true, pack }
 }
 
 // ---------------------------------------------------------------------------

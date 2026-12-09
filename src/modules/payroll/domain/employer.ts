@@ -22,8 +22,10 @@ import type { PaidSlip } from './ledger'
 import {
   CHILD_CONTRIBUTION_RATE,
   EMPLOYMENT_EMPLOYER_RATES,
+  EXTRA_DEDUCTION_RULES,
   GENERAL_CONTRIBUTION_RATE,
   PENSION_RATE,
+  monthIndex,
   type EmploymentBusiness,
 } from './rates'
 
@@ -42,6 +44,21 @@ export function socialPartOf(name: string): SocialPart {
   if (/子ども|子育て/.test(n)) return 'child_support'
   if (/健康保険|健保|けんぽ/.test(n)) return 'health'
   return 'other'
+}
+
+/**
+ * 控除の行の名前が、追加の法定控除（ADR 0043）のどれか。明細の月（締めの月）以前に始まる行のうち、from が一番新しい 1 行。
+ * 名前が同じ行が無ければ null。
+ */
+function extraRuleFor(name: string, year: number, month: number): (typeof EXTRA_DEDUCTION_RULES)[number] | null {
+  const index = monthIndex(year, month)
+  let found: (typeof EXTRA_DEDUCTION_RULES)[number] | null = null
+  for (const rule of EXTRA_DEDUCTION_RULES) {
+    if (rule.name !== name.trim()) continue
+    if (monthIndex(rule.from.year, rule.from.month) > index) continue
+    if (found === null || monthIndex(rule.from.year, rule.from.month) > monthIndex(found.from.year, found.from.month)) found = rule
+  }
+  return found
 }
 
 /** 年度（4 月始まり） */
@@ -69,6 +86,8 @@ export interface EmployerShare {
   childSupport: number
   pension: number
   childContribution: number
+  /** 追加の法定控除（ADR 0043）の会社負担。表が空なら 0 */
+  extra: number
   /** 労働保険（年度更新で納める分）の会社負担 */
   employment: number
   workersComp: number
@@ -96,6 +115,7 @@ export function employerShareOf(slip: PaidSlip, context: EmployerContext): Emplo
     childSupport: 0,
     pension: 0,
     childContribution: 0,
+    extra: 0,
     employment: 0,
     workersComp: 0,
     generalContribution: 0,
@@ -111,6 +131,15 @@ export function employerShareOf(slip: PaidSlip, context: EmployerContext): Emplo
   for (const item of slip.items) {
     if (item.section === 'earning') {
       if (item.category === 'pay' || item.category === 'commute') share.laborWage += item.amount
+      continue
+    }
+    // 追加の法定控除（ADR 0043）: 表の率で会社負担の見込みを出す。明細の種類が「社会保険料」でなくても数える
+    const extraRule = extraRuleFor(item.name, slip.year, slip.month)
+    if (extraRule !== null) {
+      if (item.category === 'social') share.employeeSocial += item.amount
+      if (extraRule.employeeRate > 0 && extraRule.employerRate > 0) {
+        share.extra += divideAndRound(item.amount * extraRule.employerRate, extraRule.employeeRate, 'round')
+      }
       continue
     }
     if (item.category !== 'social') continue
@@ -161,7 +190,7 @@ export function employerShareOf(slip: PaidSlip, context: EmployerContext): Emplo
     share.generalContribution = divideAndRound(share.laborWage * GENERAL_CONTRIBUTION_RATE, 100000, 'round')
   }
 
-  share.socialTotal = share.health + share.care + share.childSupport + share.pension + share.childContribution
+  share.socialTotal = share.health + share.care + share.childSupport + share.pension + share.childContribution + share.extra
   share.laborTotal = share.employment + share.workersComp + share.generalContribution
   return share
 }
@@ -176,6 +205,7 @@ export interface EmployerTotals {
   childSupport: number
   pension: number
   childContribution: number
+  extra: number
   employment: number
   workersComp: number
   generalContribution: number
@@ -194,6 +224,7 @@ export function sumEmployerShares(shares: readonly EmployerShare[]): EmployerTot
     childSupport: 0,
     pension: 0,
     childContribution: 0,
+    extra: 0,
     employment: 0,
     workersComp: 0,
     generalContribution: 0,
@@ -210,6 +241,7 @@ export function sumEmployerShares(shares: readonly EmployerShare[]): EmployerTot
     total.childSupport += share.childSupport
     total.pension += share.pension
     total.childContribution += share.childContribution
+    total.extra += share.extra
     total.employment += share.employment
     total.workersComp += share.workersComp
     total.generalContribution += share.generalContribution
