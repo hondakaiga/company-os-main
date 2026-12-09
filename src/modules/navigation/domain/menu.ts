@@ -93,7 +93,7 @@ export type FeatureFlag =
   /** 実績の月ごとの集計（内訳）・週ごとの集計（週次）を使うか（ADR 0029） */
   | 'performanceMonthly'
   | 'performanceWeekly'
-  /** 希望休の申請を使う（050・ADR 0037。Vertex の 049・ADR 0035） */
+  /** 希望休の申請を使う（050・ADR 0037。導入先A社 の 049・ADR 0035） */
   | 'performanceLeave'
   /** 会社設定で請求書を止めている（invoice_enabled = false。2026-11-12） */
   | 'invoicesOff'

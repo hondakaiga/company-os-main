@@ -375,7 +375,7 @@ export function PerformanceTab({ settings }: { settings: OrganizationSettings })
                 label="実績にクライアント（発注元）も記録する"
                 defaultChecked={settings.performance_client_enabled}
               />
-              {/* 希望休（050・ADR 0037。Vertex の 049・ADR 0035） */}
+              {/* 希望休（050・ADR 0037。導入先A社 の 049・ADR 0035） */}
               <Checkbox
                 name="performance_leave_request_enabled"
                 label="希望休の申請を使う"

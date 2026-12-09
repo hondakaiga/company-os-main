@@ -97,7 +97,7 @@ export const CAPABILITIES = [
   'performance.proxy',
   'performance.submission',
   'performance.shift',
-  // 希望休に対応する（承認・却下。2026-12-04 Vertex から移した。050・ADR 0037）
+  // 希望休に対応する（承認・却下。2026-12-04 導入先A社 から移した。050・ADR 0037）
   'performance.leave',
   // 給与
   'payslip.view_all',

@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 日付: 2026-12-04
-- 関連: migration 051、ADR 0037（希望休。Vertex の ADR 0035 を移した）、ADR 0035（シフト表の取り込み）。Vertex では migration 052・ADR 0038
+- 関連: migration 051、ADR 0037（希望休。導入先A社 の ADR 0035 を移した）、ADR 0035（シフト表の取り込み）。導入先A社 では migration 052・ADR 0038
   - `src/modules/performance/domain/shift-sheet.ts`（シートの選び方・書く場所の判断の純粋関数）
   - `src/modules/performance/shift-sheet.ts`（Google とのやり取り）・`leave-sheet-sync.ts`・`shift-sheet-actions.ts`
   - `src/lib/google/sheets.ts`（`listSheetTitles`・`readSheetValues`・`writeCell` を足した）
@@ -17,7 +17,7 @@
 確かめたこと:
 - スプレッドシートは、会社が Rakumy のサービスアカウントに編集者として共有する（案 a。Apps Script は使わない）
 - Rakumy の画面だけで完結させる（案 A。Claude からの操作は後で足せる）
-- 元本と Vertex の両方に入れる
+- 元本と 導入先A社 の両方に入れる
 
 ## 決定
 
