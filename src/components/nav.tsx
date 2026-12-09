@@ -8,6 +8,7 @@ import type { Access } from '@/modules/auth/domain/roles'
 import {
   activeLink,
   activeSection,
+  badgeCount,
   buildMenu,
   type FeatureFlags,
 } from '@/modules/navigation/domain/menu'
@@ -32,6 +33,21 @@ import {
 interface NavProps {
   access: Access
   features?: FeatureFlags
+  /** 画面の行き先 → 未対応の件数。0 より多い所に赤い点と件数を出す（例: 希望休の申請） */
+  badges?: Record<string, number>
+}
+
+/** 赤い点と件数。色だけで伝えないよう、読み上げ用の文字も付ける。 */
+function Badge({ count }: { count: number }) {
+  if (count <= 0) return null
+  return (
+    <>
+      <span className="nav-badge" aria-hidden="true">
+        {count > 99 ? '99+' : count}
+      </span>
+      <span className="visually-hidden">（未対応 {count} 件）</span>
+    </>
+  )
 }
 
 function useMenu({ access, features }: NavProps) {
@@ -87,6 +103,7 @@ export function MainNav(props: NavProps) {
         >
           <NavIcon name={section.key} />
           <span>{section.label}</span>
+          <Badge count={badgeCount(section.links, props.badges)} />
         </Link>
       ))}
     </nav>
@@ -124,6 +141,7 @@ export function SubNav(props: NavProps) {
           aria-current={link.href === currentLink ? 'page' : undefined}
         >
           {link.label}
+          <Badge count={badgeCount([link], props.badges)} />
         </Link>
       ))}
     </nav>

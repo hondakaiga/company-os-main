@@ -255,6 +255,17 @@ export function buildMenu(access: MemberRole | Access, flags: FeatureFlags = {})
 }
 
 /**
+ * メニューに出す「未対応の件数」（赤い点）。
+ *   counts は 画面の行き先 → 件数（例: { '/performance/leave': 3 }）。
+ *   タブには、その中に見えているリンクの件数の合計を出す。
+ *   見えないリンク（権限が無い・機能が止まっている）の件数は数えない。
+ */
+export function badgeCount(links: readonly { href: string }[], counts: Record<string, number> | undefined): number {
+  if (counts === undefined) return 0
+  return links.reduce((total, link) => total + Math.max(0, counts[link.href] ?? 0), 0)
+}
+
+/**
  * いまいる画面が、どのリンクに当たるかの一致の長さ。
  *
  * '/' は完全一致のときだけ。そうしないと、すべての画面がホームに一致してしまう。

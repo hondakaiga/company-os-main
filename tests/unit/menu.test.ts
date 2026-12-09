@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest'
 import {
   activeLink,
   activeSection,
+  badgeCount,
   buildMenu,
   type FeatureFlags,
 } from '@/modules/navigation/domain/menu'
@@ -272,3 +273,23 @@ describe('受け取った請求書（受領）は外した（2026-11-13・ADR 00
   })
 })
 
+
+describe('未対応の件数（赤い点）', () => {
+  it('見えているリンクの件数だけを足す', () => {
+    const links = [{ href: '/performance' }, { href: '/performance/leave' }]
+    expect(badgeCount(links, { '/performance/leave': 3 })).toBe(3)
+    expect(badgeCount(links, { '/performance/leave': 3, '/performance': 2 })).toBe(5)
+  })
+
+  it('件数が無い・0 以下・渡されないときは 0', () => {
+    const links = [{ href: '/performance/leave' }]
+    expect(badgeCount(links, {})).toBe(0)
+    expect(badgeCount(links, { '/performance/leave': 0 })).toBe(0)
+    expect(badgeCount(links, { '/performance/leave': -2 })).toBe(0)
+    expect(badgeCount(links, undefined)).toBe(0)
+  })
+
+  it('別の画面の件数は数えない', () => {
+    expect(badgeCount([{ href: '/expenses' }], { '/performance/leave': 5 })).toBe(0)
+  })
+})
