@@ -331,7 +331,7 @@ export async function calculatePayrollAction(input: {
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date())
   if (result.ok && rulesReviewState(today) === 'overdue') {
     result.warnings.unshift(
-      `料率・税額表の確認期限（${formatPlainDate(RULES_REVIEW_BY)}）を過ぎています。法改正が反映されていないおそれがあるので、保守を頼んでいる先に更新を依頼し、それまでは公表されている料率と照らし合わせてください。`,
+      `料率・税額表の確認期限（${formatPlainDate(RULES_REVIEW_BY)}）を過ぎています。法改正が反映されていないおそれがあります。新しい値は公開され次第、自動で取り込まれます。それまでは公表されている料率と照らし合わせてください。`,
     )
   }
   return result

@@ -637,10 +637,20 @@ export const BONUS_RATE_TABLES: readonly BonusRateTable[] = [
 //   更新したら REVIEWED_ON と REVIEW_BY を進める（docs/operations.md 3-10）。
 // ---------------------------------------------------------------------------
 
-/** 公表値をすべて確かめた日 */
-export const RULES_REVIEWED_ON = '2026-10-26'
-/** 次に確かめる期限（協会けんぽの翌年度の料率は 2 月ごろ公表・3 月分から） */
-export const RULES_REVIEW_BY = '2027-02-20'
+/**
+ * 公表値をすべて確かめた日。
+ * let にしているのは、公開された法令値ファイル（rules-pack.ts。ADR 0042）がより新しい日付を持つときに、
+ * 読み込んだ側から進められるようにするため。import した側には最新の値が見える（ES モジュールの live binding）。
+ */
+export let RULES_REVIEWED_ON = '2026-10-26'
+/** 次に確かめる期限（協会けんぽの翌年度の料率は 2 月ごろ公表・3 月分から）。上と同じく、公開された法令値ファイルが進める。 */
+export let RULES_REVIEW_BY = '2027-02-20'
+
+/** rules-pack.ts だけが呼ぶ。確かめた日と期限を、読み込んだ法令値ファイルの値に進める。 */
+export function setRulesReviewDates(reviewedOn: string, reviewBy: string): void {
+  RULES_REVIEWED_ON = reviewedOn
+  RULES_REVIEW_BY = reviewBy
+}
 
 /** 登録している表が、どこまでの月・年をカバーしているか（画面に出す） */
 export function rulesCoverage(): Array<{ label: string; until: string }> {

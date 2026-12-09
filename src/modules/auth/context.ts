@@ -23,6 +23,7 @@ import {
 } from '@/modules/auth/domain/access'
 import { licensedFeatures, type LicenseFeature } from '@/lib/license/license'
 import { LICENSE_PUBLIC_KEY_PEM } from '@/lib/license/public-key'
+import { ensurePayrollRules } from '@/lib/rules-pack/loader'
 import {
   accessOf,
   can,
@@ -242,6 +243,8 @@ export async function requireMember(): Promise<AuthContext> {
       result.reason,
     )
   }
+  // 給与明細を使う会社だけ、公開された法令値ファイルを（古ければ）取りに行く。失敗しても止めない（ADR 0042）
+  if (result.context.settings.payslip_enabled) await ensurePayrollRules()
   return result.context
 }
 
