@@ -1,9 +1,11 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
+import { CategoryChangeForm } from '@/app/(app)/approvals/category-change-form'
 import { DecisionForm } from '@/app/(app)/approvals/decision-form'
 import { Form } from '@/components/form'
 import { listApprovals } from '@/modules/approvals/repository'
+import { canChangeCategory } from '@/modules/approvals/domain/category-change'
 import { APPROVAL_ACTION_LABELS } from '@/modules/approvals/domain/decision'
 import { requireMember } from '@/modules/auth/context'
 import { can } from '@/modules/auth/domain/roles'
@@ -73,6 +75,15 @@ export default async function ExpenseDetailPage({
   // 承認できるのは admin 以上、かつ承認待ちのときだけ。
   // 自己承認の可否は最終的に DB 関数が判定するが、画面でも先に伝える。
   const canDecide = can(context.access, 'expense.approve') && expense.status === 'submitted'
+
+  // 承認する人は、承認待ちの経費の勘定科目をここでも直せる（承認待ちの画面と同じ線。2026-12-03）
+  const categoryEditable = canChangeCategory({
+    canApprove: can(context.access, 'expense.approve'),
+    status: expense.status,
+    isTransport: expense.isTransport,
+    isSelf,
+    allowSelfApproval: context.settings.allow_self_approval,
+  })
 
   const payerName =
     payer?.displayName ?? payer?.invitedEmail ?? expense.payerNameOther ?? '不明'
@@ -154,7 +165,20 @@ export default async function ExpenseDetailPage({
           <dd>{expense.usedOn ?? '—'}</dd>
 
           <dt>勘定科目</dt>
-          <dd>{category?.name ?? '—'}</dd>
+          <dd>
+            {categoryEditable ? (
+              <CategoryChangeForm
+                expenseId={expense.id}
+                currentCategoryId={expense.categoryId}
+                currentName={category?.name ?? '—'}
+                categories={categories
+                  .filter((item) => item.isActive)
+                  .map((item) => ({ id: item.id, name: item.name }))}
+              />
+            ) : (
+              (category?.name ?? '—')
+            )}
+          </dd>
 
           <dt>取引先・店舗</dt>
           <dd>{partner?.name ?? expense.partnerNameRaw ?? '—'}</dd>

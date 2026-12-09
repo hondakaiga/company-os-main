@@ -177,7 +177,20 @@ jobs:
         with:
           fetch-depth: 0
 
+      # gitleaks の本体を直接動かす（2026-12-03）。
+      # gitleaks-action は組織のリポジトリでは有料のライセンスが要り、
+      # プルリクエストでは権限不足（Resource not accessible by integration）で止まっていた。
+      # 本体（MIT ライセンス）は無料で、検査の中身は同じ。版を固定し、配布元のチェックサムで改ざんを確かめる。
       - name: gitleaks
-        uses: gitleaks/gitleaks-action@v2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: 8.24.3
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "/tmp/${file}" "${base}/${file}"
+          curl -sSfL -o /tmp/gitleaks_checksums.txt "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          (cd /tmp && grep " ${file}\$" gitleaks_checksums.txt | sha256sum -c -)
+          tar -xzf "/tmp/${file}" -C /tmp gitleaks
+          # 履歴をすべて調べる。見つかったら値は伏せて場所だけ出し、失敗にする
+          /tmp/gitleaks git . --redact --verbose --no-banner --exit-code 1

@@ -24,9 +24,10 @@ import { recordAudit, type AuditAction } from '@/modules/audit/record'
 import { requireMember } from '@/modules/auth/context'
 import { EXPENSE_STATUS_LABELS, type ExpenseStatus } from '@/modules/expenses/domain/expense'
 import { notifyLine } from '@/modules/line/notify'
-import { failure, type ActionResult } from '@/modules/shared/action-result'
+import { failure, success, type ActionResult } from '@/modules/shared/action-result'
 import { requiredText, text } from '@/modules/shared/form-data'
-import { listExpenses } from '@/modules/expenses/repository'
+import { listCategories } from '@/modules/expenses/categories/repository'
+import { getExpense, listExpenses, updatePendingExpenseCategory } from '@/modules/expenses/repository'
 import { can } from '@/modules/auth/domain/roles'
 
 import {
@@ -35,6 +36,8 @@ import {
   pickBulkTransportApprovals,
   summarizeByPayer,
 } from './domain/bulk'
+
+import { categoryChangeBlock, describeCategoryChangeBlock } from './domain/category-change'
 
 import {
   describeDecisionReason,
@@ -264,4 +267,70 @@ export async function approveTransportBulk(
   redirect(
     `${APPROVALS_PATH}?bulk=${outcome.approved}&amount=${outcome.approvedAmount}&failed=${outcome.failed}`,
   )
+}
+
+/**
+ * 承認待ちの経費の勘定科目（用途）を、承認する人が直す（2026-12-03 利用者の要望）。
+ *
+ * 「わからない」で申請された経費を、差し戻さずに承認する側で「旅費交通費」などに直せるようにする。
+ * 直した記録は監査ログに残す（誰が・いつ・何から何へ）。本人への通知は送らない
+ * （経費の詳細と監査ログで分かる。通知を増やすと LINE の月の上限を早く使い切る）。
+ */
+export async function changeExpenseCategory(
+  _previous: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const context = await requireMember()
+
+  const expenseId = requiredText(formData, 'expense_id')
+  const categoryId = text(formData, 'category_id')
+  if (categoryId === null) {
+    return failure('勘定科目を選んでください。', { category_id: '勘定科目を選んでください。' })
+  }
+
+  const expense = await getExpense(context.organizationId, expenseId)
+  if (expense === null) return failure('対象の経費が見つかりません。')
+
+  const block = categoryChangeBlock({
+    canApprove: can(context.access, 'expense.approve'),
+    status: expense.status,
+    isTransport: expense.isTransport,
+    isSelf: expense.payerMemberId === context.memberId,
+    allowSelfApproval: context.settings.allow_self_approval,
+  })
+  if (block !== null) return failure(describeCategoryChangeBlock(block))
+
+  const categories = await listCategories(context.organizationId)
+  const category = categories.find((item) => item.id === categoryId)
+  if (category === undefined || !category.isActive) {
+    return failure('選んだ勘定科目は使えません。一覧から選び直してください。', {
+      category_id: '有効な勘定科目を選んでください。',
+    })
+  }
+
+  if (category.id === expense.categoryId) {
+    return success(`勘定科目は「${category.name}」のままです。`)
+  }
+
+  const updated = await updatePendingExpenseCategory(
+    context.organizationId,
+    expense.id,
+    context.userId,
+    category.id,
+  )
+  if (!updated) return failure(describeCategoryChangeBlock('not_pending'))
+
+  const before = categories.find((item) => item.id === expense.categoryId)
+  await recordAudit(context, {
+    action: 'expense.category_changed',
+    targetType: 'expense',
+    targetId: expense.id,
+    before: { categoryId: expense.categoryId, categoryName: before?.name ?? null },
+    after: { categoryId: category.id, categoryName: category.name },
+  })
+
+  revalidatePath(APPROVALS_PATH)
+  revalidatePath(`${EXPENSES_PATH}/${expense.id}`)
+
+  return success(`勘定科目を「${before?.name ?? '—'}」から「${category.name}」に直しました。`)
 }

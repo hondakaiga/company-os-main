@@ -2810,3 +2810,29 @@ a.history-cell:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 @media (max-width: 640px) {
   .role-detail-group dl > div { grid-template-columns: 1fr; }
 }
+
+/* 承認する人が勘定科目を直す（承認待ち・経費の詳細。2026-12-03） */
+.approval-facts .approval-wide { grid-column: 1 / -1; }
+.category-change { display: flex; flex-direction: column; gap: 6px; }
+.category-change-view { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.category-change .text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.category-change .text-button:hover { text-decoration: underline; }
+.category-change-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.category-change-edit select { width: auto; min-width: 12em; max-width: 100%; flex: 1 1 12em; }
+.category-change-buttons { display: flex; gap: 8px; }
+.category-change-buttons .button { width: auto; min-width: 88px; }
+.category-change-error { color: var(--danger); font-size: 0.85rem; }
+@media (max-width: 640px) {
+  .category-change-edit select { flex-basis: 100%; }
+  .category-change-buttons { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .category-change-buttons .button { width: 100%; min-width: 0; }
+}
