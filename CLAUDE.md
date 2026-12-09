@@ -34,8 +34,8 @@ Company OS は「1 社のための業務アプリ」ではなく、**複数企�
 **やってはいけない**
 
 ```ts
-if (company === 'Vertex') { taxRound = 'ceil' }
-const prefix = 'Vertex'
+if (company === 'A社') { taxRound = 'ceil' }
+const prefix = 'A社'
 const bankName = 'みずほ銀行'
 ```
 
@@ -60,10 +60,10 @@ const fromName = settings.mail_from_name
 
 ```ts
 tax_round: z.enum(['ceil','floor','round']).default('round')  // ○ 一般的な四捨五入
-tax_round: z.enum(['ceil','floor','round']).default('ceil')   // × Vertex に寄せている
+tax_round: z.enum(['ceil','floor','round']).default('ceil')   // × 導入先A社 に寄せている
 ```
 
-Vertex 固有の値（`tax_round = 'ceil'` など）は
+導入先A社 固有の値（`tax_round = 'ceil'` など）は
 `scripts/seed-organization.ts` で投入します。
 
 ### 2-3. 全業務テーブルに organization_id と RLS

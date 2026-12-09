@@ -190,7 +190,7 @@ grant select, insert, update on public.xxx to authenticated;
 | `RESEND_API_KEY` / AI の API キー | **サーバーのみ** | 同上 |
 | Google サービスアカウント鍵 | **DB に暗号化保存** | Supabase Vault。`integrations.secret_ref` が参照名を持つ |
 | `ENCRYPTION_KEY` | **サーバーのみ** | Vault が使えない環境でのアプリ層暗号化用 |
-| 有料オプションの鍵の**署名用の秘密の鍵** | **提供する側の Mac の元本の `.license/` だけ** | `.gitignore` 済み。GitHub・Vercel・Supabase・Vertex のリポジトリに入れない。失くしたら作り直して全社の鍵を発行し直す（ADR 0030） |
+| 有料オプションの鍵の**署名用の秘密の鍵** | **提供する側の Mac の元本の `.license/` だけ** | `.gitignore` 済み。GitHub・Vercel・Supabase・導入先A社 のリポジトリに入れない。失くしたら作り直して全社の鍵を発行し直す（ADR 0030） |
 
 `NEXT_PUBLIC_` で始まらない環境変数は Next.js がクライアントバンドルに含めませんが、
 それに頼らず import 経路でも制限します。
