@@ -2856,3 +2856,16 @@ a.history-cell:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .category-change-buttons { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .category-change-buttons .button { width: 100%; min-width: 0; }
 }
+
+/* 社内規定（054・ADR 0044） */
+.policy-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.policy-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; padding: 14px 16px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow, 0 1px 2px rgb(0 0 0 / 0.06)); }
+.policy-item-main { display: grid; gap: 4px; min-width: 0; flex: 1 1 260px; }
+.policy-item-title { font-weight: 600; overflow-wrap: anywhere; }
+.policy-item-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.policy-item-actions .button { width: auto; }
+.policy-fieldset { border: 0; padding: 0; margin: 0; }
+.policy-fieldset legend { font-size: 0.86rem; font-weight: 700; margin-bottom: 6px; }
+.policy-choice { display: flex; align-items: center; gap: 8px; font-weight: 400 !important; padding: 4px 0; }
+.policy-viewers { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 12px; margin: 6px 0 0 24px; max-height: 320px; overflow-y: auto; }
+.policy-field-error { margin: 0; font-size: 0.82rem; color: var(--danger); }

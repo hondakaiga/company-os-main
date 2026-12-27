@@ -185,6 +185,90 @@ export interface Database {
         }
         Relationships: []
       }
+      company_policies: {
+        Row: {
+          organization_id: string
+          id: string
+          title: string
+          description: string | null
+          visibility: string
+          storage_path: string
+          file_name: string
+          file_size: number
+          file_updated_at: string
+          deleted_at: string | null
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          title: string
+          description?: string | null
+          visibility?: string
+          storage_path: string
+          file_name: string
+          file_size: number
+          file_updated_at?: string
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          title?: string
+          description?: string | null
+          visibility?: string
+          storage_path?: string
+          file_name?: string
+          file_size?: number
+          file_updated_at?: string
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      company_policy_viewers: {
+        Row: {
+          organization_id: string
+          id: string
+          policy_id: string
+          member_id: string
+          created_at: string
+          updated_at: string
+          created_by: string | null
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          id?: string
+          policy_id: string
+          member_id: string
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          id?: string
+          policy_id?: string
+          member_id?: string
+          created_at?: string
+          updated_at?: string
+          created_by?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       departments: {
         Row: {
           organization_id: string
@@ -2603,6 +2687,24 @@ export interface Database {
         Args: {
           target_id?: string | null
         }
+        Returns: Json
+      }
+      save_company_policy: {
+        Args: {
+          target_organization_id: string
+          target_policy_id: string | null
+          target_title: string
+          target_description: string
+          target_visibility: string
+          target_viewer_ids: string[]
+          target_storage_path: string | null
+          target_file_name: string | null
+          target_file_size: number | null
+        }
+        Returns: Json
+      }
+      delete_company_policy: {
+        Args: { target_policy_id: string }
         Returns: Json
       }
       delete_performance_day: {
