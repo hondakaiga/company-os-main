@@ -73,6 +73,7 @@ export const SCREENS: readonly ScreenDefinition[] = [
   { href: '/settings/categories', label: '経費の分類', place: '設定', capability: 'master.expense', keywords: ['けいひのぶんるい', 'かんじょうかもく', 'かもく', 'ようと', '勘定科目', '科目', '用途', '分類'] },
   { href: '/settings/bank-accounts', label: '振込先', place: '設定', capability: 'master.bank', keywords: ['ふりこみさき', 'こうざ', 'ぎんこう', '口座', '銀行', '振込'] },
   { href: '/settings/performance', label: '実績のマスタ', place: '設定', featureFlag: 'performance', capability: 'master.performance', keywords: ['事業', 'じぎょう', 'じっせきのますた', 'きゃりあ', 'かいしゃめい', 'げんば', 'じっせきこうもく', 'キャリア', '会社名', '現場', '実績項目', 'マスタ'] },
+  { href: '/settings/policies', label: '社内規定', place: '設定', keywords: ['しゃないきてい', 'きてい', 'しゃたく', 'しゅうぎょうきそく', '社内規定', '社宅規定', '就業規則', '規程', 'PDF'] },
   { href: '/settings/line', label: 'LINE 連携', place: '設定', featureFlag: 'line', keywords: ['らいん', 'らいんれんけい', 'つうち', 'ライン', 'LINE', '通知', '連携'] },
   { href: '/settings/members', label: 'メンバー', place: '設定', capability: 'organization.manage', keywords: ['めんばー', 'しゃいん', 'しょうたい', 'けんげん', '社員', '招待', '権限', 'ロール', 'オーナー', '管理者', '停止'] },
   { href: '/settings/roles', label: '役職', place: '設定', capability: 'organization.manage', keywords: ['やくしょく', 'けんげん', 'てんちょう', '役職', '権限', '店長', 'できること'] },

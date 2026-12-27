@@ -35,11 +35,12 @@ describe('上部メニュー', () => {
 
   it('admin も 5 つすべてが出る（会社設定の中身は減る）', () => {
     expect(keys('admin')).toEqual(['home', 'expenses', 'invoices', 'settlements', 'settings'])
-    expect(labels('admin', 'settings')).toEqual(['取引先', '経費の分類', '振込先'])
+    expect(labels('admin', 'settings')).toEqual(['取引先', '経費の分類', '振込先', '社内規定'])
   })
 
-  it('member には請求書・精算・設定を出さない（押しても権限がないため。請求書は 048）', () => {
-    expect(keys('member')).toEqual(['home', 'expenses'])
+  it('member には請求書・精算を出さない（押しても権限がないため。請求書は 048）。設定は社内規定だけ（054）', () => {
+    expect(keys('member')).toEqual(['home', 'expenses', 'settings'])
+    expect(labels('member', 'settings')).toEqual(['社内規定'])
   })
 
   it('viewer には承認待ちを出さないが、月次集計は出す', () => {
@@ -161,6 +162,7 @@ describe('実績管理（業種特化機能の出し分け）', () => {
       '経費の分類',
       '振込先',
       '実績のマスタ',
+      '社内規定',
     ])
     expect(labels('admin', 'settings')).not.toContain('実績のマスタ')
   })
@@ -240,9 +242,9 @@ describe('buildMenu: タブの行き先はその人が開ける画面', () => {
     expect(hrefOf('admin', 'settings')).toBe('/settings/partners')
   })
 
-  it('メンバーの設定タブは LINE 連携（LINE を使う会社だけタブが出る）', () => {
+  it('メンバーの設定タブは LINE 連携、LINE を使わない会社では社内規定（社内規定は全員が開けるのでタブは必ず出る）', () => {
     expect(hrefOf('member', 'settings', { line: true })).toBe('/settings/line')
-    expect(hrefOf('member', 'settings')).toBeUndefined()
+    expect(hrefOf('member', 'settings')).toBe('/settings/policies')
   })
 
   it('ホームは常に /', () => {

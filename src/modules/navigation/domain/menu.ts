@@ -197,6 +197,8 @@ const SECTIONS: SectionDefinition[] = [
       // LINE 連携は本人が自分で行うため、権限で絞らない。
       // member だけの人にも設定タブがこの 1 つだけで出る（それでよい）。
       { href: '/settings/line', label: 'LINE 連携', featureFlag: 'line' },
+      // 社内規定（054・ADR 0044）。全員が開ける（見られる規定だけが出る）。登録はオーナーだけ
+      { href: '/settings/policies', label: '社内規定' },
       { href: '/settings/members', label: 'メンバー', capability: 'organization.manage' },
       // 役職（オーナーだけ。046 で鍵をやめ、どの会社でも使える。ADR 0032）
       { href: '/settings/roles', label: '役職', capability: 'organization.manage' },

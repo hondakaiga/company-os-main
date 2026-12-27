@@ -82,6 +82,10 @@ const config = [
       // ログイン画面の会社名（2026-10-26 利用者が承認）。ログイン前は何も読めない。
       // 利用中の会社がちょうど 1 社のときに、その名前の列だけを読む。
       'src/modules/organizations/login-name.ts',
+      // 社内規定の PDF（ADR 0044）。規定ごとに見られる人を絞るため、バケットには会社の人向けのポリシーを作らず、
+      // 置く・見る・消すはここだけが行う。呼ぶ前に RLS で見られるか（閲覧）・オーナーか（登録）を必ず確かめる。
+      // 扱うのはバケット company-policies の、呼び出し元の会社の場所だけ。
+      'src/modules/policies/storage.ts',
       'src/app/api/webhooks/**/*.ts',
       'src/app/api/cron/**/*.ts',
     ],
