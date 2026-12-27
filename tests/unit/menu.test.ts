@@ -242,9 +242,9 @@ describe('buildMenu: タブの行き先はその人が開ける画面', () => {
     expect(hrefOf('admin', 'settings')).toBe('/settings/partners')
   })
 
-  it('メンバーの設定タブは LINE 連携（LINE を使う会社だけタブが出る）', () => {
+  it('メンバーの設定タブは LINE 連携、LINE を使わない会社では社内規定（社内規定は全員が開けるのでタブは必ず出る）', () => {
     expect(hrefOf('member', 'settings', { line: true })).toBe('/settings/line')
-    expect(hrefOf('member', 'settings')).toBeUndefined()
+    expect(hrefOf('member', 'settings')).toBe('/settings/policies')
   })
 
   it('ホームは常に /', () => {
